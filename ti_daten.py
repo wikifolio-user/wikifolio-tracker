@@ -240,3 +240,35 @@ def liquiditaet(kerzen, klasse, min_umsatz=1_000_000):
         return False, 0.0
     m = u[len(u) // 2]
     return m >= min_umsatz, m
+
+
+def isins_aus_ordner(state_ordner):
+    """ISINs aus den Dashboard-Dateien eines lokalen State-Repo-Ordners (wie der Kurs-Agent: kurs_agent.DATEIEN des
+    Admins und aller Benutzer, dazu die Suchtreffer)."""
+    import glob
+    import json
+    import os
+
+    import kurs_agent as K
+    isins = {}
+    pfade = [os.path.join(state_ordner, "state", d) for d in K.DATEIEN]
+    pfade += [p for p in glob.glob(os.path.join(state_ordner, "state", "benutzer", "*", "**", "*.json"), recursive=True)
+              if any(p.endswith("/" + d) for d in K.DATEIEN)]
+    pfade.append(os.path.join(state_ordner, "state", "kurse", "suche.json"))
+    for p in pfade:
+        try:
+            with open(p, encoding="utf-8") as f:
+                isins_in(json.load(f), isins)
+        except (OSError, ValueError):
+            continue
+    return isins
+
+
+def werte_laden(uni, get, jetzt, ab=None):
+    """Kerzen und Pruefung fuer alle Werte mit Symbol -> [{"u","e","p"}]."""
+    aus = []
+    for u in uni:
+        if u.get("symbol"):
+            e = kerzen_abrufen(u["symbol"], get, jetzt, ab)
+            aus.append({"u": u, "e": e, "p": pruefen(e, u["klasse"], jetzt)})
+    return aus

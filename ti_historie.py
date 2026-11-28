@@ -78,18 +78,18 @@ def merkmale(ind, leit=None):
 
 def ergebnisse(ind):
     """Je Tag und Horizont: Rendite (Long, vor Kosten), MFE, MAE ab Einstieg zur naechsten Eroeffnung, Endindex."""
+    from numpy.lib.stride_tricks import sliding_window_view
     o, h, lo, c = ind["o"], ind["h"], ind["l"], ind["c"]
     n = ind["n"]
     aus = {}
     for hz in HORIZONTE:
         ret, mfe, mae = (np.full(n, np.nan) for _ in range(3))
-        for i in range(n - hz - 1 + 1):
-            if i + hz >= n:
-                break
-            e = o[i + 1]
-            ret[i] = c[i + hz] / e - 1
-            mfe[i] = h[i + 1:i + hz + 1].max() / e - 1
-            mae[i] = lo[i + 1:i + hz + 1].min() / e - 1
+        m = n - hz                                   # Tage i mit vollstaendiger Haltedauer (i + hz < n)
+        if m > 0:
+            e = o[1:m + 1]
+            ret[:m] = c[hz:hz + m] / e - 1
+            mfe[:m] = sliding_window_view(h[1:], hz)[:m].max(axis=1) / e - 1
+            mae[:m] = sliding_window_view(lo[1:], hz)[:m].min(axis=1) / e - 1
         aus[hz] = (ret, mfe, mae)
     return aus
 

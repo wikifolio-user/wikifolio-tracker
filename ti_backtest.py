@@ -148,7 +148,9 @@ def faelle(vorbereitet, pools, fortschritt=None):
                 for hz in (20, 60):
                     ret = w["erg"][hz][0][i]
                     fw[hz] = None if np.isnan(ret) else float((ret if r == "long" else -ret) - kosten)
+                x = S.score_merkmale(r, lst[r], hist, mk, ind, i, leit_ueber)
                 aus.append({"symbol": w["u"]["symbol"], "klasse": w["u"]["klasse"], "datum": ind["datum"][i],
+                            "x": x, "liquide": liquide,
                             "richtung": r, "setups": lst[r], "score": b["score"], "teile": b["teile"],
                             "bestaetigungen": b["bestaetigungen"], "hist_validiert": b["hist_validiert"],
                             "hist20": {k: h20.get(k) for k in ("quote", "basis_quote", "n_eff", "median")},
@@ -267,10 +269,12 @@ def _r(x):
     return "–" if x is None else f"{x:+.2f} R"
 
 
-def markdown(b, universum_info=None):
-    z = [f"# Trading Intelligence – Backtest (Etappe 1)\n", f"Erstellt am {b['erstellt']}. Lernzeitraum bis "
-         f"{b['teilung']}, Testzeitraum ab {b['teilung']} (Out-of-Sample). Gewichte und Schwellen wurden vorab "
-         f"festgelegt und nicht an diese Ergebnisse angepasst.\n"]
+def markdown(b, universum_info=None, titel="Backtest", geeicht=False):
+    herkunft = ("Gewichte und Rangskala wurden nur aus dem Lernzeitraum geschätzt; der Testzeitraum blieb dabei "
+                "unberührt." if geeicht else "Gewichte und Schwellen wurden vorab festgelegt und nicht an diese "
+                "Ergebnisse angepasst.")
+    z = [f"# Trading Intelligence – {titel}\n", f"Erstellt am {b['erstellt']}. Lernzeitraum bis "
+         f"{b['teilung']}, Testzeitraum ab {b['teilung']} (Out-of-Sample). {herkunft}\n"]
     if universum_info:
         z.append(universum_info + "\n")
     z.append("## Ergebnis der Validierung\n")
@@ -324,46 +328,39 @@ def markdown(b, universum_info=None):
 
 
 def main(argv=None):
-    """Backtest von der Kommandozeile: python ti_backtest.py --state <Ordner des State-Repos> --aus <bericht.md>
-    Liest die ISINs aus den Dashboard-Dateien, laedt die Kerzen (Yahoo) und schreibt den Bericht."""
+    """Backtest und Kalibrierung von der Kommandozeile:
+    python ti_backtest.py --state <Ordner des State-Repos> --aus <bericht.md> [--modell v2]
+    Liest die ISINs aus den Dashboard-Dateien, laedt die Kerzen (Yahoo), prueft Score v1 (feste Gewichte), eicht
+    Score v2 nur auf dem Lernzeitraum (ti_kalibrierung), prueft ihn im Testzeitraum und schreibt Bericht und Modell."""
     import argparse
-    import glob
-    import json
-    import os
+    import copy
 
     import requests
 
-    import kurs_agent as K
     import ti_daten as TD
+    import ti_kalibrierung as KAL
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", required=True)
     ap.add_argument("--aus", required=True)
+    ap.add_argument("--modell", default="v2")
     a = ap.parse_args(argv)
-    isins = {}
-    pfade = [os.path.join(a.state, "state", d) for d in K.DATEIEN]
-    pfade += [p for p in glob.glob(os.path.join(a.state, "state", "benutzer", "*", "**", "*.json"), recursive=True)
-              if any(p.endswith("/" + d) for d in K.DATEIEN)]
-    pfade.append(os.path.join(a.state, "state", "kurse", "suche.json"))
-    for p in pfade:
-        try:
-            with open(p, encoding="utf-8") as f:
-                TD.isins_in(json.load(f), isins)
-        except (OSError, ValueError):
-            continue
     jetzt = datetime.datetime.now(datetime.timezone.utc)
-    uni, _ = TD.universum(isins, requests.get)
-    werte = []
-    for u in uni:
-        if u["symbol"]:
-            e = TD.kerzen_abrufen(u["symbol"], requests.get, jetzt)
-            werte.append({"u": u, "e": e, "p": TD.pruefen(e, u["klasse"], jetzt)})
+    uni, _ = TD.universum(TD.isins_aus_ordner(a.state), requests.get)
+    werte = TD.werte_laden(uni, requests.get, jetzt)
     vb, pools = vorbereiten(werte)
     fl = faelle(vb, pools)
-    b = bericht(fl, basis_werte=basis(vb))
+    bas = basis(vb)
+    b1 = bericht(fl, basis_werte=bas)
+    modell = KAL.kalibrieren(fl, TEILUNG, a.modell, "Ridge-Regression auf dem Lernzeitraum, Score = Rang")
+    b2 = bericht(KAL.neu_bewerten(copy.deepcopy(fl), modell), basis_werte=bas)
+    modell["validiert"] = b2["validiert"]
+    modell["validierung_text"] = b2["validierung_text"]
+    KAL.speichern(modell)
     info = universum_text(uni, werte, vb)
     with open(a.aus, "w", encoding="utf-8") as f:
-        f.write(markdown(b, info))
-    return b
+        f.write(markdown(b1, info, titel="Score v1 (feste Gewichte)"))
+        f.write("\n\n" + markdown(b2, None, titel=f"Score {a.modell} (auf dem Lernzeitraum geeicht)", geeicht=True))
+    return b1, b2
 
 
 def universum_text(uni, werte, vb):
