@@ -218,7 +218,8 @@ def chief(bew, ris, aud, einst, liquide, daten_ok):
     sc = bew["score"]
     alarm_ok, fehlt = S.alarm_pruefen(dict(bew), liquide, daten_ok,
                                       dict(S.ALARM, score=einst["score"], crv=einst["crv"],
-                                           bestaetigungen=einst["bestaetigungen"]))
+                                           bestaetigungen=einst["bestaetigungen"],
+                                           hist_validiert=einst.get("hist_validiert", True)))
     if not bew.get("setups") or sc < einst["beobachtung_score"]:
         return {"stufe": "kein", "email": False, "grund": "Score unter der Beobachtungsschwelle"}
     if ris["veto"]:
@@ -227,7 +228,11 @@ def chief(bew, ris, aud, einst, liquide, daten_ok):
         return {"stufe": "einstieg", "email": bool(einst.get("mail_einstieg")), "grund": "alle Kriterien erfüllt"}
     if sc >= einst["fruehwarnung_score"]:
         grund = "; ".join((aud["kritisch"] or []) + fehlt) or "Einstiegskriterien noch nicht erfüllt"
-        return {"stufe": "fruehwarnung", "email": bool(einst.get("mail_fruehwarnung")) and aud["ok"], "grund": grund}
+        # E-Mail nur fuer aussergewoehnliche Setups: alle Mindestanforderungen erfuellt und keine kritischen Einwaende
+        # ausser der (noch) fehlenden Modellvalidierung - die Mail sagt das ausdruecklich
+        uebrig = [k for k in aud["kritisch"] or [] if "nicht validiert" not in k]
+        return {"stufe": "fruehwarnung", "email": bool(einst.get("mail_fruehwarnung")) and alarm_ok and not uebrig,
+                "grund": grund}
     return {"stufe": "beobachtung", "email": False, "grund": "; ".join(fehlt) or "unter der Frühwarnschwelle"}
 
 

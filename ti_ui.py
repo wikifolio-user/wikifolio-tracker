@@ -23,7 +23,8 @@ import ui_stil as UI
 
 P = "ti_"
 PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/status.json",
-         "einst": "state/ti/einstellungen.json", "symbole": "state/ti/symbole.json"}
+         "einst": "state/ti/einstellungen.json", "symbole": "state/ti/symbole.json", "mails": "state/ti/mails.json"}
+ZEITRAUM = {"6 Monate": 126, "1 Jahr": 252, "3 Jahre": 756, "5 Jahre": 1260, "Max": 0}
 BEREICHE = ["Übersicht", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
             "Einstellungen"]
 STUFE_ICON = {"einstieg": "🟢", "fruehwarnung": "🟡", "beobachtung": "👁", "kein": "–"}
@@ -88,7 +89,7 @@ def scan_starten(h, jetzt=None):
     if not ok_db:
         return False, "Signal-Datenbank nicht lesbar – Scan abgebrochen (nichts geschrieben)"
     uni, cache = TD.universum(h["isins"](), h["get"], cache=symbole)
-    werte = TD.werte_laden(uni, h["get"], jetzt, ab=jetzt.date() - datetime.timedelta(days=365 * 22))
+    werte = TD.werte_laden(uni, h["get"], jetzt)                 # ganze verfuegbare Historie (ab ti_daten.START)
     modell = KAL.laden(S.AKTIVES_MODELL)
     news = []
     try:
@@ -130,15 +131,18 @@ def _chart(h, symbol, x, richtung):
     jetzt = datetime.datetime.now(datetime.timezone.utc)
     cache = ss.setdefault(P + "kerzen", {})
     if symbol not in cache:
-        with st.spinner(f"Lade Kerzen {symbol} …"):
-            cache[symbol] = TD.kerzen_abrufen(symbol, h["get"], jetzt, ab=jetzt.date() - datetime.timedelta(days=900))
+        with st.spinner(f"Lade Kerzen {symbol} (ganze Historie) …"):
+            cache[symbol] = TD.kerzen_abrufen(symbol, h["get"], jetzt)
     e = cache[symbol]
     k = e.get("kerzen") or []
     if len(k) < 60:
         st.warning(f"Für {symbol} liegen keine ausreichenden Kerzen vor ({e.get('fehler') or 'zu kurz'}).")
         return
     ind = T.indikatoren(k)
-    n = min(260, ind["n"])
+    if ss.get(P + "zeitraum") not in ZEITRAUM:
+        ss[P + "zeitraum"] = "1 Jahr"
+    zr = st.segmented_control("Zeitraum", list(ZEITRAUM), key=P + "zeitraum", label_visibility="collapsed") or "1 Jahr"
+    n = ind["n"] if not ZEITRAUM[zr] else min(ZEITRAUM[zr], ind["n"])
     d = ind["datum"][-n:]
     fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.62, 0.18, 0.2])
     fig.add_candlestick(x=d, open=ind["o"][-n:], high=ind["h"][-n:], low=ind["l"][-n:], close=ind["c"][-n:],
@@ -167,7 +171,8 @@ def _chart(h, symbol, x, richtung):
     fig.update_yaxes(title_text="RSI", range=[0, 100], row=3, col=1)
     st.plotly_chart(UI.chart_stil(fig, schrumpfen=False), width="stretch", key=P + "chart",
                     config={"displayModeBar": False})
-    st.caption(f"Tageskerzen Yahoo Finance bis {k[-1][0]} (nur abgeschlossene Handelstage). Eingezeichnet: Einstiegs"
+    st.caption(f"Tageskerzen Yahoo Finance {k[0][0]} bis {k[-1][0]} (nur abgeschlossene Handelstage; die ganze "
+               f"Historie fließt in die Analyse ein). Eingezeichnet: Einstiegs"
                f"zone, Trigger, Stop, Kursziele ({richtung}), Unterstützung/Widerstand der letzten 60 Tage, SMA 50/200, "
                f"Volumen, RSI.")
 
@@ -346,15 +351,23 @@ def _bereich_agenten(status):
                f"eingerichtet (Etappe 3)")
 
 
-def _bereich_emails(scan):
-    st.info("Der E-Mail-Versand ist noch nicht eingerichtet (Etappe 3: SMTP-Zugang als GitHub-Secrets, "
-            "Hintergrunddienst). Hier steht, welche Ereignisse des letzten Scans eine E-Mail ausgelöst hätten.")
-    ev = [e for e in scan.get("ereignisse") or []]
-    if not ev:
-        st.caption("Keine Ereignisse im letzten Scan.")
+def _bereich_emails(scan, mails, status):
+    import pandas as pd
+    st.caption(f"E-Mail-Versand: {(status or {}).get('email') or 'Status unbekannt (noch kein Hintergrundlauf)'} · "
+               "versendet vom Hintergrunddienst (Workflow „Trading Intelligence“, alle 15 Minuten)")
+    eintraege = list(reversed((mails or {}).get("eintraege") or []))
+    if eintraege:
+        st.dataframe(pd.DataFrame([{"Zeit": _zeit(e.get("zeit")), "Art": e.get("art"), "Betreff": e.get("betreff"),
+                                    "Ergebnis": "✅ gesendet" if e.get("ok") else f"⛔ {e.get('fehler')}"}
+                                   for e in eintraege[:200]]), hide_index=True, width="stretch", key=P + "mails")
+    else:
+        st.caption("Noch keine E-Mails versendet.")
+    ev = [e for e in (scan or {}).get("ereignisse") or []]
+    if ev:
+        st.markdown("**Ereignisse des letzten Scans**")
     for e in ev:
         st.caption(f"{e['art']}: {e['symbol']} {e.get('richtung', '')} · "
-                   f"{'E-Mail wäre fällig' if e.get('email_faellig') else 'keine E-Mail (Kriterien nicht erfüllt)'}")
+                   f"{'E-Mail fällig' if e.get('email_faellig') else 'keine E-Mail (Kriterien für außergewöhnliche Setups nicht erfüllt)'}")
 
 
 def _bereich_einstellungen(h, einst):
@@ -413,6 +426,10 @@ def seite(h):
         (st.success if ok else st.error)(text)
         if ok:
             st.rerun()
+    q = getattr(st, "query_params", {})
+    if q.get("symbol") and not ss.get(P + "aus_link"):       # Link aus einer E-Mail: direkt zum Chart
+        ss[P + "aus_link"] = True
+        ss[P + "wahl"] = (q.get("symbol"), q.get("richtung") if q.get("richtung") in ("long", "short") else "long")
     wahl = ss.get(P + "wahl")
     if wahl and scan:
         e = next((x for x in scan.get("werte") or [] if x["symbol"] == wahl[0]), None)
@@ -459,6 +476,7 @@ def seite(h):
     elif bereich == "Agenten":
         _bereich_agenten(status)
     elif bereich == "E-Mails":
-        _bereich_emails(scan)
+        mails, _ = _lesen(h, "mails", {"eintraege": []})
+        _bereich_emails(scan, mails, status)
     elif bereich == "Einstellungen":
         _bereich_einstellungen(h, einst)

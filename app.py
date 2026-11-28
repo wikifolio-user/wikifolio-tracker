@@ -1391,7 +1391,8 @@ ANSICHT_PRR = "🔢 Pyramidenrechner"   # pyramidenrechner_ui.py - Stueckzahl-Py
 APP_URL = "https://zzvuvqwe6.streamlit.app"     # fuer Permanentlinks, falls die Adresse nicht ermittelbar ist
 # Permanentlinks: ?ansicht=<kuerzel> oeffnet direkt die Ansicht
 ANSICHT_LINKS = {"zins": ANSICHT_ZINS, "abfindung": ANSICHT_ABFINDUNG, "rente": ANSICHT_ATZ,
-                 "durchschnittskurs": ANSICHT_DK, "pyramidenrechner": ANSICHT_PRR, "antizyklisch": ANSICHT_AZ}
+                 "durchschnittskurs": ANSICHT_DK, "pyramidenrechner": ANSICHT_PRR, "antizyklisch": ANSICHT_AZ,
+                 "trading": ANSICHT_TI}
 PFAD_MUSTERDEPOT = "state/musterdepot.json"
 ANSICHTEN = [
     ANSICHT_DEPOT,

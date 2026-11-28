@@ -1,0 +1,90 @@
+name: Trading Intelligence (alle 15 Minuten)
+
+# Eigenstaendiger Workflow der Signal-Agenten (ti_agent.py): Kurse laden, acht Agenten, Signal-Datenbank, E-Mails.
+# Schreibt NUR state/ti/... auf den State-Branch. Fuehrt NIE Orders aus. Die Preisalarme (price-alert.yml), der
+# Kurs-Agent und alle anderen Workflows bleiben unveraendert.
+on:
+  schedule:
+    # werktags 05:00-21:45 UTC alle 15 Minuten (Europa und USA inkl. Handelsschluss; GitHub startet oft verspaetet)
+    - cron: "*/15 5-21 * * 1-5"
+    # Wochenende alle 3 Stunden (Kryptowaehrungen handeln durchgehend)
+    - cron: "23 */3 * * 0,6"
+  # Zuverlaessiger Takt wie beim Kurs-Agenten: der externe Pinger der Preisalarme loest auch diesen Workflow aus;
+  # der erste Schritt laesst nur einen Lauf alle 14 Minuten durch.
+  repository_dispatch:
+    types: [price-check]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: trading-intelligence
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Takt pruefen (Ping hoechstens alle 14 Minuten)
+        id: takt
+        env:
+          GH_TOKEN: ${{ vars.STATE_REPO && secrets.STATE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+          STATE_REPO: ${{ vars.STATE_REPO || github.repository }}
+          EREIGNIS: ${{ github.event_name }}
+        run: |
+          los=true
+          if [ "$EREIGNIS" = "repository_dispatch" ]; then
+            letzter=$(gh api "repos/$STATE_REPO/commits?path=state/ti/status.json&sha=app-state&per_page=1" \
+                      --jq '.[0].commit.committer.date' 2>/dev/null || true)
+            if [ -n "$letzter" ] && [ "$letzter" != "null" ]; then
+              alter=$(( $(date -u +%s) - $(date -u -d "$letzter" +%s) ))
+              echo "Letzter Scan: $letzter (vor $alter s)"
+              if [ "$alter" -lt 840 ]; then los=false; fi
+            fi
+          fi
+          echo "los=$los" >> "$GITHUB_OUTPUT"
+
+      - name: Repo auschecken
+        if: steps.takt.outputs.los == 'true'
+        uses: actions/checkout@v4
+
+      - name: Python einrichten
+        if: steps.takt.outputs.los == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Kerzen-Zwischenspeicher laden
+        if: steps.takt.outputs.los == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ti_cache
+          key: ti-kerzen-${{ github.run_id }}
+          restore-keys: ti-kerzen-
+
+      - name: Abhängigkeiten installieren
+        if: steps.takt.outputs.los == 'true'
+        run: pip install requests==2.34.2 numpy==2.5.3 tzdata==2026.5 matplotlib==3.10.8
+
+      - name: Scan, Agenten, E-Mails
+        if: steps.takt.outputs.los == 'true'
+        env:
+          STATE_REPO: ${{ vars.STATE_REPO }}
+          GH_STATE_TOKEN: ${{ vars.STATE_REPO && secrets.STATE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+          # Gmail: SMTP_USER = Gmail-Adresse, SMTP_PASSWORD = App-Passwort (Google-Konto -> Sicherheit ->
+          # App-Passwoerter), MAIL_TO = Empfaenger (optional, sonst SMTP_USER)
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          SMTP_HOST: smtp.gmail.com
+          SMTP_PORT: "465"
+        run: python ti_agent.py
+
+      - name: Kerzen-Zwischenspeicher sichern
+        if: always() && steps.takt.outputs.los == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ti_cache
+          key: ti-kerzen-${{ github.run_id }}

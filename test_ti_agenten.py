@@ -149,8 +149,13 @@ class Agenten(unittest.TestCase):
         ris_ok, aud_ok = {"veto": False, "gruende": []}, {"ok": True, "kritisch": []}
         self.assertEqual(A.chief(bew, ris_ok, aud_ok, e, True, True)["stufe"], "einstieg")
         self.assertEqual(A.chief(bew, {"veto": True, "gruende": ["x"]}, aud_ok, e, True, True)["stufe"], "beobachtung")
+        # Modell nicht validiert, sonst alles erfuellt: Fruehwarnung per Mail (ausdruecklich gekennzeichnet), kein Einstieg
         nicht = A.chief(bew, ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert"]}, e, True, True)
-        self.assertEqual((nicht["stufe"], nicht["email"]), ("fruehwarnung", False))
+        self.assertEqual((nicht["stufe"], nicht["email"]), ("fruehwarnung", True))
+        weitere = A.chief(bew, ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert", "Stop falsch"]}, e, True, True)
+        self.assertEqual((weitere["stufe"], weitere["email"]), ("fruehwarnung", False))
+        schwach = A.chief(dict(bew, crv=2.0), ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert"]}, e, True, True)
+        self.assertFalse(schwach["email"])
         self.assertNotEqual(A.chief(bew, ris_ok, aud_ok, e, True, False)["stufe"], "einstieg")   # Daten veraltet
         self.assertEqual(A.chief(dict(bew, score=50), ris_ok, aud_ok, e, True, True)["stufe"], "kein")
 
