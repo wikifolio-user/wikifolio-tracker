@@ -175,7 +175,7 @@ def lauf(sp, get, jetzt, cache_pfad=CACHE, smtp_klasse=None, env=None):
     symbole = sp.lesen(PFADE["symbole"], {}) or {}
     db_alt = sp.lesen(PFADE["signale"], SIG.leer())
     mails_alt = sp.lesen(PFADE["mails"], {"eintraege": []})
-    uni, cache = TD.universum(isins(sp), get, cache=symbole)
+    uni, cache = TD.universum_nach_einstellung(dict(A.EINSTELLUNGEN, **einst), lambda: isins(sp), get, cache=symbole)
     speicher = _cache_lesen(cache_pfad)
     voll = jetzt.weekday() == 6 and jetzt.hour < 12                    # sonntags ganze Historie (Dividenden/Splits)
     werte, speicher_neu, zaehler = TD.werte_laden_mit_speicher(uni, get, jetzt, speicher, voll)

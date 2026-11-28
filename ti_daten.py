@@ -87,7 +87,7 @@ def yahoo_suchen(begriff, get):
     return (r.json() or {}).get("quotes") or []
 
 
-def universum(isins, get, cache=None, pause=0.2):
+def universum(isins, get, cache=None, pause=0.2, zusatz=None):
     """{isin: {...}} -> Liste der Werte [{"id","symbol","name","klasse","isin","quelle","grund"}].
     cache: {isin: {"symbol", "klasse"}} aus frueheren Laeufen (spart Suchen; symbol "" = nicht gefunden)."""
     cache = dict(cache or {})
@@ -117,7 +117,7 @@ def universum(isins, get, cache=None, pause=0.2):
     for sym, name in INDIZES:
         aus.append({"id": sym, "isin": None, "name": name, "symbol": sym, "klasse": "index", "quelle": "index",
                     "grund": None})
-    if ZUSATZ_AKTIV:
+    if ZUSATZ_AKTIV if zusatz is None else zusatz:
         for sym, name, klasse in ZUSATZ:
             aus.append({"id": sym, "isin": None, "name": name, "symbol": sym, "klasse": klasse, "quelle": "zusatz",
                         "grund": None})
@@ -280,6 +280,14 @@ def werte_laden(uni, get, jetzt, ab=None):
             e = kerzen_abrufen(u["symbol"], get, jetzt, ab)
             aus.append({"u": u, "e": e, "p": pruefen(e, u["klasse"], jetzt)})
     return aus
+
+
+def universum_nach_einstellung(einst, isins_fn, get, cache=None):
+    """Universum je nach Einstellung "universum": "indizes" = nur die vier Indizes (ohne Dashboard-Werte und
+    Standardliste; welche davon Signale bekommen, steht in einst["indizes"]), sonst alles. -> (uni, cache)"""
+    if (einst or {}).get("universum", "indizes") == "indizes":
+        return universum({}, get, cache=cache, zusatz=False)
+    return universum(isins_fn(), get, cache=cache)
 
 
 # ---------------------------------------------------------------------------------------------------- Zwischenspeicher

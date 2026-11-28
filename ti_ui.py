@@ -88,7 +88,8 @@ def scan_starten(h, jetzt=None):
     db_alt, ok_db = _lesen(h, "signale", SIG.leer())
     if not ok_db:
         return False, "Signal-Datenbank nicht lesbar – Scan abgebrochen (nichts geschrieben)"
-    uni, cache = TD.universum(h["isins"](), h["get"], cache=symbole)
+    uni, cache = TD.universum_nach_einstellung(dict(A.EINSTELLUNGEN, **(einst or {})), h["isins"], h["get"],
+                                               cache=symbole)
     werte = TD.werte_laden(uni, h["get"], jetzt)                 # ganze verfuegbare Historie (ab ti_daten.START)
     modell = KAL.laden(S.AKTIVES_MODELL)
     news = []
@@ -383,14 +384,23 @@ def _bereich_einstellungen(h, einst):
         sp = st.columns(3)
         fw = sp[0].number_input("Score Frühwarnung", 0, 100, int(e["fruehwarnung_score"]), key=P + "e_fw")
         beo = sp[1].number_input("Score Beobachtung", 0, 100, int(e["beobachtung_score"]), key=P + "e_beo")
-        minuten = sp[2].number_input("Scan-Intervall (Minuten, Etappe 3)", 5, 240, int(e["scan_minuten"]), key=P + "e_min")
+        sp[2].caption(f"Scan-Intervall: alle {int(e['scan_minuten'])} Minuten (Hintergrunddienst, Wochenende alle 3 Std.)")
+        uni_namen = {"indizes": "Nur Indizes", "alle": "Alle Dashboard-Werte + Krypto/Rohstoffe/Devisen"}
+        uni = st.radio("Überwachte Werte", list(uni_namen), format_func=uni_namen.get, horizontal=True,
+                       index=list(uni_namen).index(e.get("universum", "indizes")), key=P + "e_uni")
+        idx_namen = dict(TD.INDIZES)
+        indizes = st.multiselect("Indizes mit Signalen", list(idx_namen), default=[x for x in e.get("indizes") or []
+                                                                                  if x in idx_namen],
+                                 format_func=idx_namen.get, key=P + "e_idx",
+                                 help="Gilt bei „Nur Indizes“. Alle vier Indizes werden trotzdem geladen (Vergleiche, "
+                                      "relative Stärke).")
         sp = st.columns(4)
         m = {k: sp[j].toggle(t, value=bool(e[k]), key=P + f"e_{k}") for j, (k, t) in enumerate(
             (("mail_fruehwarnung", "Frühwarnung"), ("mail_einstieg", "Einstiegsalarm"),
              ("mail_invalidierung", "Invalidierung"), ("mail_ausstieg", "Ausstieg")))}
         if st.form_submit_button("Speichern", type="primary"):
             neu = {"score": int(score), "crv": float(crv), "bestaetigungen": int(best), "fruehwarnung_score": int(fw),
-                   "beobachtung_score": int(beo), "scan_minuten": int(minuten), **m}
+                   "beobachtung_score": int(beo), "universum": uni, "indizes": list(indizes), **m}
             ok, _ = h["aktualisiere"](PFADE["einst"], lambda alt: dict(alt or {}, **neu), {}, "ti: Einstellungen [skip ci]")
             (st.success if ok else st.error)("Gespeichert – gilt ab dem nächsten Scan." if ok else "Speichern fehlgeschlagen")
     st.caption("Einstiegsalarme bleiben unabhängig von diesen Schwellen gesperrt, solange das Score-Modell für die "
