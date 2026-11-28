@@ -26,9 +26,10 @@ P = {
 
 LONG = ["L_kapitulation", "L_divergenz", "L_spring", "L_rueckeroberung", "L_struktur", "L_kaufdruck", "L_ausbruch",
         "L_bollinger", "L_bollinger_w", "L_umkehrkerze", "L_doppel", "L_macd", "L_insel", "L_vix",
+        "L_rsi", "L_macd_kreuz", "L_ema", "L_golden",
         "L_ruecksetzer", "L_mittelwert"]
 SHORT = ["S_bollinger", "S_bollinger_m", "S_ausbruch", "S_umkehrkerze", "S_doppel", "S_macd", "S_klimax", "S_insel",
-         "S_vix",
+         "S_vix", "S_rsi", "S_macd_kreuz", "S_ema", "S_death",
          "S_uebertreibung", "S_divergenz", "S_volumenschwaeche", "S_upthrust", "S_ablehnung", "S_bruch",
          "S_struktur", "S_erholung", "S_mittelwert"]
 TEXT = {
@@ -114,6 +115,35 @@ FAMILIE = {  # unabhaengige Bestaetigungen zaehlen nur je Familie einmal
     "S_doppel": "muster", "L_macd": "momentum", "S_macd": "momentum", "S_klimax": "volumen", "L_insel": "luecke",
     "S_insel": "luecke", "L_vix": "sentiment", "S_vix": "sentiment",
 }
+TEXT.update({
+    "L_rsi": "RSI-Wende: RSI (14) steigt von unter 30 wieder über 30; bestätigt, wenn der Schluss über der EMA 20 liegt",
+    "S_rsi": "RSI-Wende: RSI (14) fällt von über 70 wieder unter 70; bestätigt, wenn der Schluss unter der EMA 20 liegt",
+    "L_macd_kreuz": "MACD-Kreuz nach oben (12/26/9, jede Lage); bestätigt, wenn der Schluss über der EMA 50 liegt",
+    "S_macd_kreuz": "MACD-Kreuz nach unten; bestätigt, wenn der Schluss unter der EMA 50 liegt",
+    "L_ema": "Schluss kreuzt die EMA 20 nach oben; bestätigt, wenn die EMA 20 über der EMA 50 liegt",
+    "S_ema": "Schluss kreuzt die EMA 20 nach unten; bestätigt, wenn die EMA 20 unter der EMA 50 liegt",
+    "L_golden": "Golden Cross: EMA 50 kreuzt die EMA 200 nach oben",
+    "S_death": "Death Cross: EMA 50 kreuzt die EMA 200 nach unten",
+})
+FAMILIE.update({"L_rsi": "momentum", "S_rsi": "momentum", "L_macd_kreuz": "momentum", "S_macd_kreuz": "momentum",
+                "L_ema": "trend", "S_ema": "trend", "L_golden": "trend", "S_death": "trend"})
+NAMEN = {"L_kapitulation": "Kapitulation", "L_divergenz": "Bullische Divergenz", "L_spring": "Wyckoff Spring",
+         "L_rueckeroberung": "Fehlausbruch nach unten", "L_struktur": "Strukturwechsel nach oben",
+         "L_kaufdruck": "Kaufdruck", "L_ausbruch": "Ausbruch aus Konsolidierung", "L_ruecksetzer": "Rücksetzer im Trend",
+         "L_mittelwert": "Extrem unter Mittelwert", "L_bollinger": "Bollinger-Rückkehr unten",
+         "L_bollinger_w": "Bollinger W-Boden", "L_umkehrkerze": "Umkehrkerze am Tief", "L_doppel": "Doppelboden",
+         "L_macd": "MACD-Drehung aufwärts", "L_insel": "Insel-Umkehr aufwärts", "L_vix": "Angst-Wende (VIX)",
+         "S_uebertreibung": "Übertreibung nach oben", "S_divergenz": "Bärische Divergenz",
+         "S_volumenschwaeche": "Volumenschwäche", "S_upthrust": "Upthrust", "S_ablehnung": "Ablehnung am Widerstand",
+         "S_bruch": "Bruch der Unterstützung", "S_struktur": "Strukturwechsel nach unten",
+         "S_erholung": "Erholung im Abwärtstrend", "S_mittelwert": "Extrem über Mittelwert",
+         "S_bollinger": "Bollinger-Rückkehr oben", "S_bollinger_m": "Bollinger M-Top", "S_ausbruch": "Ausbruch nach unten",
+         "S_umkehrkerze": "Umkehrkerze am Hoch", "S_doppel": "Doppeltop", "S_macd": "MACD-Drehung abwärts",
+         "S_klimax": "Kaufklimax", "S_insel": "Insel-Umkehr abwärts", "S_vix": "Sorglosigkeits-Ende (VIX)",
+          "L_rsi": "RSI-Wende aufwärts", "S_rsi": "RSI-Wende abwärts", "L_macd_kreuz": "MACD-Kreuz aufwärts",
+          "S_macd_kreuz": "MACD-Kreuz abwärts", "L_ema": "Schluss über EMA 20", "S_ema": "Schluss unter EMA 20",
+          "L_golden": "Golden Cross (EMA 50/200)", "S_death": "Death Cross (EMA 50/200)"}
+INDIKATOR = ["L_rsi", "S_rsi", "L_macd_kreuz", "S_macd_kreuz", "L_ema", "S_ema", "L_golden", "S_death"]
 # Gruppen fuer die Anzeige je Index ("Ideen")
 NEU_UMKEHR = ["L_bollinger", "S_bollinger", "L_bollinger_w", "S_bollinger_m", "S_ausbruch", "L_umkehrkerze",
               "S_umkehrkerze", "L_doppel", "S_doppel", "L_macd", "S_macd", "S_klimax", "L_insel", "S_insel", "L_vix",
@@ -259,6 +289,7 @@ def indikatoren(k):
     ind = {"o": o, "h": h, "l": lo, "c": c, "v": v, "n": len(c), "datum": [x[0] for x in k]}
     ind["sma20"], ind["sma50"], ind["sma200"] = sma(c, 20), sma(c, 50), sma(c, 200)
     ind["ema10"] = ema(c, 10)
+    ind["ema20"], ind["ema50"], ind["ema200"] = ema(c, 20), ema(c, 50), ema(c, 200)
     ind["rsi"] = rsi(c, P["rsi"])
     ind["atr"] = atr(h, lo, c, P["atr"])
     ind["vol50"] = sma(v, 50)
@@ -412,7 +443,38 @@ def setups(ind):
         if i >= 1 and s["S_volumenschwaeche"][i - 1] >= 1 and c[i] < lo[i - 1]:
             s["S_volumenschwaeche"][i] = 2
     _umkehr(ind, s, vrel, mit_vol)
+    _indikator_signale(ind, s)
     return s
+
+
+def _kreuz_auf(x, y, i):
+    return not (np.isnan(x[i - 1]) or np.isnan(y[i - 1]) or np.isnan(x[i]) or np.isnan(y[i])) and \
+        x[i - 1] <= y[i - 1] and x[i] > y[i]
+
+
+def _indikator_signale(ind, s):
+    """RSI-, MACD- und EMA-Signale (nur Daten bis Tag i)."""
+    c, r = ind["c"], ind["rsi"]
+    e20, e50, e200 = ind["ema20"], ind["ema50"], ind["ema200"]
+    m, ms = ind["macd"], ind["macd_signal"]
+    for i in range(1, ind["n"]):
+        if not (np.isnan(r[i - 1]) or np.isnan(r[i])):
+            if r[i - 1] < 30 <= r[i]:
+                s["L_rsi"][i] = 2 if not np.isnan(e20[i]) and c[i] > e20[i] else 1
+            if r[i - 1] > 70 >= r[i]:
+                s["S_rsi"][i] = 2 if not np.isnan(e20[i]) and c[i] < e20[i] else 1
+        if _kreuz_auf(m, ms, i):
+            s["L_macd_kreuz"][i] = 2 if not np.isnan(e50[i]) and c[i] > e50[i] else 1
+        if _kreuz_auf(ms, m, i):
+            s["S_macd_kreuz"][i] = 2 if not np.isnan(e50[i]) and c[i] < e50[i] else 1
+        if _kreuz_auf(c, e20, i):
+            s["L_ema"][i] = 2 if not np.isnan(e50[i]) and e20[i] > e50[i] else 1
+        if _kreuz_auf(e20, c, i):
+            s["S_ema"][i] = 2 if not np.isnan(e50[i]) and e20[i] < e50[i] else 1
+        if _kreuz_auf(e50, e200, i):
+            s["L_golden"][i] = 2
+        if _kreuz_auf(e200, e50, i):
+            s["S_death"][i] = 2
 
 
 def vix_ausrichten(ind, vix_kerzen):

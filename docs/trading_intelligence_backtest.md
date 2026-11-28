@@ -1,3 +1,20 @@
+# Trading Intelligence – Kombi-Signale (Vergangenheitsprüfung)
+
+Erstellt am 2026-11-28. Geprüft: 8124 Kombinationen (Signal allein, Signal + 1–2 Marktzustände, zwei Signale innerhalb von 3 Tagen) über 43 Werte. Lernzeitraum bis 2019-01-01, Test ab 2019-01-01. Ergebnis je Fall: Rendite nach 20 Handelstagen nach Kosten, je Wert höchstens ein Fall alle 20 Tage.
+
+- Lernzeitraum bestanden (mind. 40 Fälle, t ≥ 3.0, im Plus): **4**
+- Zusätzlich im Testzeitraum bestätigt (mind. 15 Fälle, t ≥ 1.65, im Plus): **1** → automatische Kombi-Signale
+
+| Richtung | Kombination | Lern: Fälle | Lern: Ø | Test: Fälle | Test: Ø | Test: positiv | Basis | NDX | DAX |
+|---|---|---|---|---|---|---|---|---|---|
+| long | Extrem unter Mittelwert + RSI < 35 + mehr als 10 % unter EMA 200 | 183 | +4.8 % | 110 | +6.4 % | 66 % | 59 % | 17 / +4.6 % | 18 / +2.9 % |
+| short (nur Lern) | Bollinger M-Top (bestätigt) + MACD > 0 | 271 | +0.2 % | 207 | -1.2 % | 35 % | 39 % | 17 / -0.1 % | 20 / +0.3 % |
+| long (nur Lern) | Rücksetzer im Trend + RSI < 35 + über EMA 200 | 386 | +2.2 % | 302 | +2.2 % | 64 % | 59 % | 42 / +2.1 % | 34 / +1.8 % |
+| long (nur Lern) | Doppelboden + MACD > 0 + mehr als 10 % über EMA 200 | 295 | +2.6 % | 300 | +1.7 % | 55 % | 59 % | 35 / +2.5 % | 15 / -0.3 % |
+
+Bei so vielen geprüften Kombinationen besteht auch Zufall manchmal den Lernzeitraum – deshalb die strenge Schwelle und die getrennte Prüfung. Keine Anlageberatung.
+
+
 # Trading Intelligence – Umkehrsignale je Index
 
 Testzeitraum ab 2019-01-01 (Out-of-Sample), bestätigte Stufe; Trades mit Stop/Ziel 2/60 Tage nach Kosten. „alle Werte“ = gesamtes Untersuchungsuniversum zum Vergleich (mehr Fälle). Wenige Trades sind nicht aussagekräftig.

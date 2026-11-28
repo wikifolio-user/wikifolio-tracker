@@ -1,0 +1,336 @@
+{
+ "version": "k1",
+ "erstellt": "2026-11-28",
+ "teilung": "2019-01-01",
+ "regeln": {
+  "horizont": 20,
+  "abstand": 20,
+  "lern_min": 40,
+  "lern_t": 3.0,
+  "test_min": 15,
+  "test_t": 1.65,
+  "paar_tage": 3,
+  "max_kombis": 40
+ },
+ "werte": [
+  "MBG.DE",
+  "EWG2.SG",
+  "SU.PA",
+  "0W9J.IL",
+  "REGB.L",
+  "ASPY.L",
+  "DFEN.DE",
+  "IITU.L",
+  "CSNDX.SW",
+  "SGLD.L",
+  "CSSPX.MI",
+  "IAUP.L",
+  "WSML.L",
+  "EQAC.SW",
+  "VWRA.L",
+  "EIMI.L",
+  "XDWT.L",
+  "SMH.L",
+  "ESIE.L",
+  "IWFQ.L",
+  "IWFM.L",
+  "GDX.L",
+  "GDXJ.L",
+  "SXLE.L",
+  "WNRG.L",
+  "ASML.AS",
+  "AVGO",
+  "FIX",
+  "LLY",
+  "MELI",
+  "NVDA",
+  "PWR",
+  "^GSPC",
+  "^NDX",
+  "^DJI",
+  "^GDAXI",
+  "BTC-USD",
+  "ETH-USD",
+  "GC=F",
+  "SI=F",
+  "CL=F",
+  "EURUSD=X",
+  "USDJPY=X"
+ ],
+ "geprueft": 8124,
+ "lern_bestanden": 4,
+ "test_bestanden": 1,
+ "basis": {
+  "long_lern": [
+   0.009689854455076278,
+   0.559079990497224,
+   113651
+  ],
+  "long_test": [
+   0.016588531089410198,
+   0.5864465353278007,
+   79286
+  ],
+  "short_lern": [
+   -0.012739779224765943,
+   0.4222136188858875,
+   113651
+  ],
+  "short_test": [
+   -0.020237271093950727,
+   0.3913048961985723,
+   79286
+  ]
+ },
+ "kombis": [
+  {
+   "teile": [
+    "L_mittelwert",
+    "RSI < 35",
+    "mehr als 10 % unter EMA 200"
+   ],
+   "text": "Extrem unter Mittelwert + RSI < 35 + mehr als 10 % unter EMA 200",
+   "richtung": "long",
+   "lern": {
+    "n": 183,
+    "mittel": 0.04828783998464237,
+    "median": 0.04897972721323296,
+    "quote": 0.6775956284153005,
+    "basis_quote": 0.559079990497224,
+    "vorsprung": 0.03859798552956609,
+    "t": 3.065574728101513
+   },
+   "test": {
+    "n": 110,
+    "mittel": 0.06440271030202309,
+    "median": 0.06787092818353296,
+    "quote": 0.6636363636363637,
+    "basis_quote": 0.5864465353278007,
+    "vorsprung": 0.04781417921261289,
+    "t": 3.388734984928102
+   },
+   "validiert": true,
+   "je_wert": {
+    "^GSPC": {
+     "n": 18,
+     "mittel": 0.03621935890439392,
+     "quote": 0.8333333333333334,
+     "n_test": 4,
+     "mittel_test": 0.03067695234621659,
+     "quote_test": 0.75
+    },
+    "^NDX": {
+     "n": 17,
+     "mittel": 0.04597112267544532,
+     "quote": 0.7058823529411765,
+     "n_test": 5,
+     "mittel_test": 0.05633176315351347,
+     "quote_test": 0.8
+    },
+    "^DJI": {
+     "n": 13,
+     "mittel": 0.03874563338521564,
+     "quote": 0.6923076923076923,
+     "n_test": 3,
+     "mittel_test": 0.008701496565715358,
+     "quote_test": 0.6666666666666666
+    },
+    "^GDAXI": {
+     "n": 18,
+     "mittel": 0.028916472133790196,
+     "quote": 0.7222222222222222,
+     "n_test": 3,
+     "mittel_test": 0.012716667288678781,
+     "quote_test": 0.3333333333333333
+    }
+   }
+  }
+ ],
+ "nur_lern": [
+  {
+   "teile": [
+    "S_bollinger_m+",
+    "MACD > 0"
+   ],
+   "text": "Bollinger M-Top (bestätigt) + MACD > 0",
+   "richtung": "short",
+   "lern": {
+    "n": 271,
+    "mittel": 0.001686450578708201,
+    "median": -0.0012455035310895406,
+    "quote": 0.4944649446494465,
+    "basis_quote": 0.4222136188858875,
+    "vorsprung": 0.014426229803474144,
+    "t": 3.5996046341816728
+   },
+   "test": {
+    "n": 207,
+    "mittel": -0.012275591778390592,
+    "median": -0.015426900481365968,
+    "quote": 0.3526570048309179,
+    "basis_quote": 0.3913048961985723,
+    "vorsprung": 0.007961679315560135,
+    "t": 1.455662362965895
+   },
+   "validiert": false,
+   "je_wert": {
+    "^GSPC": {
+     "n": 32,
+     "mittel": 0.0002621037865843841,
+     "quote": 0.375,
+     "n_test": 9,
+     "mittel_test": -0.010318065806085951,
+     "quote_test": 0.2222222222222222
+    },
+    "^NDX": {
+     "n": 17,
+     "mittel": -0.001145552422587554,
+     "quote": 0.47058823529411764,
+     "n_test": 5,
+     "mittel_test": 0.008600585926115567,
+     "quote_test": 0.6
+    },
+    "^DJI": {
+     "n": 27,
+     "mittel": 0.01261088381830704,
+     "quote": 0.5185185185185185,
+     "n_test": 9,
+     "mittel_test": 0.016185961340546236,
+     "quote_test": 0.4444444444444444
+    },
+    "^GDAXI": {
+     "n": 20,
+     "mittel": 0.0028665357836142103,
+     "quote": 0.6,
+     "n_test": 5,
+     "mittel_test": 0.002020983254754705,
+     "quote_test": 0.4
+    }
+   }
+  },
+  {
+   "teile": [
+    "L_ruecksetzer",
+    "RSI < 35",
+    "über EMA 200"
+   ],
+   "text": "Rücksetzer im Trend + RSI < 35 + über EMA 200",
+   "richtung": "long",
+   "lern": {
+    "n": 386,
+    "mittel": 0.022357457049596626,
+    "median": 0.01979161386824424,
+    "quote": 0.6658031088082902,
+    "basis_quote": 0.559079990497224,
+    "vorsprung": 0.012667602594520348,
+    "t": 3.0783545670141583
+   },
+   "test": {
+    "n": 302,
+    "mittel": 0.02159071829996192,
+    "median": 0.021747499847126733,
+    "quote": 0.6390728476821192,
+    "basis_quote": 0.5864465353278007,
+    "vorsprung": 0.005002187210551724,
+    "t": 0.9260353076624285
+   },
+   "validiert": false,
+   "je_wert": {
+    "^GSPC": {
+     "n": 39,
+     "mittel": 0.011352939769727895,
+     "quote": 0.7435897435897436,
+     "n_test": 12,
+     "mittel_test": -0.0006413908533782301,
+     "quote_test": 0.6666666666666666
+    },
+    "^NDX": {
+     "n": 42,
+     "mittel": 0.020742388991029776,
+     "quote": 0.6428571428571429,
+     "n_test": 15,
+     "mittel_test": 0.019115739473558015,
+     "quote_test": 0.7333333333333333
+    },
+    "^DJI": {
+     "n": 41,
+     "mittel": 0.006821580818121345,
+     "quote": 0.7317073170731707,
+     "n_test": 11,
+     "mittel_test": -0.015142764734930834,
+     "quote_test": 0.6363636363636364
+    },
+    "^GDAXI": {
+     "n": 34,
+     "mittel": 0.018467230158623286,
+     "quote": 0.7647058823529411,
+     "n_test": 6,
+     "mittel_test": 0.02505744998216038,
+     "quote_test": 0.8333333333333334
+    }
+   }
+  },
+  {
+   "teile": [
+    "L_doppel",
+    "MACD > 0",
+    "mehr als 10 % über EMA 200"
+   ],
+   "text": "Doppelboden + MACD > 0 + mehr als 10 % über EMA 200",
+   "richtung": "long",
+   "lern": {
+    "n": 295,
+    "mittel": 0.025949612259155347,
+    "median": 0.019467934390423824,
+    "quote": 0.6406779661016949,
+    "basis_quote": 0.559079990497224,
+    "vorsprung": 0.016259757804079067,
+    "t": 3.0497910647224704
+   },
+   "test": {
+    "n": 300,
+    "mittel": 0.016640032071065708,
+    "median": 0.007973596199615074,
+    "quote": 0.55,
+    "basis_quote": 0.5864465353278007,
+    "vorsprung": 5.1500981655509814e-05,
+    "t": 0.007860026565337647
+   },
+   "validiert": false,
+   "je_wert": {
+    "^GSPC": {
+     "n": 13,
+     "mittel": -0.004357045302609958,
+     "quote": 0.6153846153846154,
+     "n_test": 5,
+     "mittel_test": -0.017799258733658573,
+     "quote_test": 0.4
+    },
+    "^NDX": {
+     "n": 35,
+     "mittel": 0.024771335645233403,
+     "quote": 0.7714285714285715,
+     "n_test": 10,
+     "mittel_test": -0.00016222510684447134,
+     "quote_test": 0.6
+    },
+    "^DJI": {
+     "n": 8,
+     "mittel": -0.0011318152871271914,
+     "quote": 0.375,
+     "n_test": 0,
+     "mittel_test": null,
+     "quote_test": null
+    },
+    "^GDAXI": {
+     "n": 15,
+     "mittel": -0.0025388051040053927,
+     "quote": 0.5333333333333333,
+     "n_test": 0,
+     "mittel_test": null,
+     "quote_test": null
+    }
+   }
+  }
+ ]
+}

@@ -25,7 +25,7 @@ P = "ti_"
 PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/status.json",
          "einst": "state/ti/einstellungen.json", "symbole": "state/ti/symbole.json", "mails": "state/ti/mails.json"}
 ZEITRAUM = {"6 Monate": 126, "1 Jahr": 252, "3 Jahre": 756, "5 Jahre": 1260, "Max": 0}
-BEREICHE = ["Übersicht", "Indizes", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+BEREICHE = ["Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
             "Einstellungen"]
 STUFE_ICON = {"einstieg": "🟢", "fruehwarnung": "🟡", "beobachtung": "👁", "kein": "–"}
 
@@ -407,19 +407,7 @@ def _bereich_einstellungen(h, einst):
                "Richtung im Testzeitraum nicht validiert ist.")
 
 
-KURZ = {"L_kapitulation": "Kapitulation", "L_divergenz": "Bullische Divergenz", "L_spring": "Wyckoff Spring",
-        "L_rueckeroberung": "Fehlausbruch nach unten", "L_struktur": "Strukturwechsel nach oben",
-        "L_kaufdruck": "Kaufdruck", "L_ausbruch": "Ausbruch aus Konsolidierung", "L_ruecksetzer": "Rücksetzer im Trend",
-        "L_mittelwert": "Extrem unter Mittelwert", "L_bollinger": "Bollinger-Rückkehr unten",
-        "L_bollinger_w": "Bollinger W-Boden", "L_umkehrkerze": "Umkehrkerze am Tief", "L_doppel": "Doppelboden",
-        "L_macd": "MACD-Drehung aufwärts", "L_insel": "Insel-Umkehr aufwärts", "L_vix": "Angst-Wende (VIX)",
-        "S_uebertreibung": "Übertreibung nach oben", "S_divergenz": "Bärische Divergenz",
-        "S_volumenschwaeche": "Volumenschwäche", "S_upthrust": "Upthrust", "S_ablehnung": "Ablehnung am Widerstand",
-        "S_bruch": "Bruch der Unterstützung", "S_struktur": "Strukturwechsel nach unten",
-        "S_erholung": "Erholung im Abwärtstrend", "S_mittelwert": "Extrem über Mittelwert",
-        "S_bollinger": "Bollinger-Rückkehr oben", "S_bollinger_m": "Bollinger M-Top", "S_ausbruch": "Ausbruch nach unten",
-        "S_umkehrkerze": "Umkehrkerze am Hoch", "S_doppel": "Doppeltop", "S_macd": "MACD-Drehung abwärts",
-        "S_klimax": "Kaufklimax", "S_insel": "Insel-Umkehr abwärts", "S_vix": "Sorglosigkeits-Ende (VIX)"}
+KURZ = T.NAMEN
 
 
 def _statistik():
@@ -430,6 +418,128 @@ def _statistik():
             return json.load(f)
     except (OSError, ValueError):
         return {}
+
+
+def _bereich_super(scan, kurz=False):
+    """Super-Chancen: heute feuernde, historisch gepruefte Kombi-Signale - und die besten geprueften Kombinationen."""
+    import pandas as pd
+    import ti_kombi as KOMBI
+    kd = KOMBI.laden()
+    heute = [(e, r) for e in scan.get("werte") or [] for r in ("long", "short") if (e.get(r) or {}).get("kombis")]
+    st.markdown("**🚀 Super-Chancen heute** – Kombinationen, die früher erfolgreich waren und es im Testzeitraum ab "
+                f"{kd.get('teilung', '–')} geblieben sind")
+    if not heute:
+        st.caption("Heute feuert keine historisch geprüfte Kombination.")
+    for e, r in heute:
+        _detail(e, r)
+        for k in e[r]["kombis"]:
+            st.caption(f"✔ {k['text']} · Lernzeitraum {k['lern']['n']} Fälle, Ø {_pct(k['lern']['mittel'])} · Test "
+                       f"{k['test']['n']} Fälle, Ø {_pct(k['test']['mittel'])}, {_q(k['test']['quote'])} positiv "
+                       f"(Basis {_q(k['test']['basis_quote'])}) – Rendite nach 20 Handelstagen")
+        st.button("Chart öffnen", key=P + f"sup_{e['symbol']}_{r}_btn", type="tertiary", on_click=_waehlen,
+                  args=(e["symbol"], r))
+    if kurz:
+        return
+    ks = kd.get("kombis") or []
+    st.markdown(f"**Historisch geprüfte Kombinationen** ({len(ks)} gezeigt · {kd.get('geprueft', 0)} geprüft · "
+                f"{kd.get('lern_bestanden', 0)} bestanden den Lernzeitraum · {kd.get('test_bestanden', 0)} auch den Test)")
+    if ks:
+        st.dataframe(pd.DataFrame([{
+            "Richtung": "▲ Long" if k["richtung"] == "long" else "▼ Short", "Kombination": k["text"],
+            "Lern: Fälle": k["lern"]["n"], "Lern: Ø 20 T.": _pct(k["lern"]["mittel"]),
+            "Test: Fälle": k["test"]["n"], "Test: Ø 20 T.": _pct(k["test"]["mittel"]),
+            "Test: positiv": _q(k["test"]["quote"]), "Basis": _q(k["test"]["basis_quote"]),
+            "Test: t-Wert": f"{k['test']['t']:.1f}",
+            **{f"{n}: Fälle / Ø": (f"{((k.get('je_wert') or {}).get(sym) or {}).get('n', 0)} / "
+                                   f"{_pct(((k.get('je_wert') or {}).get(sym) or {}).get('mittel'))}")
+               for sym, n in (("^NDX", "NDX"), ("^GDAXI", "DAX"))}} for k in ks]),
+            hide_index=True, width="stretch", key=P + "kombis")
+    else:
+        st.info("Keine Kombination hat Lern- und Testzeitraum bestanden – derzeit gibt es keine automatischen "
+                "Kombi-Signale.")
+    nur = kd.get("nur_lern") or []
+    if nur:
+        with st.expander(f"Im Lernzeitraum auffällig, im Test nicht bestätigt ({len(nur)}) – keine Signale"):
+            st.dataframe(pd.DataFrame([{
+                "Richtung": "▲ Long" if k["richtung"] == "long" else "▼ Short", "Kombination": k["text"],
+                "Lern: Fälle": k["lern"]["n"], "Lern: Ø 20 T.": _pct(k["lern"]["mittel"]),
+                "Test: Fälle": k["test"]["n"], "Test: Ø 20 T.": _pct(k["test"]["mittel"])} for k in nur]),
+                hide_index=True, width="stretch", key=P + "kombis_nur")
+    regeln = kd.get("regeln") or {}
+    st.caption(f"Regeln (vorab festgelegt): Rendite nach {regeln.get('horizont', 20)} Handelstagen nach Kosten, je Wert "
+               f"höchstens ein Fall alle {regeln.get('abstand', 20)} Tage; Lernzeitraum mind. {regeln.get('lern_min')} "
+               f"Fälle, t-Wert ≥ {regeln.get('lern_t')} und im Plus; Test mind. {regeln.get('test_min')} Fälle und t-Wert ≥ "
+               f"{regeln.get('test_t')} und im Plus. Bei so vielen geprüften Kombinationen kann Einzelnes auch Zufall sein. Keine "
+               "Anlageberatung.")
+
+
+def _bereich_historie(h, scan):
+    """Was war taeglich los? Alle Signale und Kombi-Signale der letzten Jahre je Index mit spaeterer Entwicklung."""
+    import pandas as pd
+    import ti_kombi as KOMBI
+    ss = st.session_state
+    idx = [e for e in scan.get("werte") or [] if e.get("klasse") == "index"] or [
+        {"symbol": s_, "name": n_} for s_, n_ in TD.INDIZES]
+    namen = {e["symbol"]: e["name"] for e in idx}
+    sp = st.columns(2)
+    sym = sp[0].selectbox("Index", list(namen), format_func=namen.get, key=P + "hist_idx")
+    jahre = sp[1].segmented_control("Zeitraum", [1, 3, 5, 10], format_func=lambda j: f"{j} J.", key=P + "hist_j",
+                                    default=3) or 3
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    cache = ss.setdefault(P + "kerzen", {})
+    for s_ in (sym, TD.VIX):
+        if s_ not in cache:
+            with st.spinner(f"Lade {s_} …"):
+                cache[s_] = TD.kerzen_abrufen(s_, h["get"], jetzt)
+    k = cache[sym].get("kerzen") or []
+    if len(k) < 260:
+        st.warning("Keine ausreichenden Kerzen.")
+        return
+    ind = T.indikatoren(k)
+    T.vix_ausrichten(ind, cache[TD.VIX].get("kerzen") or [])
+    s = T.setups(ind)
+    ab = (jetzt.date() - datetime.timedelta(days=365 * jahre)).isoformat()
+    tage = KOMBI.verlauf(ind, s, ab=ab)
+    nl = sum(1 for t in tage if t["long"])
+    ns = sum(1 for t in tage if t["short"])
+    beide = sum(1 for t in tage if t["long"] and t["short"])
+    nk = sum(1 for t in tage if t["kombis"])
+    st.caption(f"{len(tage)} Tage mit Signalen seit {ab}: {nl} mit Long-, {ns} mit Short-Signalen, {beide} mit beiden "
+               f"Richtungen zugleich, {nk} mit geprüftem Kombi-Signal. Rendite ab Eröffnung des Folgetags bis zum "
+               "Schluss nach 5/20/60 Handelstagen (vor Kosten).")
+    nur_k = st.toggle("Nur Tage mit Kombi-Signal", key=P + "hist_nurk")
+    zeilen = []
+    for t in reversed(tage):
+        if nur_k and not t["kombis"]:
+            continue
+        zeilen.append({"Datum": t["datum"], "Schluss": _de(t["kurs"]),
+                       "Long-Signale": ", ".join(T.NAMEN.get(x, x) + ("" if st_ == 2 else " (früh)")
+                                                 for x, st_ in t["long"]) or "–",
+                       "Short-Signale": ", ".join(T.NAMEN.get(x, x) + ("" if st_ == 2 else " (früh)")
+                                                  for x, st_ in t["short"]) or "–",
+                       "Kombi-Signal": "; ".join(("▲ " if kk["richtung"] == "long" else "▼ ") + kk["text"]
+                                                 for kk in t["kombis"]) or "–",
+                       "5 T.": _pct(t["fw"][5]), "20 T.": _pct(t["fw"][20]), "60 T.": _pct(t["fw"][60])})
+    if zeilen:
+        st.dataframe(pd.DataFrame(zeilen), hide_index=True, width="stretch", key=P + "hist_tab", height=420)
+    else:
+        st.caption("Keine Tage mit diesen Signalen im Zeitraum.")
+    kz = {}
+    for t in tage:
+        for kk in t["kombis"]:
+            if t["fw"][20] is None:
+                continue
+            v = kz.setdefault((kk["richtung"], kk["text"]), [])
+            v.append(t["fw"][20] if kk["richtung"] == "long" else -t["fw"][20])
+    if kz:
+        st.markdown("**Kombi-Signale in diesem Zeitraum (dieser Index)**")
+        st.dataframe(pd.DataFrame([{"Richtung": r_, "Kombination": tx, "Tage": len(v),
+                                    "Ø 20 T. (in Signalrichtung)": _pct(sum(v) / len(v)),
+                                    "positiv": _q(sum(1 for x in v if x > 0) / len(v))}
+                                   for (r_, tx), v in sorted(kz.items(), key=lambda kv: -len(kv[1]))]),
+                     hide_index=True, width="stretch", key=P + "hist_kombi")
+        st.caption("Aufeinanderfolgende Tage desselben Signals überlappen – die Zahlen dienen der Anschauung; die "
+                   "statistische Prüfung steht unter „Super-Chancen“.")
 
 
 def _bereich_indizes(scan):
@@ -542,7 +652,12 @@ def seite(h):
             st.caption(f"US-Marktstimmung: CNN Fear & Greed {_de(stim.get('fear_greed'), 1)} · VIX "
                        f"{_de(stim.get('vix'))} ({_de(stim.get('vix_perzentil'), 0)}. Perzentil, "
                        f"{stim.get('vix_richtung') or '–'})")
+        _bereich_super(scan, kurz=True)
         _bereich_richtung(scan, "long")
+    elif bereich == "Super-Chancen":
+        _bereich_super(scan)
+    elif bereich == "Historie":
+        _bereich_historie(h, scan)
     elif bereich == "Indizes":
         _bereich_indizes(scan)
     elif bereich == "Scanner":

@@ -24,6 +24,7 @@ import ti_backtest as B
 import ti_daten as TD
 import ti_historie as H
 import ti_kalibrierung as KAL
+import ti_kombi as KOMBI
 import ti_score as S
 import ti_signale as SIG
 import ti_technik as T
@@ -216,9 +217,18 @@ def auditor(w, i, richtung, bew, mk, hist, modell, jetzt):
 
 
 # ---------------------------------------------------------------------------------------------------- 7 Chief
-def chief(bew, ris, aud, einst, liquide, daten_ok):
-    """-> {"stufe", "email": bool, "grund"}"""
+def chief(bew, ris, aud, einst, liquide, daten_ok, kombis=None):
+    """-> {"stufe", "email": bool, "grund"}. kombis: heute feuernde, im Testzeitraum validierte Kombi-Signale
+    (ti_kombi) - sie sind historisch geprueft und loesen einen Einstiegsalarm aus, sofern kein Veto und Daten ok."""
     sc = bew["score"]
+    if kombis and daten_ok and liquide:
+        if ris["veto"]:
+            return {"stufe": "beobachtung", "email": False,
+                    "grund": "Kombi-Signal, aber Veto Risk Manager: " + "; ".join(ris["gruende"])}
+        andere = [k for k in aud["kritisch"] or [] if "nicht validiert" not in k]
+        if not andere:
+            return {"stufe": "einstieg", "email": bool(einst.get("mail_einstieg")), "kombi": True,
+                    "grund": "historisch geprüftes Kombi-Signal: " + "; ".join(k["text"] for k in kombis[:3])}
     alarm_ok, fehlt = S.alarm_pruefen(dict(bew), liquide, daten_ok,
                                       dict(S.ALARM, score=einst["score"], crv=einst["crv"],
                                            bestaetigungen=einst["bestaetigungen"],
@@ -319,12 +329,16 @@ def lauf(werte, jetzt, modell, db_alt=None, nachrichten=None, stimmung=None, ein
             ris = sup.ausfuehren("risiko", risiko, w, i, r, mk, hist, einst) or {"veto": True, "gruende": ["Fehler"]}
             aud = sup.ausfuehren("auditor", auditor, w, i, r, bew, mk, hist, modell, jetzt) or {
                 "ok": False, "kritisch": ["Auditor-Fehler"], "einwaende": []}
-            ch = sup.ausfuehren("chief", chief, bew, ris, aud, einst, liq, daten_ok) or {"stufe": "kein", "email": False}
+            kt = [k for k in (sup.ausfuehren("historie", KOMBI.treffer, ind, w["s"], i) or []) if k["richtung"] == r]
+            ch = sup.ausfuehren("chief", chief, bew, ris, aud, einst, liq, daten_ok, kt) or {"stufe": "kein",
+                                                                                             "email": False}
             eintrag[r] = {"score": bew["score"], "klasse": S.klasse(bew["score"]), "setups": bew["setups"],
                           "setup_texte": [T.TEXT[s_] for s_, _ in bew["setups"]],
                           "bestaetigungen": bew["bestaetigungen"], "widerspruch": bool(bew.get("widerspruch")),
                           "marken": _marken_json(mk), "historie": _hist_json(hist), "risiko": ris, "audit": aud,
-                          "entscheidung": ch, "hist_validiert": bew["hist_validiert"]}
+                          "entscheidung": ch, "hist_validiert": bew["hist_validiert"],
+                          "kombis": [{"text": k["text"], "teile": k["teile"], "lern": k["lern"], "test": k["test"],
+                                      "je_wert": (k.get("je_wert") or {}).get(w["u"]["symbol"])} for k in kt]}
         ergebnisse.append(eintrag)
     db_neu, ereignisse = sup.ausfuehren("chief", signale_fortschreiben, db_alt, ergebnisse, werte, jetzt) or (db_alt, [])
     quellen = {"werte": len(werte), "analysiert": len(vb), "abruf_fehler": sum(1 for x in werte if x["e"].get("fehler")),
@@ -397,7 +411,9 @@ def signale_fortschreiben(db_alt, ergebnisse, werte, jetzt):
         v = SIG.verfolgen(s, k)
         e = je_symbol.get(sym)
         gegen = "short" if s["signal"]["richtung"] == "long" else "long"
-        if v["status"] in SIG.OFFEN and e and e[gegen]["entscheidung"]["stufe"] in ("fruehwarnung", "einstieg"):
+        # Gegensignal nur von einem SPAETEREN Tag (Long und Short am selben Tag duerfen nebeneinander bestehen)
+        if (v["status"] in SIG.OFFEN and e and e[gegen]["entscheidung"]["stufe"] in ("fruehwarnung", "einstieg")
+                and (e.get("technik") or {}).get("datum", "") > s["signal"]["datum"]):
             v["status"] = "ausstieg" if v["status"] != "wartet" else "invalidiert"
             v["grund"] = f"Gegensignal {gegen} (Score {e[gegen]['score']})"
         elif v["status"] == "wartet" and e and e[s["signal"]["richtung"]]["entscheidung"]["stufe"] == "kein":
@@ -418,9 +434,6 @@ def signale_fortschreiben(db_alt, ergebnisse, werte, jetzt):
             stufe = x["entscheidung"]["stufe"]
             if stufe not in ("fruehwarnung", "einstieg") or not x["marken"]:
                 continue
-            gegen = e["short" if r == "long" else "long"]["entscheidung"]["stufe"]
-            if gegen in ("fruehwarnung", "einstieg"):
-                continue                       # widerspruechliche Lage: Long und Short zugleich - kein neues Signal
             daten = {"symbol": e["symbol"], "name": e["name"], "klasse": e["klasse"], "richtung": r,
                      "datum": e["technik"]["datum"], "kurs": e["technik"]["kurs"], "marktphase": e["technik"]["marktphase"],
                      "stufe": stufe, "score": x["score"], "klasse_score": x["klasse"], "setups": x["setups"],

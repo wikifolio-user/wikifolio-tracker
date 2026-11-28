@@ -65,7 +65,8 @@ def signal_mail(art, e, r, zeit_iso, modell_validiert):
     h60 = (x.get("historie") or {}).get("60") or {}
     ris, aud = x.get("risiko") or {}, x.get("audit") or {}
     betreff = (f"[{ARTEN[art]}] {r.upper()} {e['name']} ({e['symbol']}) · Score {x['score']}"
-               + ("" if modell_validiert else " · Modell nicht validiert"))
+               + (" · Kombi-Signal (historisch geprüft)" if x.get("kombis") else
+                  "" if modell_validiert else " · Modell nicht validiert"))
     warum = "; ".join(x.get("setup_texte") or []) or "–"
     quote_txt = (f"{round(h20['quote'] * 100)} % (95-%-KI {round(h20['ki'][0] * 100)}–{round(h20['ki'][1] * 100)} %, "
                  f"Basis {round(h20['basis_quote'] * 100)} %)" if h20.get("quote") is not None and x.get("hist_validiert")
@@ -86,6 +87,11 @@ def signal_mail(art, e, r, zeit_iso, modell_validiert):
         ("Chance-Risiko", " / ".join(f"{_de(c, 1)}:1" for c in (mk.get("crv") or [])) or "–"),
         ("Zeithorizont", "20–60 Handelstage (Haltedauer der historischen Auswertung)"),
         ("Technische Bestätigungen", warum),
+        *([("Kombi-Signal (historisch geprüft)", "; ".join(
+            f"{k['text']} – Lernzeitraum {k['lern']['n']} Fälle, Ø {_pct(k['lern']['mittel'])}; Test ab 2019 "
+            f"{k['test']['n']} Fälle, Ø {_pct(k['test']['mittel'])}, {round(k['test']['quote'] * 100)} % positiv "
+            f"(Basis {round(k['test']['basis_quote'] * 100)} %), 20 Handelstage" for k in x["kombis"][:3]))]
+          if x.get("kombis") else []),
         ("Historisch vergleichbare Lagen", f"{h20.get('n', 0)} Fälle aus {h20.get('werte', 0)} Werten, davon "
                                            f"{h20.get('n_eff', 0)} ohne Überlappung; Median 20 T. {_pct(h20.get('median'))}, "
                                            f"60 T. {_pct(h60.get('median'))}"),

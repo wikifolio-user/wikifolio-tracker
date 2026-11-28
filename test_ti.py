@@ -303,3 +303,50 @@ class Backtest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Kombi(unittest.TestCase):
+    def test_bausteine_und_auswertung(self):
+        import ti_kombi as K
+        werte = []
+        for nr, sym in enumerate(("AAA", "BBB", "^GSPC")):
+            u = {"id": sym, "symbol": sym, "name": sym, "klasse": "index" if sym.startswith("^") else "aktie"}
+            werte.append({"u": u, "e": {"kerzen": _kerzen(1200, seed=60 + nr, start=datetime.date(2014, 1, 6)),
+                                        "meta": {}}, "p": {"ok": True}})
+        vb, _ = B.vorbereiten(werte)
+        erg = K.auswerten(vb, "2017-06-01")
+        self.assertGreater(erg["geprueft"], 1000)
+        self.assertLessEqual(erg["test_bestanden"], erg["lern_bestanden"])
+        for g in erg["kombis"]:
+            self.assertTrue(g["validiert"])
+            self.assertGreaterEqual(g["test"]["n"], K.REGELN["test_min"])
+        # Ereignis-Paar: Fenster von 3 Tagen
+        ev = {"L_a": np.array([1, 0, 0, 0, 0, 0], bool), "L_b": np.array([0, 0, 0, 1, 0, 1], bool)}
+        m = K._feuert(("L_b", "&L_a"), ev, {})
+        self.assertEqual(list(m), [False, False, False, True, False, False])
+        self.assertEqual(list(K._ausduennen(np.array([1, 5, 30, 31, 60]), np.zeros(70, int), 20)), [1, 30, 60])
+        self.assertIn("RSI-Wende aufwärts", K.text(("L_rsi+", "RSI < 35")))
+
+    def test_treffer_und_verlauf(self):
+        import ti_kombi as K
+        ind = T.indikatoren(_kerzen(600, seed=61))
+        s = T.setups(ind)
+        i = int(np.nonzero(s["L_ema"])[0][-1])
+        kombis = {"kombis": [{"teile": ["L_ema"], "richtung": "long", "text": "x"}]}
+        self.assertEqual(len(K.treffer(ind, s, i, kombis)), 1)
+        tage = K.verlauf(ind, s, kombis)
+        self.assertTrue(any(t["kombis"] for t in tage))
+        self.assertTrue(all(t["long"] or t["short"] or t["kombis"] for t in tage))
+        letzte = tage[-1]
+        self.assertIsNone(letzte["fw"][60]) if letzte["datum"] == ind["datum"][-1] else None
+
+    def test_indikator_signale(self):
+        ind = T.indikatoren(_kerzen(800, seed=62))
+        s = T.setups(ind)
+        for sid in T.INDIKATOR:
+            self.assertIn(sid, s)
+        r = ind["rsi"]
+        for i in np.nonzero(s["L_rsi"])[0]:
+            self.assertTrue(r[i - 1] < 30 <= r[i])
+        for i in np.nonzero(s["L_golden"])[0]:
+            self.assertTrue(ind["ema50"][i] > ind["ema200"][i] and ind["ema50"][i - 1] <= ind["ema200"][i - 1])
