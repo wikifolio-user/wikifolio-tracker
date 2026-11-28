@@ -172,7 +172,7 @@ class Agenten(unittest.TestCase):
     def test_lauf_ohne_doppelte_signale(self):
         m = _modell(True)
         einst = {"score": 0, "crv": 0.0, "bestaetigungen": 0, "fruehwarnung_score": 1, "beobachtung_score": 0,
-                 "min_crv_veto": 0.0, "max_risiko_pct": {"aktie": 1, "index": 1}}
+                 "min_crv_veto": 0.0, "max_risiko_pct": {"aktie": 1, "index": 1}, "universum": "alle"}
         scan, db, status = A.lauf(_werte(), self.JETZT, m, None, [], {}, einst)
         self.assertEqual(len(scan["werte"]), 3)
         self.assertEqual(status["zustand"], "ok", status["kritisch"])
@@ -186,7 +186,8 @@ class Agenten(unittest.TestCase):
 
     def test_veraltete_daten_kein_einstieg(self):
         m = _modell(True)
-        einst = {"score": 0, "crv": 0.0, "bestaetigungen": 0, "min_crv_veto": 0.0, "max_risiko_pct": {"aktie": 1, "index": 1}}
+        einst = {"score": 0, "crv": 0.0, "bestaetigungen": 0, "min_crv_veto": 0.0, "max_risiko_pct": {"aktie": 1, "index": 1},
+                 "universum": "alle"}
         scan, _, _ = A.lauf(_werte(veraltet=("AAA",)), self.JETZT, m, None, [], {}, einst)
         e = next(x for x in scan["werte"] if x["symbol"] == "AAA")
         for r in ("long", "short"):
@@ -197,15 +198,42 @@ class Agenten(unittest.TestCase):
         werte = _werte()
         werte.append({"u": {"id": "CCC", "symbol": "CCC", "name": "C", "klasse": "aktie"},
                       "e": {"kerzen": [], "fehler": "HTTP 503"}, "p": {"ok": False, "gruende": ["Abruf fehlgeschlagen"]}})
-        scan, _, status = A.lauf(werte, self.JETZT, _modell(False), None, [], {})
+        scan, _, status = A.lauf(werte, self.JETZT, _modell(False), None, [], {}, {"universum": "alle"})
         self.assertEqual(status["quellen"]["abruf_fehler"], 1)
         self.assertEqual(len(scan["werte"]), 3)                          # Wert ohne Daten wird nicht bewertet
         self.assertFalse(any(e[r]["entscheidung"]["stufe"] == "einstieg" for e in scan["werte"] for r in ("long", "short")))
         kaputt = _werte()
         kaputt[0]["e"]["kerzen"][-1][4] = "kaputt"                       # fehlerhafte Berechnung im Scanner
-        _, _, st2 = A.lauf(kaputt, self.JETZT, _modell(False), None, [], {})
+        _, _, st2 = A.lauf(kaputt, self.JETZT, _modell(False), None, [], {}, {"universum": "alle"})
         self.assertEqual(st2["agenten"]["scanner"]["status"], "Fehler")
         self.assertEqual(st2["zustand"], "gestört")
+
+    def test_nur_ausgewaehlte_indizes(self):
+        werte = _werte(symbole=("AAA", "^GSPC", "^NDX", "^GDAXI"))
+        scan, _, _ = A.lauf(werte, self.JETZT, _modell(False), None, [], {})                  # Standard: NDX + DAX
+        self.assertEqual(sorted(e["symbol"] for e in scan["werte"]), ["^GDAXI", "^NDX"])
+        scan, _, _ = A.lauf(werte, self.JETZT, _modell(False), None, [], {}, {"indizes": ["^GSPC"]})
+        self.assertEqual([e["symbol"] for e in scan["werte"]], ["^GSPC"])
+        scan, _, _ = A.lauf(werte, self.JETZT, _modell(False), None, [], {}, {"universum": "alle"})
+        self.assertEqual(len(scan["werte"]), 4)
+        # offene Signale eines nicht mehr ueberwachten Werts werden mit Vermerk geschlossen (nur anhaengen)
+        einst_alle = {"universum": "alle", "score": 0, "crv": 0.0, "bestaetigungen": 0, "fruehwarnung_score": 1,
+                      "beobachtung_score": 0, "min_crv_veto": 0.0, "max_risiko_pct": {"aktie": 1, "index": 1}}
+        _, db, _ = A.lauf(werte, self.JETZT, _modell(True), None, [], {}, einst_alle)
+        offen_aaa = SIG.offen(SIG.stand(db), "AAA")
+        self.assertTrue(offen_aaa)
+        if offen_aaa:
+            _, db2, _ = A.lauf(werte, self.JETZT, _modell(True), db, [], {}, dict(einst_alle, universum="indizes"))
+            st2 = SIG.stand(db2)
+            for sid in offen_aaa:
+                self.assertEqual(st2[sid]["status"], "invalidiert")
+                self.assertEqual(st2[sid]["verlauf"]["grund"], "Wert wird nicht mehr überwacht")
+            self.assertEqual(db2["eintraege"][:len(db["eintraege"])], db["eintraege"])
+            # gestoerter Lauf (keine Ergebnisse) schliesst nichts
+            db3, _ = A.signale_fortschreiben(db, [], [], self.JETZT)
+            self.assertEqual(len(SIG.offen(SIG.stand(db3))), len(SIG.offen(SIG.stand(db))))
+        uni, _ = A.TD.universum_nach_einstellung({"universum": "indizes"}, lambda: {"US0378331005": {}}, None)
+        self.assertEqual(sorted(u["symbol"] for u in uni), ["^DJI", "^GDAXI", "^GSPC", "^NDX"])
 
     def test_makro_meldungen(self):
         w = {"u": {"name": "NVIDIA CORP. DL-,001", "symbol": "NVDA"}}
@@ -263,7 +291,7 @@ class Oberflaeche(unittest.TestCase):
         sp = at.session_state["_speicher"]
         self.assertIn("state/ti/scan.json", sp)
         self.assertEqual(SIG.kette_pruefen(sp["state/ti/signale.json"]), (True, None))
-        self.assertGreaterEqual(len(sp["state/ti/scan.json"]["werte"]), 8)
+        self.assertEqual(sorted(e["symbol"] for e in sp["state/ti/scan.json"]["werte"]), ["^GDAXI", "^NDX"])
         for b in ("Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
                   "Einstellungen"):
             at.segmented_control(key="ti_bereich").set_value(b).run()

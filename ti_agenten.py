@@ -34,7 +34,10 @@ AGENTEN = [("scanner", "Market Scanner"), ("technik", "Technical Analyst"), ("hi
 EINSTELLUNGEN = {"score": 85, "crv": 3.0, "bestaetigungen": 2, "fruehwarnung_score": 75, "beobachtung_score": 60,
                  "max_risiko_pct": {"aktie": 0.12, "etf": 0.10, "index": 0.08, "krypto": 0.20, "rohstoff": 0.12,
                                     "devisen": 0.04},
-                 "min_crv_veto": 1.5, "scan_minuten": 5, "mail_fruehwarnung": True, "mail_einstieg": True,
+                 "min_crv_veto": 1.5, "scan_minuten": 15,
+                 # Universum: "indizes" = nur ausgewaehlte Indizes bekommen Signale (alle vier werden fuer Vergleiche
+                 # und relative Staerke geladen), "alle" = Dashboard-Werte, Indizes und Standardliste
+                 "universum": "indizes", "indizes": ["^NDX", "^GDAXI"], "mail_fruehwarnung": True, "mail_einstieg": True,
                  "mail_invalidierung": True, "mail_ausstieg": True}
 STUFEN = {"kein": "Kein relevantes Signal", "beobachtung": "Beobachtung (Watchlist)", "fruehwarnung": "Frühwarnung",
           "einstieg": "Einstiegsalarm"}
@@ -277,6 +280,9 @@ def lauf(werte, jetzt, modell, db_alt=None, nachrichten=None, stimmung=None, ein
     sup = Supervisor()
     vb, pools = sup.ausfuehren("scanner", B.vorbereiten, werte) or ([], {})
     kandidaten = sup.ausfuehren("scanner", scanner, vb) or []
+    if einst.get("universum", "indizes") == "indizes":
+        erlaubt = set(einst.get("indizes") or [])
+        kandidaten = [k for k in kandidaten if k[0]["u"]["symbol"] in erlaubt]
     ergebnisse = []
     for w, i, lst in kandidaten:
         ind = w["ind"]
@@ -367,6 +373,13 @@ def signale_fortschreiben(db_alt, ergebnisse, werte, jetzt):
     for sid, s in SIG.offen(st).items():
         sym = s["signal"]["symbol"]
         k = kerzen.get(sym)
+        # Wert wird nicht mehr ueberwacht (Universum geaendert): Signal mit Vermerk schliessen. Nur wenn der Scan
+        # Ergebnisse hat (ein gestoerter Lauf darf nichts schliessen) und der Wert nicht bloss wegen eines
+        # Abruffehlers fehlt.
+        if ergebnisse and sym not in je_symbol and (sym not in kerzen or k):
+            v = dict(s.get("verlauf") or {}, status="invalidiert", grund="Wert wird nicht mehr überwacht")
+            neue.append(("verlauf", sid, v))
+            continue
         if not k:
             continue
         v = SIG.verfolgen(s, k)
