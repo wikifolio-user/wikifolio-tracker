@@ -1,0 +1,482 @@
+"""Trading Intelligence (Menuepunkt, nur Admin) - Oberflaeche. Logik: ti_agenten, ti_signale, ti_daten, ti_score.
+
+Dateien im State-Repo (gemeinsam, nicht je Benutzer):
+  state/ti/scan.json           letzter Scan (alle Werte, Scores, Marken, Agenten-Ergebnisse)
+  state/ti/signale.json        Signal-Datenbank (nur anhaengen, Pruefsummenkette - ti_signale)
+  state/ti/status.json         Systemzustand (System Supervisor)
+  state/ti/einstellungen.json  Benachrichtigungsschwellen
+  state/ti/symbole.json        Zuordnung ISIN -> Yahoo-Symbol (spart Suchen)
+Es werden keine Orders ausgefuehrt. E-Mails folgen in Etappe 3.
+h = {"lesen", "aktualisiere", "speichern", "get", "isins": () -> {isin: {...}}, "ohlc", "sentiment", "news"}"""
+import datetime
+import html
+
+import streamlit as st
+
+import ti_agenten as A
+import ti_daten as TD
+import ti_kalibrierung as KAL
+import ti_score as S
+import ti_signale as SIG
+import ti_technik as T
+import ui_stil as UI
+
+P = "ti_"
+PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/status.json",
+         "einst": "state/ti/einstellungen.json", "symbole": "state/ti/symbole.json", "mails": "state/ti/mails.json"}
+ZEITRAUM = {"6 Monate": 126, "1 Jahr": 252, "3 Jahre": 756, "5 Jahre": 1260, "Max": 0}
+BEREICHE = ["Übersicht", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+            "Einstellungen"]
+STUFE_ICON = {"einstieg": "🟢", "fruehwarnung": "🟡", "beobachtung": "👁", "kein": "–"}
+
+CSS = """<style>
+.ti-banner { border-radius:14px; padding:10px 14px; margin:4px 0 10px; border:1px solid rgba(248,113,113,.5);
+    background:rgba(248,113,113,.07); color:#F3D0D0; font-size:.9rem; }
+.ti-banner.ok { border-color:rgba(74,222,128,.5); background:rgba(74,222,128,.06); color:#CFEFD9; }
+.ti-raster { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; margin:6px 0 10px; }
+@media (max-width: 760px) { .ti-raster { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+.ti-kachel { background:rgba(255,255,255,.04); border-radius:14px; padding:10px 12px; min-width:0; }
+.ti-kachel .t { color:#A9ACB0; font-size:.76rem; } .ti-kachel .w { color:#fff; font-size:1.2rem; font-weight:700; }
+.ti-karte { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); border-radius:14px;
+    padding:10px 14px; margin-bottom:8px; }
+.ti-karte .k { font-weight:700; color:#E8ECF6; } .ti-karte .z { color:#C9CED8; font-size:.86rem; line-height:1.5; }
+.ti-klein { color:#A9ACB0; font-size:.76rem; }
+</style>"""
+
+
+def _e(x):
+    return html.escape(str(x if x is not None else ""))
+
+
+def _de(x, n=2):
+    if x is None:
+        return "–"
+    return f"{x:,.{n}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _pct(x, n=1):
+    return "–" if x is None else f"{x * 100:+.{n}f} %".replace(".", ",")
+
+
+def _q(x):
+    return "–" if x is None else f"{round(x * 100)} %"
+
+
+def _zeit(iso):
+    try:
+        z = datetime.datetime.fromisoformat(str(iso))
+        from zoneinfo import ZoneInfo
+        return z.astimezone(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y %H:%M")
+    except (TypeError, ValueError):
+        return "–"
+
+
+def _lesen(h, k, default):
+    try:
+        d, ok = h["lesen"](PFADE[k], default)
+    except Exception:
+        return default, False
+    return (d if d is not None else default), ok
+
+
+# ---------------------------------------------------------------------------------------------------- Scan
+def scan_starten(h, jetzt=None):
+    """Ein vollstaendiger Scan aus der App heraus (Etappe 3: Hintergrunddienst). -> (ok, text)"""
+    jetzt = jetzt or datetime.datetime.now(datetime.timezone.utc)
+    symbole, _ = _lesen(h, "symbole", {})
+    einst, _ = _lesen(h, "einst", {})
+    db_alt, ok_db = _lesen(h, "signale", SIG.leer())
+    if not ok_db:
+        return False, "Signal-Datenbank nicht lesbar – Scan abgebrochen (nichts geschrieben)"
+    uni, cache = TD.universum(h["isins"](), h["get"], cache=symbole)
+    werte = TD.werte_laden(uni, h["get"], jetzt)                 # ganze verfuegbare Historie (ab ti_daten.START)
+    modell = KAL.laden(S.AKTIVES_MODELL)
+    news = []
+    try:
+        news = (h["news"]() or {}).get("eintraege") or []
+    except Exception:
+        news = []
+    stimmung = A.stimmung_aus(h["ohlc"](), h["sentiment"]())
+    scan, db_neu, status = A.lauf(werte, jetzt, modell, db_alt, news, stimmung, einst)
+    scan["universum"] = {"gesamt": len(uni), "nicht_analysierbar": [
+        {"name": u["name"], "grund": u["grund"]} for u in uni if u["grund"]]}
+    status["zeit"] = scan["zeit"]
+    if not h.get("speichern"):
+        return False, "Kein Datenspeicher – Scan nur angezeigt, nicht gespeichert"
+
+    def db_aendern(alt):
+        alt = alt if isinstance(alt, dict) else SIG.leer()
+        if alt == db_alt:
+            return db_neu
+        neu, _ = A.signale_fortschreiben(alt, scan["werte"], werte, jetzt)    # zwischenzeitlich geaendert
+        return neu
+    try:
+        ok1, _ = h["aktualisiere"](PFADE["signale"], db_aendern, SIG.leer(), "ti: Signale [skip ci]")
+    except SIG.KettenFehler as ex:
+        status["kritisch"].append(str(ex))
+        ok1 = False
+    ok2, _ = h["aktualisiere"](PFADE["scan"], lambda _: scan, {}, "ti: Scan [skip ci]")
+    ok3, _ = h["aktualisiere"](PFADE["status"], lambda _: status, {}, "ti: Status [skip ci]")
+    h["aktualisiere"](PFADE["symbole"], lambda alt: dict(alt or {}, **cache), {}, "ti: Symbole [skip ci]")
+    ok = ok1 and ok2 and ok3
+    return ok, (f"Scan fertig: {len(scan['werte'])} Werte analysiert, {len(scan['ereignisse'])} Ereignisse."
+                if ok else "Scan berechnet, aber nicht vollständig gespeichert")
+
+
+# ---------------------------------------------------------------------------------------------------- Chart
+def _chart(h, symbol, x, richtung):
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+    ss = st.session_state
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    cache = ss.setdefault(P + "kerzen", {})
+    if symbol not in cache:
+        with st.spinner(f"Lade Kerzen {symbol} (ganze Historie) …"):
+            cache[symbol] = TD.kerzen_abrufen(symbol, h["get"], jetzt)
+    e = cache[symbol]
+    k = e.get("kerzen") or []
+    if len(k) < 60:
+        st.warning(f"Für {symbol} liegen keine ausreichenden Kerzen vor ({e.get('fehler') or 'zu kurz'}).")
+        return
+    ind = T.indikatoren(k)
+    if ss.get(P + "zeitraum") not in ZEITRAUM:
+        ss[P + "zeitraum"] = "1 Jahr"
+    zr = st.segmented_control("Zeitraum", list(ZEITRAUM), key=P + "zeitraum", label_visibility="collapsed") or "1 Jahr"
+    n = ind["n"] if not ZEITRAUM[zr] else min(ZEITRAUM[zr], ind["n"])
+    d = ind["datum"][-n:]
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.62, 0.18, 0.2])
+    fig.add_candlestick(x=d, open=ind["o"][-n:], high=ind["h"][-n:], low=ind["l"][-n:], close=ind["c"][-n:],
+                        name=symbol, row=1, col=1, increasing_line_color="#4ADE80", decreasing_line_color="#F87171")
+    for key, farbe, name in (("sma50", "#7C9CFF", "SMA 50"), ("sma200", "#EAB308", "SMA 200")):
+        fig.add_scatter(x=d, y=ind[key][-n:], name=name, line=dict(color=farbe, width=1.3), row=1, col=1)
+    mk = (x or {}).get("marken")
+    if mk:
+        fig.add_hrect(y0=mk["zone"][0], y1=mk["zone"][1], fillcolor="#7C9CFF", opacity=0.15, line_width=0, row=1, col=1)
+        fig.add_hline(y=mk["stop"], line=dict(color="#F87171", dash="dash"), annotation_text="Stop", row=1, col=1)
+        for j, z in enumerate(mk["ziele"]):
+            fig.add_hline(y=z, line=dict(color="#4ADE80", dash="dot"), annotation_text=f"Ziel {j + 1}", row=1, col=1)
+        fig.add_hline(y=mk["trigger"], line=dict(color="#C084FC", width=1), annotation_text="Trigger", row=1, col=1)
+    sup, wid = ind["support"][-1], ind["widerstand"][-1]
+    for y, t in ((sup, "Unterstützung 60 T."), (wid, "Widerstand 60 T.")):
+        if y == y:
+            fig.add_hline(y=float(y), line=dict(color="rgba(255,255,255,.35)", width=1), annotation_text=t, row=1, col=1)
+    fig.add_bar(x=d, y=ind["v"][-n:], name="Volumen", marker_color="rgba(124,156,255,.45)", row=2, col=1)
+    fig.add_scatter(x=d, y=ind["rsi"][-n:], name="RSI 14", line=dict(color="#F97316", width=1.2), row=3, col=1)
+    fig.add_hline(y=70, line=dict(color="rgba(255,255,255,.25)", dash="dot"), row=3, col=1)
+    fig.add_hline(y=30, line=dict(color="rgba(255,255,255,.25)", dash="dot"), row=3, col=1)
+    fig.update_layout(height=640, margin=dict(l=10, r=10, t=10, b=20), xaxis_rangeslider_visible=False,
+                      showlegend=False, hovermode="x unified")
+    fig.update_yaxes(title_text="Kurs", row=1, col=1)
+    fig.update_yaxes(title_text="Vol.", row=2, col=1)
+    fig.update_yaxes(title_text="RSI", range=[0, 100], row=3, col=1)
+    st.plotly_chart(UI.chart_stil(fig, schrumpfen=False), width="stretch", key=P + "chart",
+                    config={"displayModeBar": False})
+    st.caption(f"Tageskerzen Yahoo Finance {k[0][0]} bis {k[-1][0]} (nur abgeschlossene Handelstage; die ganze "
+               f"Historie fließt in die Analyse ein). Eingezeichnet: Einstiegs"
+               f"zone, Trigger, Stop, Kursziele ({richtung}), Unterstützung/Widerstand der letzten 60 Tage, SMA 50/200, "
+               f"Volumen, RSI.")
+
+
+def _detail(eintrag, r):
+    x = eintrag[r]
+    mk = x.get("marken") or {}
+    ent = x.get("entscheidung") or {}
+    h20 = (x.get("historie") or {}).get("20") or {}
+    tech = eintrag.get("technik") or {}
+    z = [f"<b>{_e(eintrag['name'])}</b> ({_e(eintrag['symbol'])}) · <b>{r.upper()}</b> · Kurs {_de(tech.get('kurs'))} "
+         f"({_e(tech.get('datum'))}) · Marktphase: {_e(tech.get('marktphase'))}",
+         f"Opportunity Score <b>{x['score']}</b> – {_e(_klasse_text(x, r))} (Bewertung, keine Wahrscheinlichkeit) · "
+         f"Entscheidung: {STUFE_ICON.get(ent.get('stufe'), '')} {_e(A.STUFEN.get(ent.get('stufe'), ''))} – "
+         f"{_e(ent.get('grund'))}"]
+    if mk:
+        z.append(f"Einstiegsspanne {_de(mk['zone'][0])}–{_de(mk['zone'][1])} · Trigger {_de(mk['trigger'])} · "
+                 f"Stop {_de(mk['stop'])} ({_pct(-mk['risiko_pct'] if r == 'long' else mk['risiko_pct'])}) · Ziele "
+                 + " / ".join(_de(v) for v in mk["ziele"]) + f" · CRV {_de(mk['crv_haupt'], 1)} : 1 (Ziel 2)")
+    z.append("Bestätigungen: " + ("; ".join(_e(t) for t in x.get("setup_texte") or []) or "keine"))
+    if h20:
+        z.append(f"Historisch vergleichbare Lagen (20 Handelstage): {h20.get('n')} Fälle, davon {h20.get('n_eff')} "
+                 f"ohne Überlappung, aus {h20.get('werte')} Werten · Trefferquote "
+                 + (f"{_q(h20.get('quote'))} (95-%-KI {_q(h20['ki'][0])}–{_q(h20['ki'][1])}) gegenüber Basis "
+                    f"{_q(h20.get('basis_quote'))}" if h20.get("quote") is not None else "– (zu wenige Fälle)")
+                 + f" · Median {_pct(h20.get('median'))} · Zwischenverlust Median {_pct(h20.get('verlust_median'))}")
+    ris = x.get("risiko") or {}
+    if ris.get("gruende"):
+        z.append("⛔ Veto Risk Manager: " + "; ".join(_e(g) for g in ris["gruende"]))
+    if ris.get("faktoren"):
+        z.append("Risikofaktoren: " + "; ".join(_e(g) for g in ris["faktoren"]))
+    aud = x.get("audit") or {}
+    if aud.get("kritisch") or aud.get("einwaende"):
+        z.append("Auditor – Gegenargumente: " + "; ".join(_e(g) for g in (aud.get("kritisch") or []) +
+                                                          (aud.get("einwaende") or [])))
+    mel = (eintrag.get("makro") or {}).get("meldungen") or []
+    if mel:
+        z.append("Meldungen: " + "; ".join(_e(m["titel"]) for m in mel[:3]))
+    st.markdown('<div class="ti-karte"><div class="z">' + "<br>".join(z) + "</div></div>", unsafe_allow_html=True)
+
+
+def _klasse_text(x, r):
+    """Score-Klasse; solange das Modell fuer die Richtung nicht validiert ist, ausdruecklich so gekennzeichnet."""
+    val = ((KAL.laden(S.AKTIVES_MODELL) or {}).get("validiert") or {}).get(r)
+    return x["klasse"] + ("" if val else " (Score nicht validiert)")
+
+
+def _waehlen(symbol, richtung):
+    st.session_state[P + "wahl"] = (symbol, richtung)
+
+
+# ---------------------------------------------------------------------------------------------------- Bereiche
+def _tabelle(zeilen, key):
+    import pandas as pd
+    if not zeilen:
+        st.caption("Keine Einträge.")
+        return None
+    df = pd.DataFrame(zeilen)
+    ev = st.dataframe(df.drop(columns=["_sym", "_r"]), hide_index=True, width="stretch", key=key,
+                      on_select="rerun", selection_mode="single-row")
+    try:
+        rows = ev.selection.rows
+    except AttributeError:
+        rows = []
+    if rows:
+        z = zeilen[rows[0]]
+        if st.session_state.get(P + "wahl") != (z["_sym"], z["_r"]):
+            st.session_state[P + "wahl"] = (z["_sym"], z["_r"])
+            st.rerun()
+    st.caption("Zeile anklicken → analysierter Chart oben.")
+    return df
+
+
+def _zeile(e, r):
+    x = e[r]
+    mk = x.get("marken") or {}
+    return {"Wert": e["name"], "Symbol": e["symbol"], "Richtung": r.upper(), "Score": x["score"],
+            "Klasse": _klasse_text(x, r), "Stufe": f"{STUFE_ICON.get(x['entscheidung']['stufe'], '')} "
+                                            f"{A.STUFEN.get(x['entscheidung']['stufe'], '')}",
+            "Setups": ", ".join(f"{s}{'' if st_ == 2 else ' (früh)'}" for s, st_ in x["setups"]) or "–",
+            "CRV": _de(mk.get("crv_haupt"), 1) if mk else "–", "Marktphase": (e.get("technik") or {}).get("marktphase"),
+            "Daten": "ok" if e["daten"]["ok"] else "⚠ " + "; ".join(e["daten"]["gruende"])[:60], "_sym": e["symbol"],
+            "_r": r}
+
+
+def _bereich_scanner(scan):
+    zeilen = []
+    for e in scan.get("werte") or []:
+        r = "long" if e["long"]["score"] >= e["short"]["score"] else "short"
+        zeilen.append(_zeile(e, r))
+    zeilen.sort(key=lambda z: -z["Score"])
+    st.markdown(f"**Live Market Scanner / Ranking** · {len(zeilen)} Werte (jeweils die stärkere Richtung)")
+    _tabelle(zeilen, P + "tab_scan")
+    ua = (scan.get("universum") or {}).get("nicht_analysierbar") or []
+    if ua:
+        with st.expander(f"Nicht analysierbar ({len(ua)})"):
+            st.caption("; ".join(f"{u['name']} – {u['grund']}" for u in ua))
+
+
+def _bereich_richtung(scan, r):
+    werte = sorted([e for e in scan.get("werte") or [] if e[r]["setups"]], key=lambda e: -e[r]["score"])
+    st.markdown(f"**Beste aktuelle {r.capitalize()}-Setups**")
+    if not werte:
+        st.caption("Keine Setups.")
+    for e in werte[:8]:
+        _detail(e, r)
+        st.button("Chart öffnen", key=P + f"ch_{r}_{e['symbol']}_btn", type="tertiary", on_click=_waehlen,
+                  args=(e["symbol"], r))
+
+
+def _bereich_watchlist(scan):
+    zeilen = [_zeile(e, r) for e in scan.get("werte") or [] for r in ("long", "short")
+              if e[r]["entscheidung"]["stufe"] in ("beobachtung", "fruehwarnung")]
+    zeilen.sort(key=lambda z: -z["Score"])
+    st.markdown("**Watchlist für bevorstehende Einstiege** (Beobachtung und Frühwarnung)")
+    _tabelle(zeilen, P + "tab_watch")
+
+
+def _bereich_signale(db):
+    stand = SIG.stand(db)
+    ok, nr = SIG.kette_pruefen(db)
+    st.caption(("✅ Prüfsummenkette intakt" if ok else f"⛔ Signal-Datenbank ab Eintrag {nr} verändert") +
+               f" · {len((db or {}).get('eintraege') or [])} Einträge (nur anhängen)")
+    for titel, filt in (("Aktive Handelssignale (Paper-Trading)", lambda s: s["status"] in SIG.OFFEN),
+                        ("Ungültig gewordene und abgeschlossene Signale", lambda s: s["status"] in SIG.ENDE)):
+        zeilen = []
+        for sid, s in sorted(stand.items(), key=lambda kv: kv[1]["zeit"], reverse=True):
+            if not filt(s):
+                continue
+            sig, v = s["signal"], s.get("verlauf") or {}
+            zeilen.append({"Signal vom": _zeit(s["zeit"]), "Wert": sig["name"], "Symbol": sig["symbol"],
+                           "Richtung": sig["richtung"].upper(), "Stufe": A.STUFEN.get(sig["stufe"], sig["stufe"]),
+                           "Score": sig["score"], "Status": SIG.STATUS_TEXT.get(s["status"], s["status"]),
+                           "Ergebnis": (f"{v['ergebnis_r']:+.2f} R" if v.get("ergebnis_r") is not None else "–"),
+                           "MFE / MAE": (f"{_pct(v.get('mfe'))} / {_pct(v.get('mae'))}" if v.get("mfe") is not None
+                                         else "–"), "_sym": sig["symbol"], "_r": sig["richtung"]})
+        st.markdown(f"**{titel}**")
+        _tabelle(zeilen, P + f"tab_sig_{titel[:6]}")
+
+
+def _bereich_performance(db, modell):
+    aus = SIG.auswertung(SIG.stand(db))
+    st.markdown("**Tatsächliche Signalperformance (Paper-Trading)**")
+    if not aus["gesamt"]:
+        st.caption("Noch keine ausgelösten Signale mit Ergebnis.")
+    else:
+        import pandas as pd
+        for g, titel in (("gesamt", "Richtung"), ("setup", "Strategie (Setup)"), ("marktphase", "Marktphase")):
+            zeilen = [{titel: k, "Signale": v["n"], "abgeschlossen": v["abgeschlossen"], "Trefferquote": _q(v["quote"]),
+                       "Ø R": f"{v['mittel_r']:+.2f}" if v["mittel_r"] is not None else "–"}
+                      for k, v in sorted(aus[g].items(), key=lambda kv: -kv[1]["n"])]
+            st.dataframe(pd.DataFrame(zeilen), hide_index=True, width="stretch", key=P + f"perf_{g}")
+        st.caption("Trefferquoten aus wenigen Signalen sind nicht aussagekräftig.")
+    st.markdown("**Historischer Backtest (Out-of-Sample ab 2019)**")
+    for t in (modell or {}).get("validierung_text") or ["Kein Modell geladen"]:
+        st.caption("• " + t)
+    st.caption("Vollständiger Bericht: docs/trading_intelligence_backtest.md im Repository.")
+
+
+def _bereich_agenten(status):
+    import pandas as pd
+    if not status:
+        st.caption("Noch kein Scan gelaufen.")
+        return
+    st.markdown(f"**Systemzustand: {'✅ ok' if status.get('zustand') == 'ok' else '⛔ gestört'}** · letzter Scan "
+                f"{_zeit(status.get('zeit'))}")
+    for k in status.get("kritisch") or []:
+        st.error(k)
+    zeilen = [{"Agent": z["name"], "Status": z["status"], "Aufrufe": z["aufrufe"], "Dauer s": round(z["dauer"], 1),
+               "Fehler": "; ".join(z["fehler"]) or "–"} for z in (status.get("agenten") or {}).values()]
+    st.dataframe(pd.DataFrame(zeilen), hide_index=True, width="stretch", key=P + "agenten")
+    q = status.get("quellen") or {}
+    st.caption(f"Datenquellen: {q.get('werte', 0)} Werte abgerufen, {q.get('analysiert', 0)} analysiert, "
+               f"{q.get('abruf_fehler', 0)} Abrufe fehlgeschlagen, {q.get('veraltet', 0)} mit veralteten/"
+               f"unvollständigen Daten · letzte Kerze {q.get('kerzen_bis') or '–'} · E-Mail-Versand: noch nicht "
+               f"eingerichtet (Etappe 3)")
+
+
+def _bereich_emails(scan, mails, status):
+    import pandas as pd
+    st.caption(f"E-Mail-Versand: {(status or {}).get('email') or 'Status unbekannt (noch kein Hintergrundlauf)'} · "
+               "versendet vom Hintergrunddienst (Workflow „Trading Intelligence“, alle 15 Minuten)")
+    eintraege = list(reversed((mails or {}).get("eintraege") or []))
+    if eintraege:
+        st.dataframe(pd.DataFrame([{"Zeit": _zeit(e.get("zeit")), "Art": e.get("art"), "Betreff": e.get("betreff"),
+                                    "Ergebnis": "✅ gesendet" if e.get("ok") else f"⛔ {e.get('fehler')}"}
+                                   for e in eintraege[:200]]), hide_index=True, width="stretch", key=P + "mails")
+    else:
+        st.caption("Noch keine E-Mails versendet.")
+    ev = [e for e in (scan or {}).get("ereignisse") or []]
+    if ev:
+        st.markdown("**Ereignisse des letzten Scans**")
+    for e in ev:
+        st.caption(f"{e['art']}: {e['symbol']} {e.get('richtung', '')} · "
+                   f"{'E-Mail fällig' if e.get('email_faellig') else 'keine E-Mail (Kriterien für außergewöhnliche Setups nicht erfüllt)'}")
+
+
+def _bereich_einstellungen(h, einst):
+    e = dict(A.EINSTELLUNGEN, **(einst or {}))
+    with st.form(P + "einst_form"):
+        sp = st.columns(3)
+        score = sp[0].number_input("Mindest-Score Einstiegsalarm", 0, 100, int(e["score"]), key=P + "e_score")
+        crv = sp[1].number_input("Mindest-CRV", 1.0, 10.0, float(e["crv"]), step=0.5, key=P + "e_crv")
+        best = sp[2].number_input("Unabhängige Bestätigungen", 1, 5, int(e["bestaetigungen"]), key=P + "e_best")
+        sp = st.columns(3)
+        fw = sp[0].number_input("Score Frühwarnung", 0, 100, int(e["fruehwarnung_score"]), key=P + "e_fw")
+        beo = sp[1].number_input("Score Beobachtung", 0, 100, int(e["beobachtung_score"]), key=P + "e_beo")
+        minuten = sp[2].number_input("Scan-Intervall (Minuten, Etappe 3)", 5, 240, int(e["scan_minuten"]), key=P + "e_min")
+        sp = st.columns(4)
+        m = {k: sp[j].toggle(t, value=bool(e[k]), key=P + f"e_{k}") for j, (k, t) in enumerate(
+            (("mail_fruehwarnung", "Frühwarnung"), ("mail_einstieg", "Einstiegsalarm"),
+             ("mail_invalidierung", "Invalidierung"), ("mail_ausstieg", "Ausstieg")))}
+        if st.form_submit_button("Speichern", type="primary"):
+            neu = {"score": int(score), "crv": float(crv), "bestaetigungen": int(best), "fruehwarnung_score": int(fw),
+                   "beobachtung_score": int(beo), "scan_minuten": int(minuten), **m}
+            ok, _ = h["aktualisiere"](PFADE["einst"], lambda alt: dict(alt or {}, **neu), {}, "ti: Einstellungen [skip ci]")
+            (st.success if ok else st.error)("Gespeichert – gilt ab dem nächsten Scan." if ok else "Speichern fehlgeschlagen")
+    st.caption("Einstiegsalarme bleiben unabhängig von diesen Schwellen gesperrt, solange das Score-Modell für die "
+               "Richtung im Testzeitraum nicht validiert ist.")
+
+
+# ---------------------------------------------------------------------------------------------------- Seite
+def seite(h):
+    ss = st.session_state
+    st.markdown(CSS, unsafe_allow_html=True)
+    st.markdown("### 🛰️ Trading Intelligence")
+    st.caption("Analyse, Überwachung und Benachrichtigung – es werden keine Orders ausgeführt. Der Opportunity Score "
+               "ist eine Bewertung, keine Erfolgswahrscheinlichkeit. Keine Anlageberatung.")
+    modell = KAL.laden(S.AKTIVES_MODELL) or {}
+    val = modell.get("validiert") or {}
+    if not any(val.values()):
+        st.markdown('<div class="ti-banner">⛔ <b>Einstiegsalarme gesperrt:</b> Das Score-Modell '
+                    f'{_e(modell.get("version"))} ist im Testzeitraum für keine Richtung validiert. Es gibt nur '
+                    'Frühwarnungen und Beobachtungen (Paper-Trading).</div>', unsafe_allow_html=True)
+    else:
+        st.markdown('<div class="ti-banner ok">Score-Modell validiert für: '
+                    + ", ".join(r for r, v in val.items() if v) + "</div>", unsafe_allow_html=True)
+    scan, _ = _lesen(h, "scan", {})
+    db, _ = _lesen(h, "signale", SIG.leer())
+    status, _ = _lesen(h, "status", {})
+    einst, _ = _lesen(h, "einst", {})
+    sp = st.columns([3, 1], vertical_alignment="center")
+    sp[0].caption(f"Letzter Scan: {_zeit(scan.get('zeit')) if scan else 'noch keiner'} · Systemzustand: "
+                  f"{'✅ ok' if (status or {}).get('zustand') == 'ok' else '⛔ gestört' if status else '–'}")
+    if sp[1].button("Scan jetzt starten", icon=":material/radar:", key=P + "scan_btn", width="stretch"):
+        with st.spinner("Scan läuft (Kurse laden, 8 Agenten) – dauert etwa eine Minute …"):
+            try:
+                ok, text = scan_starten(h)
+            except Exception as ex:
+                ok, text = False, f"Scan fehlgeschlagen: {type(ex).__name__}"
+        (st.success if ok else st.error)(text)
+        if ok:
+            st.rerun()
+    q = getattr(st, "query_params", {})
+    if q.get("symbol") and not ss.get(P + "aus_link"):       # Link aus einer E-Mail: direkt zum Chart
+        ss[P + "aus_link"] = True
+        ss[P + "wahl"] = (q.get("symbol"), q.get("richtung") if q.get("richtung") in ("long", "short") else "long")
+    wahl = ss.get(P + "wahl")
+    if wahl and scan:
+        e = next((x for x in scan.get("werte") or [] if x["symbol"] == wahl[0]), None)
+        with st.container(border=True, key=P + "chartbox"):
+            kopf = st.columns([4, 1], vertical_alignment="center")
+            kopf[0].markdown(f"**Chart: {_e(e['name'] if e else wahl[0])} · {wahl[1].upper()}**")
+            if kopf[1].button("Schließen", key=P + "chart_zu_btn", type="tertiary"):
+                ss.pop(P + "wahl", None)
+                st.rerun()
+            if e:
+                _detail(e, wahl[1])
+            _chart(h, wahl[0], e[wahl[1]] if e else None, wahl[1])
+    if ss.get(P + "bereich") not in BEREICHE:
+        ss[P + "bereich"] = "Übersicht"
+    bereich = st.segmented_control("Bereich", BEREICHE, key=P + "bereich", label_visibility="collapsed") or "Übersicht"
+    if not scan and bereich not in ("Einstellungen", "Agenten", "Performance"):
+        st.info("Noch kein Scan vorhanden – „Scan jetzt starten“ lädt die Kurse und lässt alle Agenten laufen.")
+        return
+    if bereich == "Übersicht":
+        werte = scan.get("werte") or []
+        stufen = [e[r]["entscheidung"]["stufe"] for e in werte for r in ("long", "short")]
+        offen_n = len(SIG.offen(SIG.stand(db)))
+        kach = [("Analysierte Werte", len(werte)), ("Frühwarnungen", stufen.count("fruehwarnung")),
+                ("Einstiegsalarme", stufen.count("einstieg")), ("Aktive Signale", offen_n)]
+        st.markdown('<div class="ti-raster">' + "".join(
+            f'<div class="ti-kachel"><div class="t">{_e(t)}</div><div class="w">{_e(w)}</div></div>' for t, w in kach)
+            + "</div>", unsafe_allow_html=True)
+        stim = ((werte[0].get("makro") or {}).get("stimmung") if werte else {}) or {}
+        if stim:
+            st.caption(f"US-Marktstimmung: CNN Fear & Greed {_de(stim.get('fear_greed'), 1)} · VIX "
+                       f"{_de(stim.get('vix'))} ({_de(stim.get('vix_perzentil'), 0)}. Perzentil, "
+                       f"{stim.get('vix_richtung') or '–'})")
+        _bereich_richtung(scan, "long")
+    elif bereich == "Scanner":
+        _bereich_scanner(scan)
+    elif bereich in ("Long", "Short"):
+        _bereich_richtung(scan, bereich.lower())
+    elif bereich == "Watchlist":
+        _bereich_watchlist(scan)
+    elif bereich == "Signale":
+        _bereich_signale(db)
+    elif bereich == "Performance":
+        _bereich_performance(db, modell)
+    elif bereich == "Agenten":
+        _bereich_agenten(status)
+    elif bereich == "E-Mails":
+        mails, _ = _lesen(h, "mails", {"eintraege": []})
+        _bereich_emails(scan, mails, status)
+    elif bereich == "Einstellungen":
+        _bereich_einstellungen(h, einst)

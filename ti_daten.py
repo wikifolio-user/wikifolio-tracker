@@ -21,7 +21,8 @@ YAHOO_CHART = "https://{host}.finance.yahoo.com/v8/finance/chart/{symbol}"
 YAHOO_SUCHE = "https://query1.finance.yahoo.com/v1/finance/search"
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                          "Chrome/124.0 Safari/537.36", "Accept": "application/json"}
-START = datetime.date(2005, 1, 1)
+ABRUF_PAUSE = 1.5                            # Sekunden zwischen Wiederholungen (Rate-Limit schonen)
+START = datetime.date(1990, 1, 1)          # so weit zurueck, wie Yahoo Daten hat (aeltere Lagen fuer Vergleiche)
 
 INDIZES = [("^GSPC", "S&P 500"), ("^NDX", "Nasdaq 100"), ("^DJI", "Dow Jones"), ("^GDAXI", "DAX 40")]
 ZUSATZ_AKTIV = True
@@ -174,7 +175,7 @@ def kerzen_parsen(antwort, jetzt):
                      "kurszeit": meta.get("regularMarketTime")}}
 
 
-def kerzen_abrufen(symbol, get, jetzt, ab=None, versuche=2, pause=1.5):
+def kerzen_abrufen(symbol, get, jetzt, ab=None, versuche=2, pause=None):
     """Tageskerzen seit `ab` (Standard START). Wiederholt bei Fehlern, wechselt den Yahoo-Host. -> dict oder None."""
     p1 = int(datetime.datetime.combine(ab or START, datetime.time(), datetime.timezone.utc).timestamp())
     p2 = int(jetzt.timestamp()) + 86400
@@ -198,7 +199,7 @@ def kerzen_abrufen(symbol, get, jetzt, ab=None, versuche=2, pause=1.5):
                 e.update(symbol=symbol, abruf=jetzt.isoformat(timespec="seconds"))
                 return e
             letzter = "keine Kerzen"
-        time.sleep(pause * (versuch + 1))
+        time.sleep((ABRUF_PAUSE if pause is None else pause) * (versuch + 1))
     return {"symbol": symbol, "kerzen": [], "fehler": letzter or "unbekannt"}
 
 
@@ -240,3 +241,96 @@ def liquiditaet(kerzen, klasse, min_umsatz=1_000_000):
         return False, 0.0
     m = u[len(u) // 2]
     return m >= min_umsatz, m
+
+
+def isins_aus_ordner(state_ordner):
+    """ISINs aus den Dashboard-Dateien eines lokalen State-Repo-Ordners (wie der Kurs-Agent: kurs_agent.DATEIEN des
+    Admins und aller Benutzer, dazu die Suchtreffer)."""
+    import glob
+    import json
+    import os
+
+    import kurs_agent as K
+    isins = {}
+    pfade = [os.path.join(state_ordner, "state", d) for d in K.DATEIEN]
+    pfade += [p for p in glob.glob(os.path.join(state_ordner, "state", "benutzer", "*", "**", "*.json"), recursive=True)
+              if any(p.endswith("/" + d) for d in K.DATEIEN)]
+    pfade.append(os.path.join(state_ordner, "state", "kurse", "suche.json"))
+    for p in pfade:
+        try:
+            with open(p, encoding="utf-8") as f:
+                isins_in(json.load(f), isins)
+        except (OSError, ValueError):
+            continue
+    return isins
+
+
+def werte_laden(uni, get, jetzt, ab=None):
+    """Kerzen und Pruefung fuer alle Werte mit Symbol -> [{"u","e","p"}]."""
+    aus = []
+    for u in uni:
+        if u.get("symbol"):
+            e = kerzen_abrufen(u["symbol"], get, jetzt, ab)
+            aus.append({"u": u, "e": e, "p": pruefen(e, u["klasse"], jetzt)})
+    return aus
+
+
+# ---------------------------------------------------------------------------------------------------- Zwischenspeicher
+NACHLADEN_TAGE = 20
+
+
+def zusammenfuehren(alt, neu):
+    """Gespeicherte Kerzen + frisch geladene juengste Kerzen -> (kerzen, ok). ok=False: die Ueberlappung passt nicht
+    (z. B. Dividende/Split hat die bereinigte Historie verschoben) - dann muss die ganze Historie neu geladen werden."""
+    if not alt:
+        return list(neu), bool(neu)
+    if not neu:
+        return list(alt), True
+    je = {k[0]: k for k in alt}
+    gemeinsam = [k for k in neu if k[0] in je]
+    for k in gemeinsam[:-1]:                       # die letzte gemeinsame Kerze kann sich noch geaendert haben
+        a = je[k[0]]
+        if abs(a[4] / k[4] - 1) > 0.002:
+            return list(alt), False
+    if not gemeinsam and neu[0][0] > alt[-1][0]:
+        luecke = (datetime.date.fromisoformat(neu[0][0]) - datetime.date.fromisoformat(alt[-1][0])).days
+        if luecke > 10:
+            return list(alt), False
+    for k in neu:
+        je[k[0]] = k
+    return [je[d] for d in sorted(je)], True
+
+
+def werte_laden_mit_speicher(uni, get, jetzt, speicher, voll=False):
+    """Wie werte_laden, aber mit Zwischenspeicher {symbol: kerzen-eintrag}: nur die juengsten NACHLADEN_TAGE Tage
+    laden; ganze Historie, wenn nichts gespeichert ist, voll=True oder die Ueberlappung nicht passt.
+    -> (werte, speicher_neu, zaehler {"voll", "kurz", "fehler"})"""
+    aus, neu_sp, z = [], {}, {"voll": 0, "kurz": 0, "fehler": 0}
+    for u in uni:
+        sym = u.get("symbol")
+        if not sym:
+            continue
+        alt = (speicher or {}).get(sym)
+        e = None
+        if alt and alt.get("kerzen") and not voll:
+            kurz = kerzen_abrufen(sym, get, jetzt, jetzt.date() - datetime.timedelta(days=NACHLADEN_TAGE))
+            if kurz.get("kerzen"):
+                kerzen, ok = zusammenfuehren(alt["kerzen"], kurz["kerzen"])
+                if ok:
+                    e = dict(kurz, kerzen=kerzen)
+                    z["kurz"] += 1
+            elif kurz.get("fehler"):
+                e = dict(alt, fehler=kurz["fehler"])      # alter Stand bleibt, Pruefung meldet ihn als veraltet
+                z["fehler"] += 1
+        if e is None:
+            e = kerzen_abrufen(sym, get, jetzt)
+            if e.get("kerzen"):
+                z["voll"] += 1
+            else:
+                z["fehler"] += 1
+                if alt and alt.get("kerzen"):
+                    e = dict(alt, fehler=e.get("fehler"))
+        if e.get("kerzen"):
+            neu_sp[sym] = {k: e[k] for k in ("kerzen", "meta", "symbol") if k in e}
+        aus.append({"u": u, "e": e, "p": pruefen(e, u["klasse"], jetzt)})
+    return aus, neu_sp, z

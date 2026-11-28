@@ -26,6 +26,9 @@ KLASSEN = [(95, "Außergewöhnliches Setup"), (90, "Sehr interessantes Setup"), 
            (75, "Interessante Beobachtung"), (60, "Unbestätigtes Setup"), (0, "Kein relevantes Signal")]
 TREND_TYPEN = {"L_ruecksetzer", "L_ausbruch", "L_struktur", "L_kaufdruck", "S_erholung", "S_bruch", "S_struktur"}
 HORIZONT_SCORE = 20
+# Aktives Score-Modell (ti_modelle/<version>.json). Aenderung nur per Pull Request: versioniert, freigegeben,
+# rueckgaengig machbar. Ist eine Richtung im Modell nicht validiert, gibt es fuer sie keine Einstiegsalarme.
+AKTIVES_MODELL = "v2"
 
 
 def klasse(score):
@@ -122,3 +125,31 @@ def alarm_pruefen(b, liquide=True, daten_ok=True, a=None):
 
 def kosten(klasse_wert):
     return H.KOSTEN.get(klasse_wert, 0.002)
+
+
+# ---------------------------------------------------------------------------------------------------- Score v2
+def score_merkmale(richtung, setups_liste, hist, mk, ind, i, leit_ueber_sma200=None):
+    """Zahlenmerkmale eines Signalfalls fuer das kalibrierte Modell (ti_kalibrierung) - nur Daten bis Tag i."""
+    ids = T.LONG if richtung == "long" else T.SHORT
+    x = {}
+    stufe = dict(setups_liste)
+    for sid in ids:
+        x[sid] = {2: 1.0, 1: 0.5}.get(stufe.get(sid, 0), 0.0)
+    best, fam = T.bestaetigungen(setups_liste)
+    x["bestaetigungen"], x["familien"] = float(best), float(fam)
+    st = (hist or {}).get(HORIZONT_SCORE)
+    if st and st.get("quote") is not None:
+        streu = max(1e-6, st["quantile"][75] - st["quantile"][25])
+        x["hist_edge"] = st["quote"] - st["basis_quote"]
+        x["hist_median"] = (st["median"] - st["basis_median"]) / streu
+        x["hist_fehlt"] = 0.0
+    else:
+        x["hist_edge"], x["hist_median"], x["hist_fehlt"] = 0.0, 0.0, 1.0
+    x["markt_passend"] = 0.5 if leit_ueber_sma200 is None else float(leit_ueber_sma200 == (richtung == "long"))
+    c, s200, r = ind["c"][i], ind["sma200"][i], ind["rsi"][i]
+    x["trend_passend"] = float((c > s200) == (richtung == "long"))
+    x["rsi"] = (r - 50) / 50 * (1 if richtung == "long" else -1)
+    x["volumen"] = float(bool(ind["hat_volumen"] and ind["vol50"][i] > 0 and ind["v"][i] >= 1.5 * ind["vol50"][i]))
+    x["crv"] = min(5.0, float(mk["crv_haupt"])) if mk else 0.0
+    x["risiko_atr"] = min(5.0, float(mk["risiko_pct"] / mk["atr_pct"])) if mk else 0.0
+    return x

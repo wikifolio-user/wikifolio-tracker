@@ -1385,12 +1385,14 @@ ANSICHT_GAP = "🕳️ Gap Analyzer"          # gap_analyzer_ui.py - Kursluecken
 ANSICHT_PYR = "🔺 Pyramiden"             # pyramide_ui.py - Pyramidenmanager, fuer alle (Daten je Benutzer)
 ANSICHT_YT = "🎬 Faceless YouTube"       # youtube_ui.py - Faceless YouTube Automation, nur Admin
 ANSICHT_DK = "🧮 Durchschnittskurs-Rechner"   # durchschnittskurs_ui.py - gewichteter Einkaufskurs, fuer alle
+ANSICHT_TI = "🛰️ Trading Intelligence"   # ti_ui.py - Signal-Agenten (Analyse, keine Orders), nur Admin
 ANSICHT_AZ = "📉 Antizyklische Einstiege"   # antizyklisch_ui.py - SMA 200, Fear & Greed, VIX, fuer alle
 ANSICHT_PRR = "🔢 Pyramidenrechner"   # pyramidenrechner_ui.py - Stueckzahl-Pyramide planen, fuer alle (Szenarien je Benutzer)
 APP_URL = "https://zzvuvqwe6.streamlit.app"     # fuer Permanentlinks, falls die Adresse nicht ermittelbar ist
 # Permanentlinks: ?ansicht=<kuerzel> oeffnet direkt die Ansicht
 ANSICHT_LINKS = {"zins": ANSICHT_ZINS, "abfindung": ANSICHT_ABFINDUNG, "rente": ANSICHT_ATZ,
-                 "durchschnittskurs": ANSICHT_DK, "pyramidenrechner": ANSICHT_PRR, "antizyklisch": ANSICHT_AZ}
+                 "durchschnittskurs": ANSICHT_DK, "pyramidenrechner": ANSICHT_PRR, "antizyklisch": ANSICHT_AZ,
+                 "trading": ANSICHT_TI}
 PFAD_MUSTERDEPOT = "state/musterdepot.json"
 ANSICHTEN = [
     ANSICHT_DEPOT,
@@ -1429,6 +1431,7 @@ ANSICHTEN = [
     ANSICHT_DK,                 # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_PRR,                # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_AZ,                 # hinten anhaengen (Kachel-Keys haengen am Index)
+    ANSICHT_TI,                 # hinten anhaengen (Kachel-Keys haengen am Index)
 ]
 ANSICHT_KURZ = {
     ANSICHT_DEPOT: "🏠 Depot",
@@ -1467,6 +1470,7 @@ ANSICHT_KURZ = {
     ANSICHT_DK: "🧮 Ø-Kurs",
     ANSICHT_PRR: "🔢 Pyramide",
     ANSICHT_AZ: "📉 Antizyklisch",
+    ANSICHT_TI: "🛰️ Trading",
 }
 # Anzeigenamen in Menue und Kopfleiste (die internen Schluessel bleiben gleich)
 NAV_NAMEN = {
@@ -1505,6 +1509,7 @@ NAV_NAMEN = {
     ANSICHT_DK: "🧮 Durchschnittskurs-Rechner",
     ANSICHT_PRR: "🔢 Pyramidenrechner",
     ANSICHT_AZ: "📉 Antizyklische Einstiege",
+    ANSICHT_TI: "🛰️ Trading Intelligence",
     ANSICHT_BENUTZER: "👥 Benutzer",
 }
 # Ausfuehrlicher Titel in der Kopfleiste (dort ist mehr Platz als auf der Kachel)
@@ -1533,6 +1538,7 @@ NAV_ZEILEN = [
     ("Planung & Analyse", ["🔮 Zukunfts-Prognose", "📊 Szenario-Simulator (5 Jahre)", "💼 Portfolio-Werkzeuge",
                            "🔎 Investment-Scanner", "🏆 Watchlist Top 50", ANSICHT_BEWERTUNG]),
     ("Märkte", [ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_AZ]),             # Marktstimmung und Index-Werkzeuge
+    ("Trading Intelligence", [ANSICHT_TI]),     # eigener Bereich: Signal-Agenten (nur Admin)
     ("Geschäftsideen", [ANSICHT_EKS, ANSICHT_YT]),      # eigene Gruppe - weitere Werkzeuge fuer Geschaeftsideen hier anhaengen
     ("Rechner", [ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_ATZ, ANSICHT_KO, ANSICHT_ETP, ANSICHT_DK, ANSICHT_PRR]),
     ("Gesundheit", [ANSICHT_GESUNDHEIT]),
@@ -1544,7 +1550,7 @@ LEICHTE_ANSICHTEN = {ANSICHT_ANALYSE_DEPOT, "💼 Portfolio-Planer", ANSICHT_BUI
                      "📝 Trader-Log (Trades & Kommentare)",
                      ANSICHT_BENUTZER, ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR,
                      ANSICHT_GESUNDHEIT, ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT,
-                     ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ}
+                     ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI}
 
 # Ansichten mit breiten Tabellen: duerfen auf grossen Monitoren breiter werden als UI.INHALT_MAX
 BREITE_ANSICHTEN = {"🏆 Watchlist Top 50", ANSICHT_WIKI, ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2, ANSICHT_BENUTZER}
@@ -1553,7 +1559,7 @@ BREITE_ANSICHTEN = {"🏆 Watchlist Top 50", ANSICHT_WIKI, ANSICHT_SCANNER, ANSI
 OHNE_KURSE = {"🏆 Watchlist Top 50", ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_BENUTZER,
               "📝 Trader-Log (Trades & Kommentare)", ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2,
               ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR, ANSICHT_GESUNDHEIT,
-              ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT, ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ}
+              ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT, ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI}
 
 NAV_CSS = UI.CSS_NAV
 
@@ -1979,6 +1985,25 @@ def _darstellung_gewaehlt():
         logging.warning(f"Darstellung nicht gespeichert: {type(e).__name__}")
 
 
+def ti_isins():
+    """Trading Intelligence: ISINs aus den Dashboard-Dateien des Admins und aller Benutzer (wie der Kurs-Agent)
+    und aus den Suchtreffern -> {isin: {"name", "kategorie"}}."""
+    import kurs_agent
+    import ti_daten
+    isins = {}
+    pfade = [f"state/{d}" for d in kurs_agent.DATEIEN] + ["state/kurse/suche.json"]
+    benutzer, _ = gh_read_cached_status(login.PFAD_BENUTZER, {})
+    alle = (benutzer or {}).get("benutzer") if isinstance(benutzer, dict) else None
+    for name, b in (alle.items() if isinstance(alle, dict) else []):
+        nutzer = {"name": name, "rolle": (b or {}).get("rolle") or "benutzer"}
+        pfade += [nutzerdaten.pfad(f"state/{d}", nutzer) for d in kurs_agent.DATEIEN]
+    for p in dict.fromkeys(pfade):
+        d, ok = gh_read_cached_status(p, None)
+        if ok and d:
+            ti_daten.isins_in(d, isins)
+    return isins
+
+
 def _sichtbar(ansicht):
     """Darf der angemeldete Benutzer diese Ansicht sehen? Die Benutzerverwaltung
     nur fuer den Admin (Audit SEC-03) - auch nicht bei ausdruecklich deaktiviertem Login."""
@@ -1989,6 +2014,8 @@ def _sichtbar(ansicht):
     if ansicht == ANSICHT_PYR:           # Pyramiden: jeder Benutzer in seinem eigenen Datenbereich
         return True
     if ansicht in (ANSICHT_BENUTZER, ANSICHT_GESUNDHEIT):     # Gesundheitsdaten: nur angemeldeter Admin
+        return bool(n) and n.get("rolle") == "admin"
+    if ansicht == ANSICHT_TI:            # Trading Intelligence: nur angemeldeter Admin
         return bool(n) and n.get("rolle") == "admin"
     if ansicht == ANSICHT_YT:            # Faceless YouTube: nur angemeldeter Admin
         return bool(n) and n.get("rolle") == "admin"
@@ -3003,6 +3030,17 @@ def render_dashboard():
         except Exception as e:
             st.error(f"⚠️ Fehler im Durchschnittskurs-Rechner: {e}")
             notify_app_error("Tab-Durchschnittskurs", e)
+        lade_fertig()
+
+    if gewaehlte_ansicht == ANSICHT_TI:
+        try:
+            import ti_ui
+            ti_ui.seite({"lesen": gh_read_cached_status, "aktualisiere": gh_aktualisiere, "speichern": GH_STATE_READY,
+                         "get": requests.get, "isins": ti_isins, "ohlc": lambda: kurs_vorrat().ohlc(),
+                         "sentiment": lambda: kurs_vorrat().sentiment(), "news": lambda: kurs_vorrat().news()})
+        except Exception as e:
+            st.error(f"⚠️ Fehler in Trading Intelligence: {e}")
+            notify_app_error("Tab-TradingIntelligence", e)
         lade_fertig()
 
     if gewaehlte_ansicht == ANSICHT_AZ:
