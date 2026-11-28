@@ -1,12 +1,166 @@
+# Trading Intelligence – Umkehrsignale je Index
+
+Testzeitraum ab 2019-01-01 (Out-of-Sample), bestätigte Stufe; Trades mit Stop/Ziel 2/60 Tage nach Kosten. „alle Werte“ = gesamtes Untersuchungsuniversum zum Vergleich (mehr Fälle). Wenige Trades sind nicht aussagekräftig.
+
+## Nasdaq 100
+
+| Signal | Trades | Trefferquote | Ø R | alle Werte: Trades | alle Werte: Ø R |
+|---|---|---|---|---|---|
+| L_bollinger | 1 | 100 % | +1.01 R | 49 | +0.45 R |
+| S_bollinger | 1 | 0 % | -1.01 R | 50 | -0.42 R |
+| L_bollinger_w | 0 | – | – | 31 | +0.43 R |
+| S_bollinger_m | 1 | 0 % | -1.01 R | 45 | -0.42 R |
+| S_ausbruch | 0 | – | – | 5 | -0.35 R |
+| L_umkehrkerze | 0 | – | – | 45 | -0.04 R |
+| S_umkehrkerze | 8 | 12 % | -0.63 R | 155 | -0.08 R |
+| L_doppel | 2 | 50 % | +0.63 R | 52 | +0.18 R |
+| S_doppel | 0 | – | – | 57 | -0.09 R |
+| S_macd | 0 | – | – | 10 | -0.66 R |
+| L_insel | 0 | – | – | 116 | +0.27 R |
+| S_insel | 0 | – | – | 73 | -0.12 R |
+| L_vix | 7 | 57 % | +0.88 R | 21 | -0.14 R |
+| S_vix | 4 | 75 % | +0.62 R | 19 | +0.11 R |
+| L_kapitulation | 0 | – | – | 1 | -1.15 R |
+| L_divergenz | 0 | – | – | 15 | +0.70 R |
+| L_spring | 3 | 67 % | +0.55 R | 78 | +0.14 R |
+| L_rueckeroberung | 2 | 100 % | +1.62 R | 121 | +0.31 R |
+| L_struktur | 3 | 33 % | -0.22 R | 305 | +0.27 R |
+| L_kaufdruck | 0 | – | – | 83 | +0.42 R |
+| L_ausbruch | 0 | – | – | 38 | +0.59 R |
+| L_ruecksetzer | 11 | 45 % | +0.11 R | 400 | +0.14 R |
+| L_mittelwert | 1 | 0 % | -1.49 R | 33 | +0.21 R |
+| S_uebertreibung | 0 | – | – | 12 | -0.37 R |
+| S_divergenz | 0 | – | – | 27 | -0.57 R |
+| S_volumenschwaeche | 0 | – | – | 5 | +0.22 R |
+| S_upthrust | 2 | 50 % | +0.19 R | 72 | -0.02 R |
+| S_ablehnung | 1 | 0 % | -1.01 R | 83 | -0.28 R |
+| S_bruch | 1 | 100 % | +0.93 R | 91 | -0.08 R |
+| S_struktur | 5 | 40 % | -0.14 R | 220 | -0.18 R |
+| S_erholung | 3 | 33 % | -0.52 R | 109 | -0.21 R |
+| S_mittelwert | 0 | – | – | 12 | -0.22 R |
+
+## DAX 40
+
+| Signal | Trades | Trefferquote | Ø R | alle Werte: Trades | alle Werte: Ø R |
+|---|---|---|---|---|---|
+| L_bollinger | 2 | 0 % | -1.05 R | 49 | +0.45 R |
+| S_bollinger | 2 | 50 % | +0.17 R | 50 | -0.42 R |
+| L_bollinger_w | 1 | 100 % | +1.30 R | 31 | +0.43 R |
+| S_bollinger_m | 3 | 33 % | -0.63 R | 45 | -0.42 R |
+| S_ausbruch | 0 | – | – | 5 | -0.35 R |
+| L_umkehrkerze | 2 | 50 % | +0.50 R | 45 | -0.04 R |
+| S_umkehrkerze | 2 | 100 % | +1.68 R | 155 | -0.08 R |
+| L_doppel | 0 | – | – | 52 | +0.18 R |
+| S_doppel | 1 | 100 % | +0.39 R | 57 | -0.09 R |
+| S_macd | 0 | – | – | 10 | -0.66 R |
+| L_insel | 1 | 100 % | +0.95 R | 116 | +0.27 R |
+| S_insel | 0 | – | – | 73 | -0.12 R |
+| L_vix | 4 | 0 % | -0.88 R | 21 | -0.14 R |
+| S_vix | 4 | 50 % | -0.03 R | 19 | +0.11 R |
+| L_kapitulation | 0 | – | – | 1 | -1.15 R |
+| L_divergenz | 0 | – | – | 15 | +0.70 R |
+| L_spring | 0 | – | – | 78 | +0.14 R |
+| L_rueckeroberung | 1 | 100 % | +0.67 R | 121 | +0.31 R |
+| L_struktur | 6 | 67 % | +0.47 R | 305 | +0.27 R |
+| L_kaufdruck | 0 | – | – | 83 | +0.42 R |
+| L_ausbruch | 0 | – | – | 38 | +0.59 R |
+| L_ruecksetzer | 11 | 55 % | +0.37 R | 400 | +0.14 R |
+| L_mittelwert | 0 | – | – | 33 | +0.21 R |
+| S_uebertreibung | 1 | 0 % | -0.86 R | 12 | -0.37 R |
+| S_divergenz | 1 | 100 % | +0.38 R | 27 | -0.57 R |
+| S_volumenschwaeche | 0 | – | – | 5 | +0.22 R |
+| S_upthrust | 2 | 0 % | -1.05 R | 72 | -0.02 R |
+| S_ablehnung | 2 | 50 % | +0.65 R | 83 | -0.28 R |
+| S_bruch | 2 | 50 % | -0.27 R | 91 | -0.08 R |
+| S_struktur | 4 | 25 % | -0.51 R | 220 | -0.18 R |
+| S_erholung | 4 | 0 % | -1.01 R | 109 | -0.21 R |
+| S_mittelwert | 0 | – | – | 12 | -0.22 R |
+
+## S&P 500
+
+| Signal | Trades | Trefferquote | Ø R | alle Werte: Trades | alle Werte: Ø R |
+|---|---|---|---|---|---|
+| L_bollinger | 1 | 100 % | +3.27 R | 49 | +0.45 R |
+| S_bollinger | 1 | 0 % | -0.97 R | 50 | -0.42 R |
+| L_bollinger_w | 0 | – | – | 31 | +0.43 R |
+| S_bollinger_m | 3 | 67 % | +0.48 R | 45 | -0.42 R |
+| S_ausbruch | 0 | – | – | 5 | -0.35 R |
+| L_umkehrkerze | 2 | 0 % | -1.04 R | 45 | -0.04 R |
+| S_umkehrkerze | 3 | 33 % | -0.35 R | 155 | -0.08 R |
+| L_doppel | 3 | 67 % | +0.12 R | 52 | +0.18 R |
+| S_doppel | 1 | 0 % | -1.00 R | 57 | -0.09 R |
+| S_macd | 1 | 0 % | -0.97 R | 10 | -0.66 R |
+| L_insel | 0 | – | – | 116 | +0.27 R |
+| S_insel | 1 | 0 % | -0.97 R | 73 | -0.12 R |
+| L_vix | 6 | 33 % | -0.25 R | 21 | -0.14 R |
+| S_vix | 4 | 50 % | -0.02 R | 19 | +0.11 R |
+| L_kapitulation | 0 | – | – | 1 | -1.15 R |
+| L_divergenz | 0 | – | – | 15 | +0.70 R |
+| L_spring | 2 | 50 % | +0.27 R | 78 | +0.14 R |
+| L_rueckeroberung | 3 | 100 % | +1.30 R | 121 | +0.31 R |
+| L_struktur | 6 | 83 % | +0.82 R | 305 | +0.27 R |
+| L_kaufdruck | 0 | – | – | 83 | +0.42 R |
+| L_ausbruch | 1 | 100 % | +1.85 R | 38 | +0.59 R |
+| L_ruecksetzer | 11 | 45 % | +0.46 R | 400 | +0.14 R |
+| L_mittelwert | 4 | 25 % | -0.64 R | 33 | +0.21 R |
+| S_uebertreibung | 0 | – | – | 12 | -0.37 R |
+| S_divergenz | 2 | 50 % | +0.04 R | 27 | -0.57 R |
+| S_volumenschwaeche | 0 | – | – | 5 | +0.22 R |
+| S_upthrust | 4 | 25 % | -0.01 R | 72 | -0.02 R |
+| S_ablehnung | 1 | 0 % | -1.11 R | 83 | -0.28 R |
+| S_bruch | 1 | 100 % | +0.41 R | 91 | -0.08 R |
+| S_struktur | 2 | 100 % | +1.07 R | 220 | -0.18 R |
+| S_erholung | 2 | 0 % | -0.99 R | 109 | -0.21 R |
+| S_mittelwert | 0 | – | – | 12 | -0.22 R |
+
+## Dow Jones
+
+| Signal | Trades | Trefferquote | Ø R | alle Werte: Trades | alle Werte: Ø R |
+|---|---|---|---|---|---|
+| L_bollinger | 0 | – | – | 49 | +0.45 R |
+| S_bollinger | 1 | 0 % | -1.10 R | 50 | -0.42 R |
+| L_bollinger_w | 2 | 50 % | +1.48 R | 31 | +0.43 R |
+| S_bollinger_m | 0 | – | – | 45 | -0.42 R |
+| S_ausbruch | 0 | – | – | 5 | -0.35 R |
+| L_umkehrkerze | 1 | 0 % | -1.03 R | 45 | -0.04 R |
+| S_umkehrkerze | 5 | 60 % | +0.20 R | 155 | -0.08 R |
+| L_doppel | 2 | 100 % | +2.71 R | 52 | +0.18 R |
+| S_doppel | 1 | 100 % | +1.59 R | 57 | -0.09 R |
+| S_macd | 0 | – | – | 10 | -0.66 R |
+| L_insel | 0 | – | – | 116 | +0.27 R |
+| S_insel | 0 | – | – | 73 | -0.12 R |
+| L_vix | 4 | 0 % | -1.03 R | 21 | -0.14 R |
+| S_vix | 7 | 43 % | -0.02 R | 19 | +0.11 R |
+| L_kapitulation | 0 | – | – | 1 | -1.15 R |
+| L_divergenz | 2 | 50 % | +0.20 R | 15 | +0.70 R |
+| L_spring | 1 | 0 % | -1.03 R | 78 | +0.14 R |
+| L_rueckeroberung | 1 | 100 % | +0.80 R | 121 | +0.31 R |
+| L_struktur | 7 | 86 % | +1.38 R | 305 | +0.27 R |
+| L_kaufdruck | 0 | – | – | 83 | +0.42 R |
+| L_ausbruch | 0 | – | – | 38 | +0.59 R |
+| L_ruecksetzer | 7 | 29 % | -0.54 R | 400 | +0.14 R |
+| L_mittelwert | 2 | 100 % | +0.36 R | 33 | +0.21 R |
+| S_uebertreibung | 0 | – | – | 12 | -0.37 R |
+| S_divergenz | 0 | – | – | 27 | -0.57 R |
+| S_volumenschwaeche | 0 | – | – | 5 | +0.22 R |
+| S_upthrust | 2 | 100 % | +1.47 R | 72 | -0.02 R |
+| S_ablehnung | 2 | 100 % | +1.91 R | 83 | -0.28 R |
+| S_bruch | 1 | 100 % | +0.65 R | 91 | -0.08 R |
+| S_struktur | 8 | 75 % | +0.53 R | 220 | -0.18 R |
+| S_erholung | 4 | 25 % | -0.47 R | 109 | -0.21 R |
+| S_mittelwert | 0 | – | – | 12 | -0.22 R |
+
+
+
 # Trading Intelligence – Score v1 (feste Gewichte)
 
 Erstellt am 2026-11-28. Lernzeitraum bis 2019-01-01, Testzeitraum ab 2019-01-01 (Out-of-Sample). Gewichte und Schwellen wurden vorab festgelegt und nicht an diese Ergebnisse angepasst.
 
-Untersucht: 43 Werte (10 aktie, 2 devisen, 22 etf, 4 index, 2 krypto, 3 rohstoff), Tageskerzen von Yahoo Finance ab 2005-01-03. Nicht analysierbar: 53 Dashboard-Werte (Wikifolios/Derivate ohne Börsenhistorie oder ohne Yahoo-Symbol); zu kurze oder fehlende Historie: 5 Werte.
+Untersucht: 43 Werte (10 aktie, 2 devisen, 22 etf, 4 index, 2 krypto, 3 rohstoff), Tageskerzen von Yahoo Finance ab 1990-01-02. Nicht analysierbar: 54 Dashboard-Werte (Wikifolios/Derivate ohne Börsenhistorie oder ohne Yahoo-Symbol); zu kurze oder fehlende Historie: 5 Werte.
 
 ## Ergebnis der Validierung
 
-- long: zu wenige Testfälle mit Score ≥ 75 (4 < 30)
+- long: zu wenige Testfälle mit Score ≥ 75 (10 < 30)
 - short: zu wenige Testfälle mit Score ≥ 75 (0 < 30)
 
 Solange eine Richtung nicht validiert ist, werden für sie in Etappe 3 keine Einstiegsalarme versendet.
@@ -15,53 +169,69 @@ Solange eine Richtung nicht validiert ist, werden für sie in Etappe 3 keine Ein
 
 | Zeitraum | Fälle | pro Jahr | Trades | Trefferquote | Ø R | Median R |
 |---|---|---|---|---|---|---|
-| lern | 0 | 0.0 | 0 | – | – | – |
-| test | 1 | 0.1 | 1 | 0 % | -1.07 R | -1.07 R |
+| lern | 4 | 0.1 | 4 | 25 % | +0.20 R | -1.03 R |
+| test | 2 | 0.3 | 2 | 50 % | -0.02 R | -0.02 R |
 
 ## Score-Klassen (Trades mit Stop/Ziel 2/60 Tage)
 
 | Richtung | Score | Lern: Trades | Lern: Ø R | Test: Trades | Test: Trefferquote | Test: Ø R | Test: Median 20-T.-Rendite |
 |---|---|---|---|---|---|---|---|
-| long | 85–100 | 0 | – | 1 | 0 % | -1.07 R | -2.5 % |
-| long | 75–84 | 5 | +0.41 R | 3 | 100 % | +2.51 R | 6.2 % |
-| long | 60–74 | 41 | +0.27 R | 64 | 41 % | +0.09 R | 0.6 % |
-| long | unter 60 | 2654 | +0.10 R | 2847 | 50 % | +0.14 R | 1.3 % |
-| short | 85–100 | 0 | – | 0 | – | – | – |
-| short | 75–84 | 2 | +2.81 R | 0 | – | – | – |
-| short | 60–74 | 14 | +0.17 R | 10 | 0 % | -1.08 R | -0.6 % |
-| short | unter 60 | 2794 | -0.13 R | 2861 | 35 % | -0.17 R | -1.6 % |
+| long | 85–100 | 5 | -0.38 R | 3 | 67 % | +0.20 R | 9.9 % |
+| long | 75–84 | 11 | -0.09 R | 7 | 43 % | -0.09 R | -2.9 % |
+| long | 60–74 | 118 | +0.01 R | 69 | 46 % | +0.21 R | 0.6 % |
+| long | unter 60 | 4750 | +0.09 R | 3322 | 50 % | +0.13 R | 1.0 % |
+| short | 85–100 | 1 | +3.93 R | 0 | – | – | – |
+| short | 75–84 | 8 | +0.75 R | 0 | – | – | -14.2 % |
+| short | 60–74 | 71 | +0.10 R | 36 | 22 % | -0.80 R | -1.5 % |
+| short | unter 60 | 5138 | -0.09 R | 3601 | 35 % | -0.19 R | -1.7 % |
 
 ## Setups (nur bestätigte Stufe)
 
 | Setup | Lern: Trades | Lern: Ø R | Test: Trades | Test: Trefferquote | Test: Ø R |
 |---|---|---|---|---|---|
-| L_kapitulation | 3 | +0.84 R | 1 | 0 % | -1.15 R |
-| L_divergenz | 25 | -0.04 R | 24 | 58 % | +0.39 R |
-| L_spring | 83 | +0.08 R | 80 | 57 % | +0.32 R |
-| L_rueckeroberung | 143 | +0.24 R | 148 | 57 % | +0.36 R |
-| L_struktur | 358 | -0.02 R | 383 | 56 % | +0.25 R |
-| L_kaufdruck | 94 | +0.15 R | 95 | 68 % | +0.38 R |
-| L_ausbruch | 29 | -0.10 R | 48 | 67 % | +0.57 R |
-| L_ruecksetzer | 372 | +0.11 R | 381 | 48 % | +0.14 R |
-| L_mittelwert | 28 | -0.22 R | 31 | 61 % | +0.13 R |
-| S_uebertreibung | 5 | -0.39 R | 14 | 43 % | -0.11 R |
-| S_divergenz | 39 | -0.03 R | 25 | 44 % | -0.01 R |
-| S_volumenschwaeche | 4 | +1.15 R | 5 | 0 % | -1.02 R |
-| S_upthrust | 47 | -0.42 R | 55 | 44 % | +0.16 R |
-| S_ablehnung | 126 | -0.01 R | 141 | 26 % | -0.19 R |
-| S_bruch | 101 | -0.10 R | 100 | 51 % | -0.09 R |
-| S_struktur | 327 | -0.21 R | 311 | 41 % | -0.21 R |
-| S_erholung | 163 | +0.07 R | 127 | 41 % | -0.09 R |
-| S_mittelwert | 5 | -1.04 R | 12 | 33 % | -0.45 R |
+| L_kapitulation | 4 | +0.96 R | 1 | 0 % | -1.15 R |
+| L_divergenz | 39 | +0.21 R | 15 | 60 % | +0.70 R |
+| L_spring | 99 | +0.13 R | 78 | 49 % | +0.14 R |
+| L_rueckeroberung | 158 | -0.02 R | 121 | 57 % | +0.31 R |
+| L_struktur | 375 | -0.05 R | 305 | 56 % | +0.27 R |
+| L_kaufdruck | 109 | +0.22 R | 83 | 70 % | +0.42 R |
+| L_ausbruch | 31 | +0.17 R | 38 | 68 % | +0.59 R |
+| L_bollinger | 62 | -0.03 R | 49 | 57 % | +0.45 R |
+| L_bollinger_w | 74 | +0.15 R | 31 | 55 % | +0.43 R |
+| L_umkehrkerze | 98 | +0.05 R | 45 | 42 % | -0.04 R |
+| L_doppel | 95 | +0.09 R | 52 | 50 % | +0.18 R |
+| L_macd | 3 | +0.74 R | 0 | – | – |
+| L_insel | 296 | +0.12 R | 116 | 59 % | +0.27 R |
+| L_vix | 84 | +0.02 R | 21 | 29 % | -0.14 R |
+| L_ruecksetzer | 510 | +0.18 R | 400 | 48 % | +0.14 R |
+| L_mittelwert | 36 | +0.07 R | 33 | 67 % | +0.21 R |
+| S_bollinger | 68 | -0.27 R | 50 | 28 % | -0.42 R |
+| S_bollinger_m | 76 | +0.04 R | 45 | 29 % | -0.42 R |
+| S_ausbruch | 5 | -0.20 R | 5 | 20 % | -0.35 R |
+| S_umkehrkerze | 194 | -0.09 R | 155 | 37 % | -0.08 R |
+| S_doppel | 96 | -0.03 R | 57 | 47 % | -0.09 R |
+| S_macd | 6 | -0.55 R | 10 | 10 % | -0.66 R |
+| S_klimax | 0 | – | 0 | – | – |
+| S_insel | 253 | -0.20 R | 73 | 45 % | -0.12 R |
+| S_vix | 70 | -0.20 R | 19 | 53 % | +0.11 R |
+| S_uebertreibung | 18 | +0.75 R | 12 | 33 % | -0.37 R |
+| S_divergenz | 62 | -0.18 R | 27 | 22 % | -0.57 R |
+| S_volumenschwaeche | 10 | +1.68 R | 5 | 40 % | +0.22 R |
+| S_upthrust | 109 | -0.02 R | 72 | 36 % | -0.02 R |
+| S_ablehnung | 119 | -0.18 R | 83 | 22 % | -0.28 R |
+| S_bruch | 124 | -0.03 R | 91 | 51 % | -0.08 R |
+| S_struktur | 327 | -0.13 R | 220 | 41 % | -0.18 R |
+| S_erholung | 239 | +0.04 R | 109 | 35 % | -0.21 R |
+| S_mittelwert | 12 | +0.33 R | 12 | 33 % | -0.22 R |
 
 ## Vergleich: alle Signale je Richtung
 
 | Richtung | Zeitraum | Trades | Trefferquote | Ø R | Median 20-T.-Rendite | Anteil 20-T. positiv |
 |---|---|---|---|---|---|---|
-| long | lern | 2700 | 48 % | +0.10 R | 0.9 % | 57 % |
-| long | test | 2915 | 50 % | +0.14 R | 1.3 % | 59 % |
-| short | lern | 2810 | 37 % | -0.13 R | -1.1 % | 42 % |
-| short | test | 2871 | 35 % | -0.17 R | -1.6 % | 38 % |
+| long | lern | 4884 | 47 % | +0.09 R | 0.9 % | 57 % |
+| long | test | 3401 | 50 % | +0.13 R | 1.0 % | 58 % |
+| short | lern | 5218 | 38 % | -0.08 R | -1.0 % | 42 % |
+| short | test | 3637 | 35 % | -0.19 R | -1.7 % | 39 % |
 | long | lern: jeder Tag (ohne Signal) | – | – | – | 0.8 % | 56 % |
 | long | test: jeder Tag (ohne Signal) | – | – | – | 1.2 % | 59 % |
 | short | lern: jeder Tag (ohne Signal) | – | – | – | -1.1 % | 42 % |
@@ -69,20 +239,20 @@ Solange eine Richtung nicht validiert ist, werden für sie in Etappe 3 keine Ein
 
 ## Verteilung des Opportunity Scores (alle Signalfälle)
 
-- long: Median 27, 90. Perzentil 46, 99. Perzentil 63, Maximum 86
-- short: Median 24, 90. Perzentil 42, 99. Perzentil 57, Maximum 84
+- long: Median 28, 90. Perzentil 48, 99. Perzentil 65, Maximum 92
+- short: Median 25, 90. Perzentil 44, 99. Perzentil 60, Maximum 86
 
 R = Ergebnis in Vielfachen des anfänglichen Risikos (Einstieg bis Stop), nach Kosten. Trefferquote = Anteil der Trades mit positivem Ergebnis. Der Opportunity Score ist keine Erfolgswahrscheinlichkeit. Short-Ergebnisse ohne Leihgebühren und Finanzierungskosten (dafür liegen keine Daten vor). Keine Anlageberatung.
 
 
-# Trading Intelligence – Score v2 (auf dem Lernzeitraum geeicht)
+# Trading Intelligence – Score v3 (auf dem Lernzeitraum geeicht)
 
 Erstellt am 2026-11-28. Lernzeitraum bis 2019-01-01, Testzeitraum ab 2019-01-01 (Out-of-Sample). Gewichte und Rangskala wurden nur aus dem Lernzeitraum geschätzt; der Testzeitraum blieb dabei unberührt.
 
 ## Ergebnis der Validierung
 
-- long: höherer Score bringt im Testzeitraum kein besseres Ergebnis (Ø +0.19 R vs. +0.26 R)
-- short: Score ≥ 75 im Testzeitraum ohne positives Ergebnis (Ø -0.10 R)
+- long: Score ≥ 75 im Testzeitraum Ø +0.19 R bei 799 Trades – besser als 60–74
+- short: Score ≥ 75 im Testzeitraum ohne positives Ergebnis (Ø -0.12 R)
 
 Solange eine Richtung nicht validiert ist, werden für sie in Etappe 3 keine Einstiegsalarme versendet.
 
@@ -90,53 +260,69 @@ Solange eine Richtung nicht validiert ist, werden für sie in Etappe 3 keine Ein
 
 | Zeitraum | Fälle | pro Jahr | Trades | Trefferquote | Ø R | Median R |
 |---|---|---|---|---|---|---|
-| lern | 2 | 0.2 | 2 | 100 % | +3.63 R | +3.63 R |
-| test | 1 | 0.1 | 1 | 100 % | +5.64 R | +5.64 R |
+| lern | 5 | 0.2 | 4 | 25 % | +0.31 R | -1.03 R |
+| test | 3 | 0.4 | 3 | 0 % | -1.20 R | -1.07 R |
 
 ## Score-Klassen (Trades mit Stop/Ziel 2/60 Tage)
 
 | Richtung | Score | Lern: Trades | Lern: Ø R | Test: Trades | Test: Trefferquote | Test: Ø R | Test: Median 20-T.-Rendite |
 |---|---|---|---|---|---|---|---|
-| long | 85–100 | 429 | +0.45 R | 413 | 41 % | +0.16 R | 1.2 % |
-| long | 75–84 | 265 | -0.01 R | 294 | 45 % | +0.23 R | 1.5 % |
-| long | 60–74 | 389 | +0.14 R | 429 | 53 % | +0.26 R | 1.3 % |
-| long | unter 60 | 1617 | +0.02 R | 1779 | 52 % | +0.09 R | 1.2 % |
-| short | 85–100 | 445 | +0.04 R | 414 | 41 % | -0.17 R | -2.0 % |
-| short | 75–84 | 261 | -0.06 R | 256 | 49 % | +0.02 R | -1.4 % |
-| short | 60–74 | 403 | -0.02 R | 374 | 37 % | -0.13 R | -1.5 % |
-| short | unter 60 | 1701 | -0.21 R | 1827 | 31 % | -0.21 R | -1.6 % |
+| long | 85–100 | 743 | +0.27 R | 472 | 44 % | +0.16 R | 1.3 % |
+| long | 75–84 | 498 | +0.16 R | 327 | 49 % | +0.23 R | 1.2 % |
+| long | 60–74 | 708 | +0.15 R | 499 | 48 % | +0.18 R | 1.3 % |
+| long | unter 60 | 2935 | +0.01 R | 2103 | 51 % | +0.10 R | 0.9 % |
+| short | 85–100 | 839 | +0.05 R | 481 | 41 % | -0.11 R | -2.2 % |
+| short | 75–84 | 504 | +0.03 R | 342 | 42 % | -0.13 R | -1.9 % |
+| short | 60–74 | 777 | +0.01 R | 494 | 38 % | -0.16 R | -1.6 % |
+| short | unter 60 | 3098 | -0.16 R | 2320 | 32 % | -0.22 R | -1.5 % |
 
 ## Setups (nur bestätigte Stufe)
 
 | Setup | Lern: Trades | Lern: Ø R | Test: Trades | Test: Trefferquote | Test: Ø R |
 |---|---|---|---|---|---|
-| L_kapitulation | 3 | +0.84 R | 1 | 0 % | -1.15 R |
-| L_divergenz | 25 | -0.04 R | 24 | 58 % | +0.39 R |
-| L_spring | 83 | +0.08 R | 80 | 57 % | +0.32 R |
-| L_rueckeroberung | 143 | +0.24 R | 148 | 57 % | +0.36 R |
-| L_struktur | 358 | -0.02 R | 383 | 56 % | +0.25 R |
-| L_kaufdruck | 94 | +0.15 R | 95 | 68 % | +0.38 R |
-| L_ausbruch | 29 | -0.10 R | 48 | 67 % | +0.57 R |
-| L_ruecksetzer | 372 | +0.11 R | 381 | 48 % | +0.14 R |
-| L_mittelwert | 28 | -0.22 R | 31 | 61 % | +0.13 R |
-| S_uebertreibung | 5 | -0.39 R | 14 | 43 % | -0.11 R |
-| S_divergenz | 39 | -0.03 R | 25 | 44 % | -0.01 R |
-| S_volumenschwaeche | 4 | +1.15 R | 5 | 0 % | -1.02 R |
-| S_upthrust | 47 | -0.42 R | 55 | 44 % | +0.16 R |
-| S_ablehnung | 126 | -0.01 R | 141 | 26 % | -0.19 R |
-| S_bruch | 101 | -0.10 R | 100 | 51 % | -0.09 R |
-| S_struktur | 327 | -0.21 R | 311 | 41 % | -0.21 R |
-| S_erholung | 163 | +0.07 R | 127 | 41 % | -0.09 R |
-| S_mittelwert | 5 | -1.04 R | 12 | 33 % | -0.45 R |
+| L_kapitulation | 4 | +0.96 R | 1 | 0 % | -1.15 R |
+| L_divergenz | 39 | +0.21 R | 15 | 60 % | +0.70 R |
+| L_spring | 99 | +0.13 R | 78 | 49 % | +0.14 R |
+| L_rueckeroberung | 158 | -0.02 R | 121 | 57 % | +0.31 R |
+| L_struktur | 375 | -0.05 R | 305 | 56 % | +0.27 R |
+| L_kaufdruck | 109 | +0.22 R | 83 | 70 % | +0.42 R |
+| L_ausbruch | 31 | +0.17 R | 38 | 68 % | +0.59 R |
+| L_bollinger | 62 | -0.03 R | 49 | 57 % | +0.45 R |
+| L_bollinger_w | 74 | +0.15 R | 31 | 55 % | +0.43 R |
+| L_umkehrkerze | 98 | +0.05 R | 45 | 42 % | -0.04 R |
+| L_doppel | 95 | +0.09 R | 52 | 50 % | +0.18 R |
+| L_macd | 3 | +0.74 R | 0 | – | – |
+| L_insel | 296 | +0.12 R | 116 | 59 % | +0.27 R |
+| L_vix | 84 | +0.02 R | 21 | 29 % | -0.14 R |
+| L_ruecksetzer | 510 | +0.18 R | 400 | 48 % | +0.14 R |
+| L_mittelwert | 36 | +0.07 R | 33 | 67 % | +0.21 R |
+| S_bollinger | 68 | -0.27 R | 50 | 28 % | -0.42 R |
+| S_bollinger_m | 76 | +0.04 R | 45 | 29 % | -0.42 R |
+| S_ausbruch | 5 | -0.20 R | 5 | 20 % | -0.35 R |
+| S_umkehrkerze | 194 | -0.09 R | 155 | 37 % | -0.08 R |
+| S_doppel | 96 | -0.03 R | 57 | 47 % | -0.09 R |
+| S_macd | 6 | -0.55 R | 10 | 10 % | -0.66 R |
+| S_klimax | 0 | – | 0 | – | – |
+| S_insel | 253 | -0.20 R | 73 | 45 % | -0.12 R |
+| S_vix | 70 | -0.20 R | 19 | 53 % | +0.11 R |
+| S_uebertreibung | 18 | +0.75 R | 12 | 33 % | -0.37 R |
+| S_divergenz | 62 | -0.18 R | 27 | 22 % | -0.57 R |
+| S_volumenschwaeche | 10 | +1.68 R | 5 | 40 % | +0.22 R |
+| S_upthrust | 109 | -0.02 R | 72 | 36 % | -0.02 R |
+| S_ablehnung | 119 | -0.18 R | 83 | 22 % | -0.28 R |
+| S_bruch | 124 | -0.03 R | 91 | 51 % | -0.08 R |
+| S_struktur | 327 | -0.13 R | 220 | 41 % | -0.18 R |
+| S_erholung | 239 | +0.04 R | 109 | 35 % | -0.21 R |
+| S_mittelwert | 12 | +0.33 R | 12 | 33 % | -0.22 R |
 
 ## Vergleich: alle Signale je Richtung
 
 | Richtung | Zeitraum | Trades | Trefferquote | Ø R | Median 20-T.-Rendite | Anteil 20-T. positiv |
 |---|---|---|---|---|---|---|
-| long | lern | 2700 | 48 % | +0.10 R | 0.9 % | 57 % |
-| long | test | 2915 | 50 % | +0.14 R | 1.3 % | 59 % |
-| short | lern | 2810 | 37 % | -0.13 R | -1.1 % | 42 % |
-| short | test | 2871 | 35 % | -0.17 R | -1.6 % | 38 % |
+| long | lern | 4884 | 47 % | +0.09 R | 0.9 % | 57 % |
+| long | test | 3401 | 50 % | +0.13 R | 1.0 % | 58 % |
+| short | lern | 5218 | 38 % | -0.08 R | -1.0 % | 42 % |
+| short | test | 3637 | 35 % | -0.19 R | -1.7 % | 39 % |
 | long | lern: jeder Tag (ohne Signal) | – | – | – | 0.8 % | 56 % |
 | long | test: jeder Tag (ohne Signal) | – | – | – | 1.2 % | 59 % |
 | short | lern: jeder Tag (ohne Signal) | – | – | – | -1.1 % | 42 % |
@@ -144,7 +330,7 @@ Solange eine Richtung nicht validiert ist, werden für sie in Etappe 3 keine Ein
 
 ## Verteilung des Opportunity Scores (alle Signalfälle)
 
-- long: Median 49, 90. Perzentil 88, 99. Perzentil 98, Maximum 100
-- short: Median 47, 90. Perzentil 90, 99. Perzentil 99, Maximum 99
+- long: Median 49, 90. Perzentil 89, 99. Perzentil 98, Maximum 100
+- short: Median 49, 90. Perzentil 89, 99. Perzentil 99, Maximum 99
 
 R = Ergebnis in Vielfachen des anfänglichen Risikos (Einstieg bis Stop), nach Kosten. Trefferquote = Anteil der Trades mit positivem Ergebnis. Der Opportunity Score ist keine Erfolgswahrscheinlichkeit. Short-Ergebnisse ohne Leihgebühren und Finanzierungskosten (dafür liegen keine Daten vor). Keine Anlageberatung.
