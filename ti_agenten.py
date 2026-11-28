@@ -373,6 +373,13 @@ def signale_fortschreiben(db_alt, ergebnisse, werte, jetzt):
     for sid, s in SIG.offen(st).items():
         sym = s["signal"]["symbol"]
         k = kerzen.get(sym)
+        # Wert wird nicht mehr ueberwacht (Universum geaendert): Signal mit Vermerk schliessen. Nur wenn der Scan
+        # Ergebnisse hat (ein gestoerter Lauf darf nichts schliessen) und der Wert nicht bloss wegen eines
+        # Abruffehlers fehlt.
+        if ergebnisse and sym not in je_symbol and (sym not in kerzen or k):
+            v = dict(s.get("verlauf") or {}, status="invalidiert", grund="Wert wird nicht mehr überwacht")
+            neue.append(("verlauf", sid, v))
+            continue
         if not k:
             continue
         v = SIG.verfolgen(s, k)

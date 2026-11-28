@@ -216,6 +216,22 @@ class Agenten(unittest.TestCase):
         self.assertEqual([e["symbol"] for e in scan["werte"]], ["^GSPC"])
         scan, _, _ = A.lauf(werte, self.JETZT, _modell(False), None, [], {}, {"universum": "alle"})
         self.assertEqual(len(scan["werte"]), 4)
+        # offene Signale eines nicht mehr ueberwachten Werts werden mit Vermerk geschlossen (nur anhaengen)
+        einst_alle = {"universum": "alle", "score": 0, "crv": 0.0, "bestaetigungen": 0, "fruehwarnung_score": 1,
+                      "beobachtung_score": 0, "min_crv_veto": 0.0, "max_risiko_pct": {"aktie": 1, "index": 1}}
+        _, db, _ = A.lauf(werte, self.JETZT, _modell(True), None, [], {}, einst_alle)
+        offen_aaa = SIG.offen(SIG.stand(db), "AAA")
+        self.assertTrue(offen_aaa)
+        if offen_aaa:
+            _, db2, _ = A.lauf(werte, self.JETZT, _modell(True), db, [], {}, dict(einst_alle, universum="indizes"))
+            st2 = SIG.stand(db2)
+            for sid in offen_aaa:
+                self.assertEqual(st2[sid]["status"], "invalidiert")
+                self.assertEqual(st2[sid]["verlauf"]["grund"], "Wert wird nicht mehr überwacht")
+            self.assertEqual(db2["eintraege"][:len(db["eintraege"])], db["eintraege"])
+            # gestoerter Lauf (keine Ergebnisse) schliesst nichts
+            db3, _ = A.signale_fortschreiben(db, [], [], self.JETZT)
+            self.assertEqual(len(SIG.offen(SIG.stand(db3))), len(SIG.offen(SIG.stand(db))))
         uni, _ = A.TD.universum_nach_einstellung({"universum": "indizes"}, lambda: {"US0378331005": {}}, None)
         self.assertEqual(sorted(u["symbol"] for u in uni), ["^DJI", "^GDAXI", "^GSPC", "^NDX"])
 
