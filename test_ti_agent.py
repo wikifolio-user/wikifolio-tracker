@@ -235,7 +235,7 @@ class Hintergrundlauf(unittest.TestCase):
         n1 = len(FakeSMTP.gesendet)
         self.assertEqual(SIG.kette_pruefen(sp.d[SIG.PFAD]), (True, None))
         self.assertTrue(os.path.exists(os.path.join(self.tmp, "k.json")))
-        self.assertTrue(all("Score" in m["Subject"] for m in FakeSMTP.gesendet))
+        self.assertTrue(all("Score" in m["Subject"] or m["Subject"].startswith("[Trigger]") for m in FakeSMTP.gesendet))
         st2 = AG.lauf(sp, _fake_get(), jetzt, os.path.join(self.tmp, "k.json"), FakeSMTP, ENV)
         self.assertEqual(len(FakeSMTP.gesendet), n1, "gleicher Stand darf keine weitere Mail auslösen")
         self.assertEqual(st2["mails"]["geplant"], 0)

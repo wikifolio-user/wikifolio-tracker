@@ -332,7 +332,11 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
         if g in ("BUY", "SHORT") and g != vorher.get("gesamt"):
             plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Gesamt", jetzt))
         d1 = ebenen["1d"]["zustand"]
-        if d1 in ("BUY", "SHORT") and d1 != ((vorher.get("ebenen") or {}).get("1d") or {}).get("zustand"):
+        w1 = ((((mi.get("ebenen") or {}).get("1d") or {}).get("waechter") or {}).get(
+            "long" if d1 == "BUY" else "short") or {}).get("status")
+        # Tages-Mail nur, wenn der Waechter die Richtung auf der Tagesebene als zuverlaessig fuehrt
+        if (d1 in ("BUY", "SHORT") and w1 == "zuverlässig"
+                and d1 != ((vorher.get("ebenen") or {}).get("1d") or {}).get("zustand")):
             plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Tag", jetzt))
     verlauf = ((alt.get("verlauf") or []) + wechsel)[-1000:]
     aus["verlauf"] = verlauf

@@ -1,3 +1,34 @@
+# Trading Intelligence – BUY/SHORT-Trigger (5/15/30/60 Minuten, Tag)
+
+Erstellt am 2026-11-28. Walk-Forward: Gewichte und Schwellen monatlich nur aus der Vergangenheit; jeder Trigger ist damit „out of sample“. Ab 2019-01-01 zusätzlich getrennt. Intraday-Historie: HistData.com (Minutendaten, CFD/Indikation, ab 11/2010) + Yahoo für die jüngsten Tage; Tag: Yahoo (Index) ab 1990. Ergebnis je Trigger: Rendite ab der nächsten Kerze bis zum Schluss nach dem Horizont, ohne Kosten.
+
+## ^NDX
+
+| Ebene | Horizont | Daten ab | Trigger | Long: n / Treffer / Ø (Basis) | Short: n / Treffer / Ø (Basis) | ab 2019 Long | ab 2019 Short | Wächter L/S |
+|---|---|---|---|---|---|---|---|---|
+| 5m | 1 Stunde | 2011-01-03 | 1288 | 495 / 49 % / -0.02 % (53 %, +0.01 %) | 793 / 50 % / +0.01 % (46 %, -0.01 %) | 44 / 57 % / -0.01 % (54 %, +0.01 %) | 393 / 52 % / +0.02 % (46 %, -0.01 %) | unzuverlässig / zuverlässig |
+| 15m | 2 Stunden | 2011-01-03 | 890 | 513 / 56 % / +0.05 % (55 %, +0.02 %) | 377 / 47 % / -0.02 % (45 %, -0.02 %) | 250 / 56 % / +0.06 % (55 %, +0.02 %) | 150 / 47 % / -0.06 % (45 %, -0.02 %) | unzuverlässig / unzuverlässig |
+| 30m | 4 Stunden | 2011-01-03 | 458 | 180 / 53 % / +0.01 % (55 %, +0.04 %) | 278 / 41 % / -0.03 % (44 %, -0.04 %) | 112 / 57 % / +0.11 % (55 %, +0.05 %) | 132 / 39 % / +0.00 % (45 %, -0.05 %) | unzuverlässig / unzuverlässig |
+| 60m | ca. 1 Handelstag | 2011-01-03 | 305 | 110 / 60 % / +0.28 % (56 %, +0.06 %) | 195 / 47 % / +0.01 % (44 %, -0.06 %) | 48 / 46 % / -0.02 % (55 %, +0.07 %) | 103 / 47 % / -0.10 % (45 %, -0.07 %) | unzuverlässig / unzuverlässig |
+| 1d | 20 Handelstage | 1990-01-02 | 123 | 50 / 60 % / +0.75 % (63 %, +1.21 %) | 73 / 30 % / -1.61 % (37 %, -1.21 %) | 10 / 50 % / -0.33 % (67 %, +1.59 %) | 22 / 23 % / -1.67 % (33 %, -1.59 %) | zuverlässig / unzuverlässig |
+
+**Gesamt-Trigger (mind. 3 Ebenen gleichgerichtet, ab 2011-01-03):** 4 Trigger · Long nach 1 Std.: 3 / 67 % / +0.14 %; bis Schluss nächster Tag: 33 % / -0.93 % · Short nach 1 Std.: 1 / 100 % / +0.56 %; nächster Tag: 100 % / +1.37 %
+
+## ^GDAXI
+
+| Ebene | Horizont | Daten ab | Trigger | Long: n / Treffer / Ø (Basis) | Short: n / Treffer / Ø (Basis) | ab 2019 Long | ab 2019 Short | Wächter L/S |
+|---|---|---|---|---|---|---|---|---|
+| 5m | 1 Stunde | 2011-01-03 | 1164 | 391 / 44 % / -0.04 % (51 %, +0.01 %) | 773 / 46 % / -0.02 % (48 %, -0.01 %) | 10 / 40 % / -0.07 % (52 %, +0.02 %) | 257 / 44 % / -0.05 % (48 %, -0.02 %) | unzuverlässig / unzuverlässig |
+| 15m | 2 Stunden | 2011-01-03 | 752 | 351 / 52 % / +0.03 % (52 %, +0.02 %) | 401 / 47 % / -0.04 % (48 %, -0.02 %) | 197 / 53 % / +0.05 % (53 %, +0.03 %) | 93 / 42 % / -0.07 % (47 %, -0.03 %) | zuverlässig / unzuverlässig |
+| 30m | 4 Stunden | 2011-01-03 | 506 | 216 / 56 % / +0.12 % (53 %, +0.04 %) | 290 / 46 % / -0.00 % (47 %, -0.04 %) | 100 / 55 % / +0.12 % (54 %, +0.06 %) | 106 / 46 % / -0.02 % (46 %, -0.06 %) | zuverlässig / unzuverlässig |
+| 60m | ca. 1 Handelstag | 2011-01-03 | 313 | 185 / 50 % / -0.25 % (53 %, +0.07 %) | 128 / 40 % / -0.14 % (46 %, -0.07 %) | 83 / 51 % / -0.39 % (54 %, +0.10 %) | 28 / 32 % / -0.44 % (45 %, -0.10 %) | zuverlässig / unzuverlässig |
+| 1d | 20 Handelstage | 1990-01-02 | 116 | 55 / 73 % / +1.82 % (60 %, +0.75 %) | 60 / 37 % / -0.65 % (40 %, -0.75 %) | 19 / 63 % / +1.61 % (62 %, +0.98 %) | 12 / 58 % / +3.21 % (38 %, -0.98 %) | zuverlässig / zuverlässig |
+
+**Gesamt-Trigger (mind. 3 Ebenen gleichgerichtet, ab 2011-01-03):** 3 Trigger · Long nach 1 Std.: 1 / 100 % / +0.02 %; bis Schluss nächster Tag: 0 % / -1.87 % · Short nach 1 Std.: 2 / 0 % / -0.49 %; nächster Tag: 50 % / +0.77 %
+
+Trefferquote = Anteil der Trigger mit positivem Ergebnis in Signalrichtung; Basis = jede Kerze derselben Zeit in derselben Richtung. Keine Anlageberatung.
+
+
 # Trading Intelligence – Kombi-Signale (Vergangenheitsprüfung)
 
 Erstellt am 2026-11-28. Geprüft: 8124 Kombinationen (Signal allein, Signal + 1–2 Marktzustände, zwei Signale innerhalb von 3 Tagen) über 43 Werte. Lernzeitraum bis 2019-01-01, Test ab 2019-01-01. Ergebnis je Fall: Rendite nach 20 Handelstagen nach Kosten, je Wert höchstens ein Fall alle 20 Tage.
