@@ -38,7 +38,10 @@ GITHUB_TOKEN = os.environ.get("GH_STATE_TOKEN", "")
 BRANCH = config.GITHUB_STATE_BRANCH
 CACHE = os.environ.get("TI_CACHE", "ti_cache/kerzen.json")
 PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/status.json",
-         "einst": "state/ti/einstellungen.json", "symbole": "state/ti/symbole.json", "mails": M.PFAD}
+         "einst": "state/ti/einstellungen.json", "symbole": "state/ti/symbole.json", "mails": M.PFAD,
+         "trigger": "state/ti/trigger.json", "trigger_modell": "state/ti/trigger_modell.json"}
+HISTDATA_CACHE = os.environ.get("TI_HISTDATA", "ti_cache/histdata")
+TRIGGER_NEUBERECHNUNG = True        # Tests schalten das ab (kein Netzabruf der HistData-Historie)
 
 
 class Speicher:
@@ -205,6 +208,13 @@ def lauf(sp, get, jetzt, cache_pfad=CACHE, smtp_klasse=None, env=None):
     cfg = M.konfiguration(env)
     status["email"] = "eingerichtet" if cfg else "nicht eingerichtet (Secrets SMTP_USER/SMTP_PASSWORD fehlen)"
     plan = mails_planen(scan, db_geschrieben or db_neu, werte, mails_alt, dict(A.EINSTELLUNGEN, **einst), modell, jetzt)
+    try:
+        trig, tplan = trigger_lauf(sp, get, jetzt, werte, dict(A.EINSTELLUNGEN, **einst), mails_alt)
+        status["trigger"] = {s_: {"gesamt": v.get("gesamt")} for s_, v in (trig.get("indizes") or {}).items()}
+        plan += [p for p in tplan if not M.gesendet(mails_alt, p["schluessel"])]
+    except Exception as ex:                                  # Trigger-Stoerung meldet der Supervisor
+        log.exception("Trigger")
+        status["kritisch"].append(f"Trigger: {type(ex).__name__}: {str(ex)[:150]}")
     if status["kritisch"]:
         status["zustand"] = "gestört"
         schl = M.schluessel("system", *sorted(status["kritisch"]))
@@ -245,6 +255,128 @@ def testmail(sp, jetzt, smtp_klasse=None, env=None, kerzen=None):
         "zeit": zeit, "art": "test", "betreff": b, "schluessel": M.schluessel("test", zeit), "ok": ok,
         "fehler": fehler}]), {"eintraege": []}, "Test-Mail")
     return ok, fehler
+
+
+def trigger_modell_laden(sp, jetzt, get, werte, einst, voll=None):
+    """Trigger-Modell (Gewichte/Schwellen je Ebene): aus dem Speicher; zu Monatsbeginn (oder ohne Modell) neu
+    berechnet - Walk-Forward nur aus Vergangenheit, mit HistData-Historie (Zwischenspeicher). Einfrieren moeglich."""
+    import antizyklisch as AZ
+    import ti_intraday as I
+    import ti_trigger as TR
+    tm = sp.lesen(PFADE["trigger_modell"], None)
+    if not tm:
+        tm = TR.paket_modell()
+    faellig = not tm or (tm.get("stand") or "")[:7] < jetzt.strftime("%Y-%m")
+    if voll is None:
+        voll = faellig and not einst.get("gewichte_einfrieren")
+    if not voll or not TRIGGER_NEUBERECHNUNG:
+        return tm, False
+    import requests as _rq
+    se = _rq.Session()
+    kerzen = {w["u"]["symbol"]: w["e"].get("kerzen") or [] for w in werte}
+    fv, _ = AZ.fg_verlauf(sp.lesen("state/markt/sentiment.json", {}))
+    fv = [(d, v) for d, v in fv if d >= (AZ.belastbar_ab(fv) or d)]
+    erg, konf, minuten_je = {}, {}, {}
+    for sym in I.INDIZES:                             # Historie schrittweise laden (hoechstens 8 Dateien je Lauf)
+        st_ = {}
+        minuten_je[sym] = I.histdata_laden(se, sym, jetzt, HISTDATA_CACHE, max_neu=8, status=st_)
+        if not st_.get("vollstaendig"):
+            log.info(f"HistData {sym}: noch {st_.get('fehlend')} Dateien - Modell wird spaeter neu berechnet")
+            return tm, False
+    for sym in I.INDIZES:
+        k = TR.kerzen_je_ebene(sym, minuten_je[sym], kerzen.get(sym) or [], get, jetzt)
+        erg[sym], konf[sym] = TR.alles(sym, k, kerzen.get("^VIX"), fv)
+    neu = TR.modell(erg, konf, jetzt.isoformat(timespec="seconds"))
+    sp.aktualisieren(PFADE["trigger_modell"], lambda _: json.loads(json.dumps(neu, default=float)), {}, "Trigger-Modell")
+    protokoll = {"zeit": jetzt.isoformat(timespec="seconds"), "alt": (tm or {}).get("stand"), "neu": neu["stand"]}
+    sp.aktualisieren("state/ti/trigger_modell_protokoll.json",
+                     lambda alt: {"eintraege": ((alt or {}).get("eintraege") or [])[-200:] + [protokoll]},
+                     {"eintraege": []}, "Trigger-Modell Protokoll")
+    return neu, True
+
+
+def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
+    """Live-Trigger je ausgewaehltem Index und Ebene + Gesamt; Verlauf und Mails bei Wechsel auf BUY/SHORT."""
+    import antizyklisch as AZ
+    import ti_intraday as I
+    import ti_trigger as TR
+    tm, neu = trigger_modell_laden(sp, jetzt, get, werte, einst)
+    if not tm:
+        return {"zeit": jetzt.isoformat(timespec="seconds"), "indizes": {}, "hinweis": "kein Trigger-Modell"}, []
+    kerzen = {w["u"]["symbol"]: w["e"].get("kerzen") or [] for w in werte}
+    fv, _ = AZ.fg_verlauf(sp.lesen("state/markt/sentiment.json", {}))
+    alt = sp.lesen(PFADE["trigger"], {}) or {}
+    aus = {"zeit": jetzt.isoformat(timespec="seconds"), "modell_stand": tm.get("stand"), "modell_neu": neu,
+           "indizes": {}}
+    plan, wechsel = [], []
+    auswahl = [s_ for s_ in (einst.get("indizes") or list(I.INDIZES)) if s_ in I.INDIZES]
+    for sym in auswahl:
+        mi = ((tm.get("indizes") or {}).get(sym)) or {}
+        ebenen = {}
+        for eb in TR.EBENEN:
+            if eb == "1d":
+                k = kerzen.get(sym) or []
+                fg = TR.fg_reihe([x[0] for x in k], fv) if fv else None
+                ebenen[eb] = TR.live(k, eb, (mi.get("ebenen") or {}).get(eb), kerzen.get("^VIX"), fg)
+            else:
+                ebenen[eb] = TR.live(I.yahoo_intraday(sym, eb, get, jetzt), eb, (mi.get("ebenen") or {}).get(eb))
+            ebenen[eb].pop("zustaende", None)
+        g, anz = TR.gesamt(ebenen)
+        aus["indizes"][sym] = {"name": I.INDIZES[sym]["name"], "ebenen": ebenen, "gesamt": g, "gesamt_anzahl": anz}
+        vorher = ((alt.get("indizes") or {}).get(sym) or {})
+        for art, jetzt_z, vorher_z in [("gesamt", g, vorher.get("gesamt"))] + [
+                (eb, ebenen[eb]["zustand"], ((vorher.get("ebenen") or {}).get(eb) or {}).get("zustand"))
+                for eb in TR.EBENEN]:
+            if jetzt_z != vorher_z and vorher_z is not None:
+                wechsel.append({"zeit": aus["zeit"], "index": sym, "ebene": art, "von": vorher_z, "zu": jetzt_z})
+        if g in ("BUY", "SHORT") and g != vorher.get("gesamt"):
+            plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Gesamt", jetzt))
+        d1 = ebenen["1d"]["zustand"]
+        if d1 in ("BUY", "SHORT") and d1 != ((vorher.get("ebenen") or {}).get("1d") or {}).get("zustand"):
+            plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Tag", jetzt))
+    verlauf = ((alt.get("verlauf") or []) + wechsel)[-1000:]
+    aus["verlauf"] = verlauf
+    sp.aktualisieren(PFADE["trigger"], lambda _: json.loads(json.dumps(aus, default=float)), {}, "Trigger")
+    return aus, [p for p in plan if p]
+
+
+def _trigger_mail(sym, d, mi, art, jetzt):
+    """Mail bei Wechsel auf BUY/SHORT (Gesamt oder Tagesebene) mit Begruendung je Ebene und Backtest-Kennzahlen."""
+    import ti_trigger as TR
+    z = d["gesamt"] if art == "Gesamt" else d["ebenen"]["1d"]["zustand"]
+    r = "long" if z == "BUY" else "short"
+    zeilen = []
+    for eb in TR.EBENEN:
+        e = d["ebenen"].get(eb) or {}
+        m = ((mi.get("ebenen") or {}).get(eb)) or {}
+        kz = (m.get("kennzahlen") or {}).get(f"{r}_alle") or {}
+        w = ((m.get("waechter") or {}).get(r) or {}).get("status", "–")
+        gr = ", ".join(T_name(x) for x, _ in (e.get(f"{r}_aktiv") or [])[:4]) or "–"
+        zeilen.append(f"{eb:>4}: {e.get('zustand', '–'):<13} seit {e.get('seit', '–')} · Signale: {gr} · Backtest "
+                      f"{kz.get('n', 0)} Trigger, {_q(kz.get('quote'))} positiv (Basis {_q(kz.get('basis_quote'))}), "
+                      f"Ø {_p(kz.get('mittel'))} · Wächter: {w}")
+    kf = ((mi.get("konfluenz") or {}).get("kennzahlen") or {}).get(f"{r}_ergebnis_1d") or {}
+    betreff = f"[Trigger] {z} {d['name']} – {art}" + (f" ({d['gesamt_anzahl']}/5 Ebenen)" if art == "Gesamt" else "")
+    text = (f"{art}-Trigger {z} für {d['name']} ({jetzt.isoformat(timespec='minutes')}).\n\n" + "\n".join(zeilen)
+            + f"\n\nGesamt-Trigger im Backtest (bis Schluss nächster Handelstag): {kf.get('n', 0)} Fälle, "
+              f"{_q(kf.get('quote'))} positiv, Ø {_p(kf.get('mittel'))}.\n"
+            f"Chart: {M.link(sym, r)}\n\nKeine Anlageberatung. Es werden keine Orders ausgeführt.")
+    return {"art": "einstieg", "schluessel": M.schluessel("trigger", sym, art, z, d["ebenen"]["5m"].get("zeit")),
+            "betreff": betreff, "text": text, "html": None, "bild_von": None, "signal_id": None}
+
+
+def T_name(x):
+    import ti_technik as T
+    return {"FG_extreme_angst": "Fear & Greed extreme Angst", "FG_extreme_gier": "Fear & Greed extreme Gier"}.get(
+        x, T.NAMEN.get(x, x))
+
+
+def _q(x):
+    return "–" if x is None else f"{round(x * 100)} %"
+
+
+def _p(x):
+    return "–" if x is None else f"{x * 100:+.2f} %".replace(".", ",")
 
 
 def main():

@@ -23,9 +23,10 @@ import ui_stil as UI
 
 P = "ti_"
 PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/status.json",
-         "einst": "state/ti/einstellungen.json", "symbole": "state/ti/symbole.json", "mails": "state/ti/mails.json"}
+         "einst": "state/ti/einstellungen.json", "symbole": "state/ti/symbole.json", "mails": "state/ti/mails.json",
+         "trigger": "state/ti/trigger.json", "trigger_modell": "state/ti/trigger_modell.json"}
 ZEITRAUM = {"6 Monate": 126, "1 Jahr": 252, "3 Jahre": 756, "5 Jahre": 1260, "Max": 0}
-BEREICHE = ["Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+BEREICHE = ["Trigger", "Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
             "Einstellungen"]
 STUFE_ICON = {"einstieg": "🟢", "fruehwarnung": "🟡", "beobachtung": "👁", "kein": "–"}
 
@@ -398,9 +399,14 @@ def _bereich_einstellungen(h, einst):
         m = {k: sp[j].toggle(t, value=bool(e[k]), key=P + f"e_{k}") for j, (k, t) in enumerate(
             (("mail_fruehwarnung", "Frühwarnung"), ("mail_einstieg", "Einstiegsalarm"),
              ("mail_invalidierung", "Invalidierung"), ("mail_ausstieg", "Ausstieg")))}
+        frieren = st.toggle("Trigger-Gewichte einfrieren (keine monatliche Neuberechnung)",
+                            value=bool(e.get("gewichte_einfrieren")), key=P + "e_frieren",
+                            help="Aus: Gewichte und Schwellen werden zu Monatsbeginn automatisch nur aus der "
+                                 "Vergangenheit neu berechnet und protokolliert. Ein: der letzte Stand bleibt.")
         if st.form_submit_button("Speichern", type="primary"):
             neu = {"score": int(score), "crv": float(crv), "bestaetigungen": int(best), "fruehwarnung_score": int(fw),
-                   "beobachtung_score": int(beo), "universum": uni, "indizes": list(indizes), **m}
+                   "beobachtung_score": int(beo), "universum": uni, "indizes": list(indizes),
+                   "gewichte_einfrieren": bool(frieren), **m}
             ok, _ = h["aktualisiere"](PFADE["einst"], lambda alt: dict(alt or {}, **neu), {}, "ti: Einstellungen [skip ci]")
             (st.success if ok else st.error)("Gespeichert – gilt ab dem nächsten Scan." if ok else "Speichern fehlgeschlagen")
     st.caption("Einstiegsalarme bleiben unabhängig von diesen Schwellen gesperrt, solange das Score-Modell für die "
@@ -418,6 +424,139 @@ def _statistik():
             return json.load(f)
     except (OSError, ValueError):
         return {}
+
+
+TRIG_ICON = {"BUY": "🟢 BUY", "SHORT": "🔴 SHORT", "UNEINHEITLICH": "🟡 uneinheitlich", "ABWARTEN": "⚪ abwarten"}
+
+
+def _sig_name(x):
+    return {"FG_extreme_angst": "Fear & Greed extreme Angst", "FG_extreme_gier": "Fear & Greed extreme Gier"}.get(
+        x, T.NAMEN.get(x, x))
+
+
+def _trigger_live(h, tm, auswahl):
+    """Live-Zustaende jetzt aus Yahoo berechnen (gleiche Gewichte/Schwellen wie der Hintergrunddienst)."""
+    import antizyklisch as AZ
+    import ti_intraday as I
+    import ti_trigger as TR
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    vix = TD.kerzen_abrufen(TD.VIX, h["get"], jetzt).get("kerzen")
+    fv, _ = AZ.fg_verlauf(h["sentiment"]())
+    aus = {"zeit": jetzt.isoformat(timespec="seconds"), "modell_stand": tm.get("stand"), "indizes": {}}
+    for sym in auswahl:
+        mi = (tm.get("indizes") or {}).get(sym) or {}
+        tag = TD.kerzen_abrufen(sym, h["get"], jetzt).get("kerzen") or []
+        ebenen = {}
+        for eb in TR.EBENEN:
+            if eb == "1d":
+                fg = TR.fg_reihe([x[0] for x in tag], fv) if fv else None
+                ebenen[eb] = TR.live(tag, eb, (mi.get("ebenen") or {}).get(eb), vix, fg)
+            else:
+                ebenen[eb] = TR.live(I.yahoo_intraday(sym, eb, h["get"], jetzt), eb, (mi.get("ebenen") or {}).get(eb))
+            ebenen[eb].pop("zustaende", None)
+        g, anz = TR.gesamt(ebenen)
+        aus["indizes"][sym] = {"name": I.INDIZES[sym]["name"], "ebenen": ebenen, "gesamt": g, "gesamt_anzahl": anz}
+    return aus
+
+
+def _bereich_trigger(h, einst):
+    """BUY/SHORT-Trigger je Index auf 5/15/30/60 Minuten und Tag - live, mit Begruendung und Backtest."""
+    import pandas as pd
+    import ti_intraday as I
+    import ti_trigger as TR
+    ss = st.session_state
+    tm, _ = _lesen(h, "trigger_modell", None)
+    tm = tm or TR.paket_modell() or {}
+    live, _ = _lesen(h, "trigger", {})
+    auswahl = [s_ for s_ in (dict(A.EINSTELLUNGEN, **(einst or {})).get("indizes") or []) if s_ in I.INDIZES] or \
+        list(I.INDIZES)
+    sp = st.columns([3, 1], vertical_alignment="center")
+    sp[0].caption(f"Stand Hintergrunddienst: {_zeit((live or {}).get('zeit'))} · Gewichte/Schwellen vom "
+                  f"{_zeit(tm.get('stand'))} (monatlich Walk-Forward neu, nur aus der Vergangenheit)")
+    if sp[1].button("Jetzt berechnen", icon=":material/bolt:", key=P + "trig_jetzt_btn", width="stretch"):
+        with st.spinner("Lade Kurse aller Ebenen …"):
+            ss[P + "trig_live"] = _trigger_live(h, tm, auswahl)
+    if ss.get(P + "trig_live"):
+        live = ss[P + "trig_live"]
+        st.caption(f"Eben berechnet: {_zeit(live['zeit'])}")
+    if not tm.get("indizes"):
+        st.info("Noch kein Trigger-Modell vorhanden.")
+        return
+    for sym in auswahl:
+        mi = tm["indizes"].get(sym) or {}
+        li = ((live or {}).get("indizes") or {}).get(sym) or {}
+        g = li.get("gesamt", "–")
+        st.markdown(f"#### {_e(I.INDIZES[sym]['name'])} · Gesamt: {TRIG_ICON.get(g, g)}"
+                    + (f" ({li.get('gesamt_anzahl')}/5 Ebenen)" if li else ""))
+        zeilen = []
+        for eb in TR.EBENEN:
+            e = (li.get("ebenen") or {}).get(eb) or {}
+            m = (mi.get("ebenen") or {}).get(eb) or {}
+            z = e.get("zustand", "–")
+            r = "short" if z == "SHORT" else "long"
+            kz = (m.get("kennzahlen") or {})
+            w = m.get("waechter") or {}
+            akt = e.get(f"{r}_aktiv") or []
+            gegen = e.get("short_aktiv" if r == "long" else "long_aktiv") or []
+            zeilen.append({
+                "Ebene": eb, "Trigger": TRIG_ICON.get(z, z), "seit": e.get("seit", "–"),
+                "Long-Stärke / Schwelle": f"{e.get('L', 0):.2f} / {(e.get('schwelle') or [None])[0] or '–'}",
+                "Short-Stärke / Schwelle": f"{e.get('S', 0):.2f} / {(e.get('schwelle') or [None, None])[1] or '–'}",
+                "tragende Signale": ", ".join(f"{_sig_name(a)} ({b:+.2f})" for a, b in akt[:4] if b > 0) or "–",
+                "dagegen": ", ".join(_sig_name(a) for a, b in gegen[:3] if b > 0) or "–",
+                "Backtest Long: Trigger / positiv (Basis) / Ø": _kz_text(kz.get("long_alle")),
+                "Backtest Short": _kz_text(kz.get("short_alle")),
+                "Wächter L/S": f"{(w.get('long') or {}).get('status', '–')} / {(w.get('short') or {}).get('status', '–')}",
+                "Horizont": m.get("horizont", "–"), "Daten ab": (m.get("kerzen_ab") or "–")[:10]})
+        st.dataframe(pd.DataFrame(zeilen), hide_index=True, width="stretch", key=P + f"trig_{sym}")
+        kf = mi.get("konfluenz") or {}
+        if kf:
+            kk = kf.get("kennzahlen") or {}
+            st.caption(f"Gesamt-Trigger (mind. {TR.KONFLUENZ} Ebenen gleichgerichtet) im Backtest ab "
+                       f"{(kf.get('ab') or '')[:10]}: {kf.get('anzahl_trigger', 0)} Trigger · BUY bis Schluss "
+                       f"nächster Tag {_kz_text(kk.get('long_ergebnis_1d'), basis=False)} · SHORT "
+                       f"{_kz_text(kk.get('short_ergebnis_1d'), basis=False)}")
+        with st.expander(f"Trigger-Historie {I.INDIZES[sym]['name']} – wann und wodurch ausgelöst"):
+            eb = st.segmented_control("Ebene", TR.EBENEN + ["Gesamt"], key=P + f"trig_eb_{sym}", default="1d") or "1d"
+            if eb == "Gesamt":
+                tr = list(reversed(kf.get("trigger") or []))
+                df = pd.DataFrame([{"Zeit": t["zeit"], "Richtung": TRIG_ICON["BUY" if t["richtung"] == "long" else "SHORT"],
+                                    "Ebenen": " · ".join(f"{k}: {v}" for k, v in t["ebenen"].items()),
+                                    "nach 1 Std.": _pct(t.get("ergebnis_1h")), "bis Schluss nächster Tag":
+                                    _pct(t.get("ergebnis_1d"))} for t in tr])
+            else:
+                m = (mi.get("ebenen") or {}).get(eb) or {}
+                tr = list(reversed(m.get("trigger") or []))
+                df = pd.DataFrame([{"Zeit": t["zeit"], "Richtung": TRIG_ICON["BUY" if t["richtung"] == "long" else "SHORT"],
+                                    "Kurs": _de(t["kurs"]),
+                                    "ausgelöst durch": ", ".join(f"{_sig_name(a)} ({b:+.2f})" for a, b in t["gruende"]),
+                                    "dagegen": ", ".join(_sig_name(a) for a, _ in t.get("gegen") or []) or "–",
+                                    f"Ergebnis ({m.get('horizont', '')})": _pct(t.get("ergebnis")),
+                                    "bester Zwischenstand": _pct(t.get("mfe")), "schlechtester": _pct(t.get("mae"))}
+                                   for t in tr])
+            if len(df):
+                st.dataframe(df, hide_index=True, width="stretch", key=P + f"trig_hist_{sym}_{eb}", height=380)
+            else:
+                st.caption("Keine Trigger auf dieser Ebene im Backtest.")
+    verlauf = list(reversed((live or {}).get("verlauf") or []))[:50]
+    if verlauf:
+        with st.expander("Wechsel der letzten Läufe (live)"):
+            st.dataframe(pd.DataFrame([{"Zeit": _zeit(v["zeit"]), "Index": v["index"], "Ebene": v["ebene"],
+                                        "von": v["von"], "zu": v["zu"]} for v in verlauf]),
+                         hide_index=True, width="stretch", key=P + "trig_verlauf")
+    st.caption("Trigger = gewichtete Summe aller aktiven Signale; Gewichte aus der eigenen Vergangenheit je Index und "
+               "Ebene (Walk-Forward). Trefferquote = Anteil der Trigger mit positivem Ergebnis in Signalrichtung, "
+               "Basis = jede Kerze. Intraday-Historie HistData (CFD/Indikation) + Yahoo. Keine Anlageberatung, keine "
+               "Orders.")
+
+
+def _kz_text(k, basis=True):
+    if not k or not k.get("n"):
+        return "–"
+    t = f"{k['n']} / {_q(k.get('quote'))}"
+    if basis and k.get("basis_quote") is not None:
+        t += f" ({_q(k['basis_quote'])})"
+    return t + f" / {_pct(k.get('mittel'), 2)}"
 
 
 def _bereich_super(scan, kurz=False):
@@ -633,8 +772,11 @@ def seite(h):
                 _detail(e, wahl[1])
             _chart(h, wahl[0], e[wahl[1]] if e else None, wahl[1])
     if ss.get(P + "bereich") not in BEREICHE:
-        ss[P + "bereich"] = "Übersicht"
-    bereich = st.segmented_control("Bereich", BEREICHE, key=P + "bereich", label_visibility="collapsed") or "Übersicht"
+        ss[P + "bereich"] = "Trigger"
+    bereich = st.segmented_control("Bereich", BEREICHE, key=P + "bereich", label_visibility="collapsed") or "Trigger"
+    if bereich == "Trigger":
+        _bereich_trigger(h, einst)
+        return
     if not scan and bereich not in ("Einstellungen", "Agenten", "Performance"):
         st.info("Noch kein Scan vorhanden – „Scan jetzt starten“ lädt die Kurse und lässt alle Agenten laufen.")
         return

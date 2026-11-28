@@ -1,0 +1,174 @@
+"""Tests Trading Intelligence - Intraday-Daten (HistData/Yahoo) und BUY/SHORT-Trigger (5/15/30/60 Min., Tag).
+Synthetische Daten, kein Netz, keine Orders."""
+import datetime
+import io
+import os
+import tempfile
+import unittest
+import zipfile
+
+import numpy as np
+
+import ti_intraday as I
+import ti_trigger as TR
+from test_ti import _kerzen
+
+UTC = datetime.timezone.utc
+
+
+def _minuten(tage=3, start=datetime.datetime(2024, 3, 4, 13, 0, tzinfo=UTC)):
+    """1-Minuten-Werte (UTC) ueber mehrere Tage, 13:00-22:00 UTC (deckt NY 9:30-16:00 ab)."""
+    aus, p = [], 100.0
+    for d in range(tage):
+        t0 = start + datetime.timedelta(days=d)
+        for m in range(9 * 60):
+            t = t0 + datetime.timedelta(minutes=m)
+            p *= 1 + 0.0001 * ((m * 7919) % 13 - 6) / 6
+            aus.append((int(t.timestamp()), p, p * 1.0005, p * 0.9995, p))
+    return aus
+
+
+class Intraday(unittest.TestCase):
+    def test_zip_parsen(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("DAT_ASCII_NSXUSD_M1_2024.csv", "20240102 093000;100;101;99;100.5;0\n20240102 093100;x;1;1;1;0\n")
+        m = I.minuten_aus_zip(buf.getvalue())
+        self.assertEqual(len(m), 1)
+        self.assertEqual(m[0][0], int(datetime.datetime(2024, 1, 2, 14, 30, tzinfo=UTC).timestamp()))   # EST -> UTC
+
+    def test_zusammenfassen_nur_handelszeit_ohne_laufende_kerze(self):
+        m = _minuten(2)
+        k = I.zusammenfassen(m, "^NDX", 30)
+        self.assertEqual(k[0][0], "2024-03-04T09:30")
+        self.assertEqual(sum(1 for x in k if x[0].startswith("2024-03-04")), 13)          # 9:30-16:00 = 13 x 30 min
+        self.assertTrue(all("09:30" <= x[0][11:] < "16:00" for x in k))
+        jetzt = datetime.datetime(2024, 3, 5, 15, 10, tzinfo=UTC)                         # 10:10 New York
+        k2 = I.zusammenfassen(m, "^NDX", 30, jetzt)
+        self.assertEqual(k2[-1][0], "2024-03-05T09:30")                                   # 10:00-Kerze laeuft noch
+        self.assertAlmostEqual(k[0][2], max(x[2] for x in m if datetime.datetime.fromtimestamp(x[0], UTC).strftime(
+            "%H:%M") >= "14:30" and datetime.datetime.fromtimestamp(x[0], UTC).strftime("%H:%M") < "15:00"
+            and datetime.datetime.fromtimestamp(x[0], UTC).date() == datetime.date(2024, 3, 4)))
+        d = I.zusammenfassen(m, "^GDAXI", 60)
+        self.assertTrue(all("09:00" <= x[0][11:] < "17:30" for x in d))
+
+    def test_verbinden(self):
+        hist = [["2024-03-04T09:30", 1, 1, 1, 1, 0], ["2024-03-05T09:30", 1, 1, 1, 1, 0]]
+        jung = [["2024-03-05T09:30", 2, 2, 2, 2, 0], ["2024-03-06T09:30", 3, 3, 3, 3, 0]]
+        self.assertEqual([k[0] for k in I.verbinden(hist, jung)], ["2024-03-04T09:30", "2024-03-05T09:30",
+                                                                   "2024-03-06T09:30"])
+        self.assertEqual(I.verbinden([], jung), jung)
+
+    def test_histdata_laden_schrittweise(self):
+        aufrufe = []
+
+        class Antwort:
+            def __init__(self, text="", content=b"", code=200):
+                self.text, self.content, self.status_code = text, content, code
+
+        class Session:
+            def get(self, url, headers=None, timeout=None):
+                aufrufe.append(url)
+                return Antwort('<input type="hidden" name="tk" id="tk" value="abc" />'
+                               '<input type="hidden" name="date" id="date" value="2024" />')
+
+            def post(self, url, data=None, headers=None, timeout=None):
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, "w") as z:
+                    z.writestr("x.csv", "20240102 093000;100;101;99;100.5;0\n")
+                return Antwort(content=buf.getvalue())
+        ordner = tempfile.mkdtemp()
+        jetzt = datetime.datetime(2026, 3, 15, tzinfo=UTC)
+        st = {}
+        I.histdata_laden(Session(), "^NDX", jetzt, ordner, pause=0, max_neu=4, status=st)
+        self.assertFalse(st["vollstaendig"])
+        self.assertEqual(len(aufrufe), 4)
+        for _ in range(10):
+            I.histdata_laden(Session(), "^NDX", jetzt, ordner, pause=0, max_neu=4, status=st)
+            if st["vollstaendig"]:
+                break
+        self.assertTrue(st["vollstaendig"])
+        n = len(aufrufe)
+        I.histdata_laden(Session(), "^NDX", jetzt, ordner, pause=0, max_neu=4, status=st)
+        self.assertEqual(len(aufrufe) - n, 2)                    # nur die beiden juengsten Monate neu
+        self.assertEqual(len(os.listdir(ordner)), len(I.perioden(jetzt)))
+
+
+class Trigger(unittest.TestCase):
+    def test_gewichte_nur_aus_vergangenheit(self):
+        y = np.random.RandomState(1).normal(0, 0.01, 2000)
+        M = np.zeros((2000, 1), bool)
+        M[::40, 0] = True
+        st = TR.Statistik(y, M, 5)
+        w1 = st.gewichte(1000)
+        y2 = y.copy()
+        y2[996:] += 0.5                                           # Zukunft (und Ergebnisse, die erst danach feststehen)
+        self.assertEqual(TR.Statistik(y2, M, 5).gewichte(1000)[0], w1[0])
+        y3 = y.copy()
+        y3[M[:, 0]] += 0.02                                       # Signal mit echtem Vorteil
+        self.assertGreater(TR.Statistik(y3, M, 5).gewichte(1500)[0], 0.3)
+
+    def test_zustand_und_gesamt(self):
+        self.assertEqual(TR.zustand(1, 0, 0.5, 0.5), 1)
+        self.assertEqual(TR.zustand(0, 1, 0.5, 0.5), -1)
+        self.assertEqual(TR.zustand(1, 1, 0.5, 0.5), 2)
+        self.assertEqual(TR.zustand(0.1, 0.1, 0.5, 0.5), 0)
+        z = {e: {"zustand": "BUY"} for e in ("5m", "15m", "30m")}
+        z.update({"60m": {"zustand": "ABWARTEN"}, "1d": {"zustand": "ABWARTEN"}})
+        self.assertEqual(TR.gesamt(z), ("BUY", 3))
+        z["1d"] = {"zustand": "SHORT"}
+        self.assertEqual(TR.gesamt(z)[0], "UNEINHEITLICH")
+
+    def _intraday(self, n_tage, minuten, seed):
+        k = _kerzen(n_tage * (390 // minuten), seed=seed, start=datetime.date(2020, 1, 6))
+        aus, t = [], datetime.datetime(2020, 1, 6, 9, 30)
+        je_tag = 390 // minuten
+        for j, x in enumerate(k):
+            tag = t.date() + datetime.timedelta(days=(j // je_tag))
+            while tag.weekday() >= 5:
+                tag += datetime.timedelta(days=2)
+            zeit = datetime.datetime.combine(tag, datetime.time(9, 30)) + datetime.timedelta(minutes=(j % je_tag) * minuten)
+            aus.append([zeit.strftime("%Y-%m-%dT%H:%M")] + x[1:])
+        return aus
+
+    def test_backtest_konfluenz_live(self):
+        alt = dict(TR.WARMUP_KERZEN)
+        try:
+            TR.WARMUP_KERZEN.update({"5m": 2000, "15m": 800, "30m": 400, "60m": 300, "1d": 400})
+            kz = {"5m": self._intraday(80, 5, 1), "15m": self._intraday(80, 15, 2), "30m": self._intraday(80, 30, 3),
+                  "60m": self._intraday(160, 60, 4), "1d": _kerzen(1500, seed=5, start=datetime.date(2014, 1, 6))}
+            erg, konf = TR.alles("^NDX", kz)
+            self.assertEqual(set(erg), set(TR.EBENEN))
+            for eb, e in erg.items():
+                for t in e["trigger"]:
+                    self.assertIn(t["richtung"], ("long", "short"))
+                    self.assertTrue(t["gruende"])                 # jeder Trigger nennt seine Ausloeser
+                z = TR.zusammenfassung(e)
+                self.assertIn(z["zustand"], TR.ZUSTAENDE.values())
+                self.assertIn("long_alle", z["kennzahlen"])
+            self.assertIn(konf["gesamt"], TR.ZUSTAENDE.values())
+            m = TR.modell({"^NDX": erg}, {"^NDX": konf}, "2026-11-01T00:00:00+00:00")
+            import json
+            m = json.loads(json.dumps(m, default=float))
+            lv = TR.live(kz["60m"], "60m", m["indizes"]["^NDX"]["ebenen"]["60m"])
+            self.assertEqual(lv["zustand"], m["indizes"]["^NDX"]["ebenen"]["60m"]["zustand"])   # gleicher Stand
+            self.assertIn("Trigger", TR.markdown(m))
+            # kein Repainting: Zustaende einer gekuerzten Reihe = Anfang der vollen Reihe
+            e_voll = TR.backtest(kz["60m"], "60m")
+            e_teil = TR.backtest(kz["60m"][:-300], "60m")
+            n = len(e_teil["zustand"])
+            self.assertTrue(np.array_equal(e_teil["zustand"], e_voll["zustand"][:n]))
+        finally:
+            TR.WARMUP_KERZEN.update(alt)
+
+    def test_waechter(self):
+        tr = [{"richtung": "long", "ergebnis": 0.01 if i % 3 else -0.01} for i in range(40)]
+        w = TR.waechter(tr, {"long_alle": {"basis_quote": 0.5}, "short_alle": {"basis_quote": 0.5}})
+        self.assertEqual(w["long"]["status"], "zuverlässig")
+        self.assertEqual(w["short"]["status"], "zu wenige Trigger")
+        tr2 = [{"richtung": "long", "ergebnis": -0.01 if i % 3 else 0.01} for i in range(40)]
+        self.assertEqual(TR.waechter(tr2, {"long_alle": {"basis_quote": 0.5}})["long"]["status"], "unzuverlässig")
+
+
+if __name__ == "__main__":
+    unittest.main()

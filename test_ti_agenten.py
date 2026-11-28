@@ -314,6 +314,8 @@ class Oberflaeche(unittest.TestCase):
     def test_scan_bereiche_chart_einstellungen(self):
         at = AppTest.from_function(_app, default_timeout=240).run()
         self.assertFalse(at.exception)
+        self.assertEqual(at.session_state["ti_bereich"], "Trigger")          # Trigger zuerst
+        at.segmented_control(key="ti_bereich").set_value("Übersicht").run()
         self.assertTrue(any("Noch kein Scan" in x.value for x in at.info))
         at.button(key="ti_scan_btn").click().run()
         self.assertFalse(at.exception)
@@ -321,7 +323,7 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("state/ti/scan.json", sp)
         self.assertEqual(SIG.kette_pruefen(sp["state/ti/signale.json"]), (True, None))
         self.assertEqual(sorted(e["symbol"] for e in sp["state/ti/scan.json"]["werte"]), ["^GDAXI", "^NDX"])
-        for b in ("Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+        for b in ("Trigger", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
                   "Einstellungen"):
             at.segmented_control(key="ti_bereich").set_value(b).run()
             self.assertFalse(at.exception, b)
