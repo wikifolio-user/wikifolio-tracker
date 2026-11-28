@@ -38,13 +38,16 @@ def leit_symbol(u, meta):
 def vorbereiten(werte):
     """werte: [{"u": Universum-Eintrag, "e": Kerzen-Eintrag, "p": Pruefung}] -> (vorbereitet, pools)."""
     kerzen_je = {w["u"]["symbol"]: w["e"].get("kerzen") or [] for w in werte}
+    vix = kerzen_je.get("^VIX")
     aus, pools = [], {}
     for w in werte:
         k = w["e"].get("kerzen") or []
-        if len(k) < 260:
+        if len(k) < 260 or w["u"].get("quelle") == "hilfe":        # Hilfswerte (VIX) bekommen keine Signale
             continue
         u = w["u"]
         ind = T.indikatoren(k)
+        if u["klasse"] == "index" and vix:
+            T.vix_ausrichten(ind, vix)
         ls = leit_symbol(u, w["e"].get("meta"))
         leit = H.leit_ausrichten(ind["datum"], kerzen_je.get(ls)) if ls and ls != u["symbol"] else None
         leit_sma = T.sma(leit, 200) if leit is not None else None
@@ -223,6 +226,23 @@ def bericht(fl, teilung=TEILUNG, basis_werte=None):
     return aus
 
 
+def setup_statistik(fl, teilung=TEILUNG, indizes=("^GSPC", "^NDX", "^DJI", "^GDAXI")):
+    """Kennzahlen je Setup (bestaetigte und fruehe Stufe getrennt) ueber alle Werte und je Index, je Lern- und
+    Testzeitraum -> JSON-faehiges dict {setup: {"alle": {...}, "je_wert": {symbol: {...}}}}."""
+    aus = {}
+    for sid in T.LONG + T.SHORT:
+        e = {"alle": {}, "je_wert": {}}
+        for stufe, name in ((2, "bestaetigt"), (1, "frueh")):
+            mit = [f for f in fl if any(a == sid and st == stufe for a, st in f["setups"])]
+            for t, filt in (("lern", lambda d: d < teilung), ("test", lambda d: d >= teilung)):
+                e["alle"][f"{name}_{t}"] = _kennzahlen([f for f in mit if filt(f["datum"])])
+                for sym in indizes:
+                    e["je_wert"].setdefault(sym, {})[f"{name}_{t}"] = _kennzahlen(
+                        [f for f in mit if f["symbol"] == sym and filt(f["datum"])])
+        aus[sid] = e
+    return aus
+
+
 def _jahre(fl):
     if not fl:
         return 0
@@ -356,11 +376,38 @@ def main(argv=None):
     modell["validiert"] = b2["validiert"]
     modell["validierung_text"] = b2["validierung_text"]
     KAL.speichern(modell)
+    import json as _json
+    import os as _os
+    with open(_os.path.join(KAL.ORDNER, "setup_statistik.json"), "w", encoding="utf-8") as f:
+        _json.dump({"teilung": TEILUNG, "erstellt": datetime.date.today().isoformat(),
+                    "setups": setup_statistik(fl)}, f, ensure_ascii=False, indent=1)
     info = universum_text(uni, werte, vb)
     with open(a.aus, "w", encoding="utf-8") as f:
-        f.write(markdown(b1, info, titel="Score v1 (feste Gewichte)"))
+        f.write(markdown_indizes(setup_statistik(fl)))
+        f.write("\n\n" + markdown(b1, info, titel="Score v1 (feste Gewichte)"))
         f.write("\n\n" + markdown(b2, None, titel=f"Score {a.modell} (auf dem Lernzeitraum geeicht)", geeicht=True))
     return b1, b2
+
+
+def markdown_indizes(stat, indizes=(("^NDX", "Nasdaq 100"), ("^GDAXI", "DAX 40"), ("^GSPC", "S&P 500"),
+                                     ("^DJI", "Dow Jones"))):
+    """Umkehrsignale je Index: Testzeitraum (ab TEILUNG) - bestaetigte Stufe, dazu alle Werte zum Vergleich."""
+    z = ["# Trading Intelligence – Umkehrsignale je Index\n",
+         f"Testzeitraum ab {TEILUNG} (Out-of-Sample), bestätigte Stufe; Trades mit Stop/Ziel 2/60 Tage nach Kosten. "
+         "„alle Werte“ = gesamtes Untersuchungsuniversum zum Vergleich (mehr Fälle). Wenige Trades sind nicht "
+         "aussagekräftig.\n"]
+    for sym, name in indizes:
+        z.append(f"## {name}\n")
+        z.append("| Signal | Trades | Trefferquote | Ø R | alle Werte: Trades | alle Werte: Ø R |\n|---|---|---|---|---|---|")
+        for sid in T.NEU_UMKEHR + [x for x in T.LONG + T.SHORT if x not in T.NEU_UMKEHR]:
+            e = stat[sid]
+            x, a = e["je_wert"][sym]["bestaetigt_test"], e["alle"]["bestaetigt_test"]
+            if not x["trades"] and not a["trades"]:
+                continue
+            z.append(f"| {sid} | {x['trades']} | {_p(x['trefferquote'])} | {_r(x['mittel_r'])} | {a['trades']} | "
+                     f"{_r(a['mittel_r'])} |")
+        z.append("")
+    return "\n".join(z) + "\n"
 
 
 def universum_text(uni, werte, vb):

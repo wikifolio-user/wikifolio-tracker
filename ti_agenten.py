@@ -313,7 +313,7 @@ def lauf(werte, jetzt, modell, db_alt=None, nachrichten=None, stimmung=None, ein
         eintrag = {"id": w["u"]["id"], "symbol": w["u"]["symbol"], "name": w["u"]["name"], "klasse": w["u"]["klasse"],
                    "isin": w["u"].get("isin"), "quelle": w["u"].get("quelle"), "technik": tech, "makro": mak,
                    "daten": {"ok": daten_ok, "gruende": w["p"].get("gruende") or [], "letzte_kerze": ind["datum"][i]},
-                   "liquide": liq}
+                   "liquide": liq, "setups_alle": setups_uebersicht(w["s"], ind, i)}
         for r in ("long", "short"):
             bew, mk, hist = res[r]["bew"], res[r]["mk"], res[r]["hist"]
             ris = sup.ausfuehren("risiko", risiko, w, i, r, mk, hist, einst) or {"veto": True, "gruende": ["Fehler"]}
@@ -335,6 +335,18 @@ def lauf(werte, jetzt, modell, db_alt=None, nachrichten=None, stimmung=None, ein
             "modell": {"version": (modell or {}).get("version"), "validiert": (modell or {}).get("validiert")},
             "einstellungen": einst}
     return scan, db_neu, status
+
+
+def setups_uebersicht(s, ind, i):
+    """Je Setup: Stufe heute und letztes Auftreten (Datum, Stufe) bis Tag i -> dict (fuer die Ansicht je Index)."""
+    aus = {}
+    for sid in T.LONG + T.SHORT:
+        arr = s[sid][:i + 1]
+        tage = np.nonzero(arr)[0]
+        j = int(tage[-1]) if len(tage) else None
+        aus[sid] = {"heute": int(arr[i]), "zuletzt": ind["datum"][j] if j is not None else None,
+                    "zuletzt_stufe": int(arr[j]) if j is not None else 0}
+    return aus
 
 
 def _marken_json(mk):
@@ -406,6 +418,9 @@ def signale_fortschreiben(db_alt, ergebnisse, werte, jetzt):
             stufe = x["entscheidung"]["stufe"]
             if stufe not in ("fruehwarnung", "einstieg") or not x["marken"]:
                 continue
+            gegen = e["short" if r == "long" else "long"]["entscheidung"]["stufe"]
+            if gegen in ("fruehwarnung", "einstieg"):
+                continue                       # widerspruechliche Lage: Long und Short zugleich - kein neues Signal
             daten = {"symbol": e["symbol"], "name": e["name"], "klasse": e["klasse"], "richtung": r,
                      "datum": e["technik"]["datum"], "kurs": e["technik"]["kurs"], "marktphase": e["technik"]["marktphase"],
                      "stufe": stufe, "score": x["score"], "klasse_score": x["klasse"], "setups": x["setups"],

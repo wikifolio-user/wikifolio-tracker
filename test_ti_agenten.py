@@ -208,6 +208,18 @@ class Agenten(unittest.TestCase):
         self.assertEqual(st2["agenten"]["scanner"]["status"], "Fehler")
         self.assertEqual(st2["zustand"], "gestört")
 
+    def test_widerspruch_kein_signal(self):
+        e = {"symbol": "X", "name": "X", "klasse": "index", "technik": {"datum": "2026-01-05", "kurs": 1, "marktphase": "",
+                                                                         "atr": 1}, "makro": {}}
+        for r in ("long", "short"):
+            e[r] = {"entscheidung": {"stufe": "fruehwarnung", "email": True}, "marken": {"stop": 1, "trigger": 1},
+                    "score": 80, "klasse": "x", "setups": [], "historie": {}, "risiko": {}, "audit": {}}
+        db, ev = A.signale_fortschreiben(None, [e], [], self.JETZT)
+        self.assertEqual(ev, [])
+        e["short"]["entscheidung"]["stufe"] = "beobachtung"
+        db, ev = A.signale_fortschreiben(None, [e], [], self.JETZT)
+        self.assertEqual([x["richtung"] for x in ev], ["long"])
+
     def test_nur_ausgewaehlte_indizes(self):
         werte = _werte(symbole=("AAA", "^GSPC", "^NDX", "^GDAXI"))
         scan, _, _ = A.lauf(werte, self.JETZT, _modell(False), None, [], {})                  # Standard: NDX + DAX
@@ -233,7 +245,7 @@ class Agenten(unittest.TestCase):
             db3, _ = A.signale_fortschreiben(db, [], [], self.JETZT)
             self.assertEqual(len(SIG.offen(SIG.stand(db3))), len(SIG.offen(SIG.stand(db))))
         uni, _ = A.TD.universum_nach_einstellung({"universum": "indizes"}, lambda: {"US0378331005": {}}, None)
-        self.assertEqual(sorted(u["symbol"] for u in uni), ["^DJI", "^GDAXI", "^GSPC", "^NDX"])
+        self.assertEqual(sorted(u["symbol"] for u in uni), ["^DJI", "^GDAXI", "^GSPC", "^NDX", "^VIX"])
 
     def test_makro_meldungen(self):
         w = {"u": {"name": "NVIDIA CORP. DL-,001", "symbol": "NVDA"}}
@@ -292,7 +304,7 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("state/ti/scan.json", sp)
         self.assertEqual(SIG.kette_pruefen(sp["state/ti/signale.json"]), (True, None))
         self.assertEqual(sorted(e["symbol"] for e in sp["state/ti/scan.json"]["werte"]), ["^GDAXI", "^NDX"])
-        for b in ("Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+        for b in ("Indizes", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
                   "Einstellungen"):
             at.segmented_control(key="ti_bereich").set_value(b).run()
             self.assertFalse(at.exception, b)

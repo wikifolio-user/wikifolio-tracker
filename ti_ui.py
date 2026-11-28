@@ -25,7 +25,7 @@ P = "ti_"
 PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/status.json",
          "einst": "state/ti/einstellungen.json", "symbole": "state/ti/symbole.json", "mails": "state/ti/mails.json"}
 ZEITRAUM = {"6 Monate": 126, "1 Jahr": 252, "3 Jahre": 756, "5 Jahre": 1260, "Max": 0}
-BEREICHE = ["Übersicht", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+BEREICHE = ["Übersicht", "Indizes", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
             "Einstellungen"]
 STUFE_ICON = {"einstieg": "🟢", "fruehwarnung": "🟡", "beobachtung": "👁", "kein": "–"}
 
@@ -407,6 +407,73 @@ def _bereich_einstellungen(h, einst):
                "Richtung im Testzeitraum nicht validiert ist.")
 
 
+KURZ = {"L_kapitulation": "Kapitulation", "L_divergenz": "Bullische Divergenz", "L_spring": "Wyckoff Spring",
+        "L_rueckeroberung": "Fehlausbruch nach unten", "L_struktur": "Strukturwechsel nach oben",
+        "L_kaufdruck": "Kaufdruck", "L_ausbruch": "Ausbruch aus Konsolidierung", "L_ruecksetzer": "Rücksetzer im Trend",
+        "L_mittelwert": "Extrem unter Mittelwert", "L_bollinger": "Bollinger-Rückkehr unten",
+        "L_bollinger_w": "Bollinger W-Boden", "L_umkehrkerze": "Umkehrkerze am Tief", "L_doppel": "Doppelboden",
+        "L_macd": "MACD-Drehung aufwärts", "L_insel": "Insel-Umkehr aufwärts", "L_vix": "Angst-Wende (VIX)",
+        "S_uebertreibung": "Übertreibung nach oben", "S_divergenz": "Bärische Divergenz",
+        "S_volumenschwaeche": "Volumenschwäche", "S_upthrust": "Upthrust", "S_ablehnung": "Ablehnung am Widerstand",
+        "S_bruch": "Bruch der Unterstützung", "S_struktur": "Strukturwechsel nach unten",
+        "S_erholung": "Erholung im Abwärtstrend", "S_mittelwert": "Extrem über Mittelwert",
+        "S_bollinger": "Bollinger-Rückkehr oben", "S_bollinger_m": "Bollinger M-Top", "S_ausbruch": "Ausbruch nach unten",
+        "S_umkehrkerze": "Umkehrkerze am Hoch", "S_doppel": "Doppeltop", "S_macd": "MACD-Drehung abwärts",
+        "S_klimax": "Kaufklimax", "S_insel": "Insel-Umkehr abwärts", "S_vix": "Sorglosigkeits-Ende (VIX)"}
+
+
+def _statistik():
+    import json
+    import os
+    try:
+        with open(os.path.join(KAL.ORDNER, "setup_statistik.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _bereich_indizes(scan):
+    """Alle Signal-Ideen je ausgewaehltem Index: heute aktiv?, zuletzt, Backtest bei diesem Index und ueber alle Werte."""
+    import pandas as pd
+    stat = _statistik()
+    sets = stat.get("setups") or {}
+    werte = [e for e in scan.get("werte") or [] if e.get("klasse") == "index"]
+    if not werte:
+        st.caption("Im letzten Scan ist kein Index enthalten.")
+        return
+    st.caption(f"Backtest: Testzeitraum ab {stat.get('teilung', '–')} (Out-of-Sample), bestätigte Stufe, Trades mit "
+               "Stop/Ziel 2/60 Tage nach Kosten. Wenige Trades sind nicht aussagekräftig. Keine Anlageberatung.")
+    for e in werte:
+        st.markdown(f"#### {_e(e['name'])} · {_de((e.get('technik') or {}).get('kurs'))} "
+                    f"({_e((e.get('technik') or {}).get('datum'))}) · {_e((e.get('technik') or {}).get('marktphase'))}")
+        zeilen = []
+        for sid in T.LONG + T.SHORT:
+            info = (e.get("setups_alle") or {}).get(sid) or {}
+            x = ((sets.get(sid) or {}).get("je_wert") or {}).get(e["symbol"], {}).get("bestaetigt_test") or {}
+            a = ((sets.get(sid) or {}).get("alle") or {}).get("bestaetigt_test") or {}
+            heute = {2: "✔ bestätigt", 1: "◐ früh"}.get(info.get("heute"), "–")
+            zeilen.append({"Signal": KURZ.get(sid, sid), "Richtung": "▲ Long" if sid.startswith("L_") else "▼ Short",
+                           "Heute": heute,
+                           "Zuletzt": (f"{info['zuletzt']} ({'bestätigt' if info.get('zuletzt_stufe') == 2 else 'früh'})"
+                                       if info.get("zuletzt") else "–"),
+                           "Test hier: Trades": x.get("trades", 0), "Trefferquote": _q(x.get("trefferquote")),
+                           "Ø R": f"{x['mittel_r']:+.2f}" if x.get("mittel_r") is not None else "–",
+                           "Alle Werte: Trades": a.get("trades", 0),
+                           "Alle: Ø R": f"{a['mittel_r']:+.2f}" if a.get("mittel_r") is not None else "–",
+                           "_heute": info.get("heute") or 0})
+        zeilen.sort(key=lambda z: -z["_heute"])
+        st.dataframe(pd.DataFrame(zeilen).drop(columns=["_heute"]), hide_index=True, width="stretch",
+                     key=P + f"idx_{e['symbol']}")
+        aktiv_ = [z for z in zeilen if z["_heute"]]
+        st.caption("Heute aktiv: " + (", ".join(f"{z['Signal']} ({z['Richtung'][2:]}, {z['Heute'][2:]})" for z in aktiv_)
+                                      or "keine Signale") + " · Erklärungen der Signale unter „Berechnung“ unten.")
+        st.button("Chart öffnen", key=P + f"idx_ch_{e['symbol']}_btn", type="tertiary", on_click=_waehlen,
+                  args=(e["symbol"], "long" if e["long"]["score"] >= e["short"]["score"] else "short"))
+    with st.expander("Berechnung der Signale"):
+        for sid in T.LONG + T.SHORT:
+            st.caption(f"**{KURZ.get(sid, sid)}** – {T.TEXT[sid]}")
+
+
 # ---------------------------------------------------------------------------------------------------- Seite
 def seite(h):
     ss = st.session_state
@@ -476,6 +543,8 @@ def seite(h):
                        f"{_de(stim.get('vix'))} ({_de(stim.get('vix_perzentil'), 0)}. Perzentil, "
                        f"{stim.get('vix_richtung') or '–'})")
         _bereich_richtung(scan, "long")
+    elif bereich == "Indizes":
+        _bereich_indizes(scan)
     elif bereich == "Scanner":
         _bereich_scanner(scan)
     elif bereich in ("Long", "Short"):

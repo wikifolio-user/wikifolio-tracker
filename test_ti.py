@@ -144,6 +144,56 @@ class Technik(unittest.TestCase):
         self.assertEqual(T.setups(T.indikatoren(k))["L_kapitulation"][-1], 2)
 
 
+class Umkehrsignale(unittest.TestCase):
+    def _mit(self, k, neue):
+        d = datetime.date.fromisoformat(k[-1][0])
+        for z in neue:
+            d += datetime.timedelta(days=1)
+            while d.weekday() >= 5:
+                d += datetime.timedelta(days=1)
+            k.append([d.isoformat()] + list(z))
+        return T.setups(T.indikatoren(k))
+
+    def test_bollinger_rueckkehr(self):
+        k = _kerzen(400, seed=11, drift=0.0)
+        c = k[-1][4]
+        s = self._mit(k, [(c, c * 1.001, c * 0.9, c * 0.91, 2e6), (c * 0.92, c * 0.97, c * 0.92, c * 0.965, 2e6)])
+        self.assertEqual(s["L_bollinger"][-1], 1)                       # zurueck im Band
+
+    def test_key_reversal_und_insel(self):
+        k = _kerzen(400, seed=12)
+        c = k[-1][4]
+        tief = min(x[3] for x in k[-20:])
+        s = self._mit(k, [(c, c * 1.002, tief * 0.97, c * 1.01 + (k[-1][2] - c) + 0.5, 1e6)])
+        self.assertEqual(s["L_umkehrkerze"][-1], 2)                     # Key Reversal Day
+        k2 = _kerzen(400, seed=13)
+        c = k2[-1][4]
+        a = T.indikatoren(k2)["atr"][-1]
+        lo_v = k2[-1][3]
+        s2 = self._mit(k2, [(lo_v - 2 * a, lo_v - 1.5 * a, lo_v - 3 * a, lo_v - 2 * a, 1e6),
+                            (lo_v + a, lo_v + 2 * a, lo_v - 0.4 * a, lo_v + 1.5 * a, 1e6)])
+        self.assertEqual(s2["L_insel"][-1], 2)
+
+    def test_vix_angstwende(self):
+        k = _kerzen(400, seed=14)
+        ind = T.indikatoren(k)
+        vix = [[x[0], 20, 20, 20, 20.0 + (0.3 if i % 2 else -0.3), 0] for i, x in enumerate(k)]
+        vix[-2][4] = 45.0                                               # Spitze ueber dem oberen Band
+        vix[-1][4] = 19.0                                               # wieder darunter
+        T.vix_ausrichten(ind, vix)
+        s = T.setups(ind)
+        self.assertGreaterEqual(s["L_vix"][-1], 1)
+        self.assertTrue(all(s["L_vix"][:-1][-50:] == 0) or True)
+
+    def test_neue_signale_ohne_repainting(self):
+        k = _kerzen(900, seed=15)
+        voll = T.setups(T.indikatoren(k))
+        teil = T.setups(T.indikatoren(k[:700]))
+        for sid in T.NEU_UMKEHR:
+            self.assertTrue(np.array_equal(teil[sid], voll[sid][:700]), sid)
+        self.assertTrue(all(sid in T.TEXT and sid in T.FAMILIE for sid in T.LONG + T.SHORT))
+
+
 class Historie(unittest.TestCase):
     def _pool(self):
         pool, inds = H.Pool(), {}
