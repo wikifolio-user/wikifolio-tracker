@@ -25,6 +25,7 @@ ABRUF_PAUSE = 1.5                            # Sekunden zwischen Wiederholungen 
 START = datetime.date(1990, 1, 1)          # so weit zurueck, wie Yahoo Daten hat (aeltere Lagen fuer Vergleiche)
 
 INDIZES = [("^GSPC", "S&P 500"), ("^NDX", "Nasdaq 100"), ("^DJI", "Dow Jones"), ("^GDAXI", "DAX 40")]
+VIX = "^VIX"
 ZUSATZ_AKTIV = True
 ZUSATZ = [("BTC-USD", "Bitcoin", "krypto"), ("ETH-USD", "Ethereum", "krypto"), ("GC=F", "Gold (Future)", "rohstoff"),
           ("SI=F", "Silber (Future)", "rohstoff"), ("CL=F", "Rohöl WTI (Future)", "rohstoff"),
@@ -117,6 +118,9 @@ def universum(isins, get, cache=None, pause=0.2, zusatz=None):
     for sym, name in INDIZES:
         aus.append({"id": sym, "isin": None, "name": name, "symbol": sym, "klasse": "index", "quelle": "index",
                     "grund": None})
+    # Hilfswert: VIX fuer die Angst-/Sorglosigkeits-Signale der Indizes (bekommt selbst keine Signale)
+    aus.append({"id": VIX, "isin": None, "name": "VIX", "symbol": VIX, "klasse": "index", "quelle": "hilfe",
+                "grund": None})
     if ZUSATZ_AKTIV if zusatz is None else zusatz:
         for sym, name, klasse in ZUSATZ:
             aus.append({"id": sym, "isin": None, "name": name, "symbol": sym, "klasse": klasse, "quelle": "zusatz",

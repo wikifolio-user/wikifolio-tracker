@@ -25,8 +25,11 @@ P = {
 }
 
 LONG = ["L_kapitulation", "L_divergenz", "L_spring", "L_rueckeroberung", "L_struktur", "L_kaufdruck", "L_ausbruch",
+        "L_bollinger", "L_bollinger_w", "L_umkehrkerze", "L_doppel", "L_macd", "L_insel", "L_vix",
         "L_ruecksetzer", "L_mittelwert"]
-SHORT = ["S_uebertreibung", "S_divergenz", "S_volumenschwaeche", "S_upthrust", "S_ablehnung", "S_bruch",
+SHORT = ["S_bollinger", "S_bollinger_m", "S_ausbruch", "S_umkehrkerze", "S_doppel", "S_macd", "S_klimax", "S_insel",
+         "S_vix",
+         "S_uebertreibung", "S_divergenz", "S_volumenschwaeche", "S_upthrust", "S_ablehnung", "S_bruch",
          "S_struktur", "S_erholung", "S_mittelwert"]
 TEXT = {
     "L_kapitulation": "Kapitulation: 20-Tage-Verlust statistisch extrem, Volumenspitze, Schluss in der oberen "
@@ -64,6 +67,41 @@ TEXT = {
     "S_mittelwert": "Statistisch extreme Überdehnung über den langfristigen Mittelwert (Abstand zum SMA 200 ≥ +2,5 "
                     "Standardabweichungen der letzten 2 Jahre); bestätigt bei Schluss unter dem Vortagestief",
 }
+TEXT.update({
+    "L_bollinger": "Bollinger-Rückkehr: Schluss unter dem unteren Band (20 T., 2σ), danach Schluss zurück im Band; "
+                   "bestätigt bei Schluss über der Mittellinie innerhalb von 5 Tagen",
+    "S_bollinger": "Bollinger-Rückkehr: Schluss über dem oberen Band, danach Schluss zurück im Band; bestätigt bei "
+                   "Schluss unter der Mittellinie innerhalb von 5 Tagen",
+    "L_bollinger_w": "Bollinger W-Boden: erstes Tief unter dem unteren Band, zweites Tief tiefer oder gleich, aber "
+                     "innerhalb des Bands; bestätigt bei Schluss über dem Zwischenhoch",
+    "S_bollinger_m": "Bollinger M-Top: erstes Hoch über dem oberen Band, zweites Hoch höher oder gleich, aber innerhalb "
+                     "des Bands; bestätigt bei Schluss unter dem Zwischentief",
+    "S_ausbruch": "Ausbruch nach unten aus langer Konsolidierung: enge Bandbreite, Schluss unter dem 120-Tage-Tief; "
+                  "bestätigt mit Volumen ≥ 1,5× Durchschnitt",
+    "L_umkehrkerze": "Umkehrkerze am Tief: Hammer oder bullisches Engulfing am 20-Tage-Tief; bestätigt als Key "
+                     "Reversal Day (neues 20-Tage-Tief, Schluss über dem Vortageshoch) oder Folgetag über dem Hoch",
+    "S_umkehrkerze": "Umkehrkerze am Hoch: Shooting Star oder bärisches Engulfing am 20-Tage-Hoch; bestätigt als Key "
+                     "Reversal Day nach unten oder Folgetag unter dem Tief",
+    "L_doppel": "Doppelboden: zwei bestätigte Tiefs im Abstand von mind. 10 Tagen und höchstens 1 ATR "
+                "Höhenunterschied; bestätigt beim Schluss über dem Zwischenhoch",
+    "S_doppel": "Doppeltop: zwei bestätigte Hochs im Abstand von mind. 10 Tagen und höchstens 1 ATR "
+                "Höhenunterschied; bestätigt beim Schluss unter dem Zwischentief",
+    "L_macd": "MACD-Drehung aus überverkaufter Lage: MACD (12/26) kreuzt seine Signallinie (9) nach oben bei "
+              "MACD ≤ −1 ATR; bestätigt, wenn der Schluss zusätzlich über der 20-Tage-Linie liegt",
+    "S_macd": "MACD-Drehung aus überkaufter Lage: Kreuz nach unten bei MACD ≥ +1 ATR; bestätigt, wenn der Schluss "
+              "zusätzlich unter der 20-Tage-Linie liegt",
+    "S_klimax": "Kaufklimax: nach starkem Anstieg Volumen ≥ 3× Durchschnitt, Tagesspanne ≥ 2 ATR, Schluss in der "
+                "unteren Tageshälfte; bestätigt bei Folgetag unter dem Tief",
+    "L_insel": "Insel-Umkehr nach oben: Kurslücke nach unten, innerhalb von 1–5 Tagen Kurslücke nach oben über die "
+               "Insel",
+    "S_insel": "Insel-Umkehr nach unten: Kurslücke nach oben, innerhalb von 1–5 Tagen Kurslücke nach unten unter "
+               "die Insel",
+    "L_vix": "Angst-Wende (nur Indizes): VIX schloss über seinem oberen Bollinger-Band und schließt wieder darunter; "
+             "bestätigt, wenn der Index über dem Vortageshoch schließt",
+    "S_vix": "Sorglosigkeits-Ende (nur Indizes): VIX war in den letzten 10 Tagen im untersten Zehntel des Jahres und "
+             "schließt über seinem oberen Bollinger-Band; bestätigt, wenn der Index unter dem Vortagestief schließt",
+})
+
 FAMILIE = {  # unabhaengige Bestaetigungen zaehlen nur je Familie einmal
     "L_kapitulation": "extrem", "L_mittelwert": "extrem", "L_divergenz": "momentum", "L_spring": "fehlausbruch",
     "L_rueckeroberung": "fehlausbruch", "L_struktur": "struktur", "L_kaufdruck": "volumen", "L_ausbruch": "ausbruch",
@@ -71,7 +109,15 @@ FAMILIE = {  # unabhaengige Bestaetigungen zaehlen nur je Familie einmal
     "S_uebertreibung": "extrem", "S_mittelwert": "extrem", "S_divergenz": "momentum", "S_volumenschwaeche": "volumen",
     "S_upthrust": "fehlausbruch", "S_ablehnung": "widerstand", "S_bruch": "struktur", "S_struktur": "struktur",
     "S_erholung": "trend",
+    "L_bollinger": "bollinger", "L_bollinger_w": "bollinger", "S_bollinger": "bollinger", "S_bollinger_m": "bollinger",
+    "S_ausbruch": "ausbruch", "L_umkehrkerze": "kerze", "S_umkehrkerze": "kerze", "L_doppel": "muster",
+    "S_doppel": "muster", "L_macd": "momentum", "S_macd": "momentum", "S_klimax": "volumen", "L_insel": "luecke",
+    "S_insel": "luecke", "L_vix": "sentiment", "S_vix": "sentiment",
 }
+# Gruppen fuer die Anzeige je Index ("Ideen")
+NEU_UMKEHR = ["L_bollinger", "S_bollinger", "L_bollinger_w", "S_bollinger_m", "S_ausbruch", "L_umkehrkerze",
+              "S_umkehrkerze", "L_doppel", "S_doppel", "L_macd", "S_macd", "S_klimax", "L_insel", "S_insel", "L_vix",
+              "S_vix"]
 
 
 # ---------------------------------------------------------------------------------------------------- Indikatoren
@@ -228,7 +274,15 @@ def indikatoren(k):
     ind["abst200"] = abst
     ind["z_abst200"] = (abst - roll_mean(abst, P["z_fenster"])) / roll_std(abst, P["z_fenster"])
     std20 = roll_std(c, 20)
+    ind["bb_oben"], ind["bb_unten"] = ind["sma20"] + 2 * std20, ind["sma20"] - 2 * std20
     bw = 4 * std20 / ind["sma20"]
+    ind["macd"] = ema(c, 12) - ema(c, 26)
+    sig = np.full(len(c), np.nan)
+    ok = ~np.isnan(ind["macd"])
+    if ok.sum() >= 9:
+        sig[ok] = ema(ind["macd"][ok], 9)
+    ind["macd_signal"] = sig
+    ind["tief20"], ind["hoch20_h"] = roll_min(lo, 20), roll_max(h, 20)
     ind["bb_pz"] = pz_rang(bw, 250)
     ind["hoch120"], ind["tief120"] = roll_max(h, P["range_lang"]), roll_min(lo, P["range_lang"])
     n_s, lag = P["support_tage"], 3
@@ -357,7 +411,130 @@ def setups(ind):
             s["S_volumenschwaeche"][i] = 1
         if i >= 1 and s["S_volumenschwaeche"][i - 1] >= 1 and c[i] < lo[i - 1]:
             s["S_volumenschwaeche"][i] = 2
+    _umkehr(ind, s, vrel, mit_vol)
     return s
+
+
+def vix_ausrichten(ind, vix_kerzen):
+    """VIX-Schlusskurse (letzter bekannter bis zum Tag) und ihr Bollinger-Band in ind eintragen (nur Indizes)."""
+    if not vix_kerzen:
+        return ind
+    vd = [x[0] for x in vix_kerzen]
+    vc = [x[4] for x in vix_kerzen]
+    v, j = np.full(ind["n"], np.nan), -1
+    for i, d in enumerate(ind["datum"]):
+        while j + 1 < len(vd) and vd[j + 1] <= d:
+            j += 1
+        if j >= 0:
+            v[i] = vc[j]
+    ind["vix"] = v
+    ind["vix_oben"] = sma(v, 20) + 2 * roll_std(v, 20)
+    ind["vix_pz"] = pz_rang(v, 250)
+    return ind
+
+
+def _umkehr(ind, s, vrel, mit_vol):
+    """Umkehrsignale (Bollinger, Kerzen, Doppelboden/-top, MACD, Klimax, Insel, VIX). Nur Daten bis Tag i."""
+    o, h, lo, c, a = ind["o"], ind["h"], ind["l"], ind["c"], ind["atr"]
+    n = ind["n"]
+    bo, bu, m20 = ind["bb_oben"], ind["bb_unten"], ind["sma20"]
+    macd, msig = ind["macd"], ind["macd_signal"]
+    hochs, tiefs = ind["swings"]
+    lw_rueck, sw_rueck = -99, -99
+    for i in range(2, n):
+        if np.isnan(a[i]) or np.isnan(bu[i]) or np.isnan(bu[i - 1]):
+            continue
+        # Bollinger-Rueckkehr
+        if c[i - 1] < bu[i - 1] and c[i] > bu[i]:
+            s["L_bollinger"][i], lw_rueck = 1, i
+        elif i - lw_rueck <= 5 and c[i] > m20[i] and c[i - 1] <= m20[i - 1]:
+            s["L_bollinger"][i], lw_rueck = 2, -99
+        if c[i - 1] > bo[i - 1] and c[i] < bo[i]:
+            s["S_bollinger"][i], sw_rueck = 1, i
+        elif i - sw_rueck <= 5 and c[i] < m20[i] and c[i - 1] >= m20[i - 1]:
+            s["S_bollinger"][i], sw_rueck = 2, -99
+        # Bollinger W / M (bestaetigte Wendepunkte)
+        t2 = _letzte(tiefs, i)
+        if t2 and t2[1][1] >= i - 5 and t2[1][0] - t2[0][0] >= 5:
+            (j1, _, l1), (j2, _, l2) = t2
+            if not np.isnan(bu[j1]) and l1 < bu[j1] and l2 <= l1 * 1.01 and l2 >= bu[j2]:
+                mitte = h[j1:j2 + 1].max()
+                s["L_bollinger_w"][i] = 2 if c[i] > mitte else 1
+        h2 = _letzte(hochs, i)
+        if h2 and h2[1][1] >= i - 5 and h2[1][0] - h2[0][0] >= 5:
+            (j1, _, x1), (j2, _, x2) = h2
+            if not np.isnan(bo[j1]) and x1 > bo[j1] and x2 >= x1 * 0.99 and x2 <= bo[j2]:
+                mitte = lo[j1:j2 + 1].min()
+                s["S_bollinger_m"][i] = 2 if c[i] < mitte else 1
+        # Ausbruch nach unten aus Konsolidierung
+        if (not np.isnan(ind["bb_pz"][i - 1]) and ind["bb_pz"][i - 1] <= P["bb_pz"]
+                and not np.isnan(ind["tief120"][i - 1]) and c[i] < ind["tief120"][i - 1]):
+            s["S_ausbruch"][i] = 2 if (mit_vol and vrel[i] >= 1.5) else 1
+        # Umkehrkerzen am 20-Tage-Tief/-Hoch
+        body = abs(c[i] - o[i])
+        rng = h[i] - lo[i]
+        unten_d, oben_d = min(o[i], c[i]) - lo[i], h[i] - max(o[i], c[i])
+        am_tief = not np.isnan(ind["tief20"][i]) and lo[i] <= ind["tief20"][i]
+        am_hoch = not np.isnan(ind["hoch20_h"][i]) and h[i] >= ind["hoch20_h"][i]
+        hammer = rng > 0 and unten_d >= 2 * max(body, 1e-9) and oben_d <= max(body, 0.1 * rng) and \
+            (c[i] - lo[i]) / rng >= 2 / 3
+        stern = rng > 0 and oben_d >= 2 * max(body, 1e-9) and unten_d <= max(body, 0.1 * rng) and \
+            (h[i] - c[i]) / rng >= 2 / 3
+        engulf_auf = c[i - 1] < o[i - 1] and c[i] > o[i] and o[i] <= c[i - 1] and c[i] >= o[i - 1]
+        engulf_ab = c[i - 1] > o[i - 1] and c[i] < o[i] and o[i] >= c[i - 1] and c[i] <= o[i - 1]
+        if am_tief and (hammer or engulf_auf):
+            s["L_umkehrkerze"][i] = 1
+        if am_tief and c[i] > h[i - 1]:                                   # Key Reversal Day
+            s["L_umkehrkerze"][i] = 2
+        elif s["L_umkehrkerze"][i - 1] == 1 and c[i] > h[i - 1]:
+            s["L_umkehrkerze"][i] = 2
+        if am_hoch and (stern or engulf_ab):
+            s["S_umkehrkerze"][i] = 1
+        if am_hoch and c[i] < lo[i - 1]:
+            s["S_umkehrkerze"][i] = 2
+        elif s["S_umkehrkerze"][i - 1] == 1 and c[i] < lo[i - 1]:
+            s["S_umkehrkerze"][i] = 2
+        # Doppelboden / Doppeltop
+        if t2 and t2[1][0] - t2[0][0] >= 10 and abs(t2[1][2] - t2[0][2]) <= a[i]:
+            mitte = h[t2[0][0]:t2[1][0] + 1].max()
+            if t2[1][1] >= i - 5:
+                s["L_doppel"][i] = 1
+            if c[i] > mitte and c[i - 1] <= mitte and i - t2[1][0] <= 40:
+                s["L_doppel"][i] = 2
+        if h2 and h2[1][0] - h2[0][0] >= 10 and abs(h2[1][2] - h2[0][2]) <= a[i]:
+            mitte = lo[h2[0][0]:h2[1][0] + 1].min()
+            if h2[1][1] >= i - 5:
+                s["S_doppel"][i] = 1
+            if c[i] < mitte and c[i - 1] >= mitte and i - h2[1][0] <= 40:
+                s["S_doppel"][i] = 2
+        # MACD-Drehung aus Extremlage
+        if not (np.isnan(msig[i]) or np.isnan(msig[i - 1])):
+            if macd[i - 1] <= msig[i - 1] and macd[i] > msig[i] and macd[i] <= -a[i]:
+                s["L_macd"][i] = 2 if c[i] > m20[i] else 1
+            if macd[i - 1] >= msig[i - 1] and macd[i] < msig[i] and macd[i] >= a[i]:
+                s["S_macd"][i] = 2 if c[i] < m20[i] else 1
+        # Kaufklimax
+        if (mit_vol and vrel[i] >= 3 and rng >= 2 * a[i] and (c[i] - lo[i]) / max(rng, 1e-9) <= 0.5
+                and not np.isnan(ind["z_r20"][i]) and ind["z_r20"][i] >= 1.5):
+            s["S_klimax"][i] = 1
+        if s["S_klimax"][i - 1] >= 1 and c[i] < lo[i - 1]:
+            s["S_klimax"][i] = 2
+        # Insel-Umkehr: Luecke am Tag g, Gegenluecke heute (1-5 Tage spaeter)
+        # (beide Luecken mindestens 0,5 ATR - kleine Eroeffnungsluecken sind bei Indizes alltaeglich)
+        for g in range(max(1, i - 5), i):
+            if (lo[g - 1] - h[g] >= 0.5 * a[g] and lo[i] - h[g:i].max() >= 0.5 * a[i]):
+                s["L_insel"][i] = 2
+            if (lo[g] - h[g - 1] >= 0.5 * a[g] and lo[g:i].min() - h[i] >= 0.5 * a[i]):
+                s["S_insel"][i] = 2
+        # VIX (nur wenn ausgerichtet - Indizes)
+        if "vix" in ind and not np.isnan(ind["vix_oben"][i - 1]) and not np.isnan(ind["vix"][i]):
+            v, vo = ind["vix"], ind["vix_oben"]
+            if v[i - 1] > vo[i - 1] and v[i] < vo[i]:
+                s["L_vix"][i] = 2 if c[i] > h[i - 1] else 1
+            tief = ind["vix_pz"][max(0, i - 10):i]
+            tief = tief[~np.isnan(tief)]
+            if v[i] > vo[i] and v[i - 1] <= vo[i - 1] and len(tief) and tief.min() <= 0.1:
+                s["S_vix"][i] = 2 if c[i] < lo[i - 1] else 1
 
 
 def aktiv(s, i, richtung):
