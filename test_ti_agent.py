@@ -283,6 +283,43 @@ class Hintergrundlauf(unittest.TestCase):
         self.assertEqual(ohne, [])                                       # nie gemeldet -> keine Folgemail
 
 
+class TestMail(unittest.TestCase):
+    def setUp(self):
+        FakeSMTP.zuruecksetzen()
+
+    def test_testmail_mit_und_ohne_zugang(self):
+        sp = FakeSpeicher()
+        sp.d[AG.PFADE["scan"]] = {"werte": [_eintrag() | {"short": {"score": 0, "marken": None}}]}
+        ok, f = AG.testmail(sp, JETZT, FakeSMTP, ENV, kerzen={"NVDA": _kerzen(300)})
+        self.assertTrue(ok, f)
+        m = FakeSMTP.gesendet[0]
+        self.assertTrue(m["Subject"].startswith("[Test]"))
+        self.assertIn("TEST – KEIN SIGNAL", m.get_body(("plain",)).get_content())
+        self.assertEqual(sp.d[M.PFAD]["eintraege"][-1]["art"], "test")
+        ok, f = AG.testmail(FakeSpeicher(), JETZT, FakeSMTP, {})
+        self.assertFalse(ok)
+        self.assertIn("nicht eingerichtet", f)
+        b, t, h, wahl = M.test_mail({}, "z")
+        self.assertIsNone(wahl)
+        self.assertIn("funktioniert", t)
+
+
+class Pruefung(unittest.TestCase):
+    def test_alte_luecken_sperren_nicht(self):
+        k = _kerzen(1500, start=datetime.date(2019, 1, 7))
+        def mit_luecken(start):                     # 7 Bloecke zu je 8 fehlenden Handelstagen (> 7 Kalendertage)
+            weg = {start + 20 * j + d for j in range(7) for d in range(8)}
+            return [x for i, x in enumerate(k) if i not in weg]
+        alt = mit_luecken(100)                                                          # Luecken nur 2019
+        jetzt = datetime.datetime.fromisoformat(k[-1][0] + "T23:00:00+00:00") + datetime.timedelta(days=1)
+        p = TD.pruefen({"kerzen": alt}, "aktie", jetzt)
+        self.assertTrue(p["ok"], p["gruende"])
+        neu = mit_luecken(1300)                                                         # frische Luecken
+        p2 = TD.pruefen({"kerzen": neu}, "aktie", jetzt)
+        self.assertFalse(p2["ok"])
+        self.assertIn("letzten 3 Jahren", p2["gruende"][0])
+
+
 class Workflow(unittest.TestCase):
     def test_workflow(self):
         try:
@@ -300,6 +337,8 @@ class Workflow(unittest.TestCase):
         self.assertIn("python ti_agent.py", [s.get("run") for s in schritte])
         self.assertIn("${{ secrets.SMTP_PASSWORD }}", text)
         self.assertNotIn("@gmail.com", text)                             # keine Adresse im Repository
+        self.assertTrue(an["workflow_dispatch"]["inputs"]["testmail"])
+        self.assertIn("TI_TESTMAIL", text)
 
 
 if __name__ == "__main__":

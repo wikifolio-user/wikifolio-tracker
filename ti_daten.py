@@ -217,17 +217,24 @@ def pruefen(e, klasse, jetzt):
         grenze = MAX_ALTER_TAGE.get(klasse, MAX_ALTER_STANDARD)
         if alter > grenze:
             gruende.append(f"letzte Kerze {alter} Tage alt (höchstens {grenze})")
-    luecken = 0
+    # Datenluecken zaehlen nur in den letzten 3 Jahren (alte Luecken in der langen Historie sperren keine
+    # aktuellen Signale; sie stehen als Info in "luecken_alt")
+    grenze_luecke = (jetzt.date() - datetime.timedelta(days=3 * 365)).isoformat()
+    luecken = luecken_alt = 0
     for a, b in zip(k, k[1:]):
         tage = (datetime.date.fromisoformat(b[0]) - datetime.date.fromisoformat(a[0])).days
         if tage > (4 if klasse == "krypto" else 7):
-            luecken += 1
+            if a[0] >= grenze_luecke:
+                luecken += 1
+            else:
+                luecken_alt += 1
     if luecken > 5:
-        gruende.append(f"{luecken} größere Datenlücken")
+        gruende.append(f"{luecken} größere Datenlücken in den letzten 3 Jahren")
     vol = sum(1 for x in k[-250:] if x[5] > 0) / max(1, len(k[-250:]))
     if e.get("fehler"):
         gruende.append(f"Abruf fehlgeschlagen: {e['fehler']}")
-    return {"ok": not gruende, "alter_tage": alter, "luecken": luecken, "volumen_anteil": vol, "anzahl": len(k),
+    return {"ok": not gruende, "alter_tage": alter, "luecken": luecken, "luecken_alt": luecken_alt,
+            "volumen_anteil": vol, "anzahl": len(k),
             "gruende": gruende}
 
 

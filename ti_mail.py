@@ -24,7 +24,7 @@ SYSTEM_PAUSE_H = 6
 MAX_JE_LAUF = 10
 SENDE_PAUSE = 5                              # Sekunden zwischen Wiederholungen
 ARTEN = {"fruehwarnung": "Frühwarnung", "einstieg": "Einstiegsalarm", "invalidierung": "Invalidierungsalarm",
-         "ausstieg": "Ausstiegsalarm", "system": "Systemstörung"}
+         "ausstieg": "Ausstiegsalarm", "system": "Systemstörung", "test": "Test"}
 
 
 def konfiguration(env=None):
@@ -80,7 +80,7 @@ def signal_mail(art, e, r, zeit_iso, modell_validiert):
         ("Einstiegsspanne", f"{_de(mk['zone'][0])} – {_de(mk['zone'][1])}" if mk else "–"),
         ("Einstiegstrigger", (f"Kurs {'über' if r == 'long' else 'unter'} {_de(mk.get('trigger'))} innerhalb von "
                               f"3 Handelstagen") if mk else "–"),
-        ("Stop-Loss / Invalidierung", f"{_de(mk.get('stop'))} (Risiko {_pct(mk.get('risiko_pct'))} vom Einstieg)"
+        ("Stop-Loss / Invalidierung", f"{_de(mk.get('stop'))} (Risiko {_de((mk.get('risiko_pct') or 0) * 100, 1)} % vom Einstieg)"
          if mk else "–"),
         ("Kursziele 1 / 2 / 3", " / ".join(_de(z) for z in (mk.get("ziele") or [])) or "–"),
         ("Chance-Risiko", " / ".join(f"{_de(c, 1)}:1" for c in (mk.get("crv") or [])) or "–"),
@@ -244,3 +244,21 @@ def system_faellig(log, schl, jetzt):
 def protokoll(log, eintraege):
     log = log if isinstance(log, dict) else {"eintraege": []}
     return {"eintraege": ((log.get("eintraege") or []) + eintraege)[-500:]}
+
+
+def test_mail(scan, zeit_iso):
+    """Test-Mail: prueft den Zugang und zeigt das Format an einem echten Eintrag des letzten Scans (deutlich als
+    Test gekennzeichnet, kein Signal). -> (betreff, text, html, (eintrag, richtung) oder None)"""
+    werte = [e for e in (scan or {}).get("werte") or [] for r in ("long", "short") if e[r].get("marken")]
+    if not werte:
+        text = (f"Test-Mail der Trading Intelligence ({zeit_iso}). Der E-Mail-Versand funktioniert.\n"
+                f"Es liegt noch kein Scan mit Marken vor. Dashboard: {APP_URL}/?ansicht=trading")
+        return "[Test] Trading Intelligence – E-Mail-Versand funktioniert", text, None, None
+    e = max(werte, key=lambda x: max(x["long"]["score"], x["short"]["score"]))
+    r = "long" if e["long"]["score"] >= e["short"]["score"] else "short"
+    _, t, h = signal_mail("test", e, r, zeit_iso, False)
+    hinweis = ("TEST – KEIN SIGNAL. Diese Mail prüft nur den E-Mail-Versand und zeigt das Format am Wert mit dem "
+               "höchsten Score des letzten Scans. Echte Alarme kommen nur, wenn alle Kriterien erfüllt sind.")
+    import html as H
+    return ("[Test] Trading Intelligence – E-Mail-Versand funktioniert", hinweis + "\n\n" + t,
+            f"<p style='color:#b45309;font-weight:bold'>{H.escape(hinweis)}</p>" + h, (e, r))

@@ -13,7 +13,13 @@ on:
   # der erste Schritt laesst nur einen Lauf alle 14 Minuten durch.
   repository_dispatch:
     types: [price-check]
-  workflow_dispatch: {}
+  # Manuell: Actions -> "Trading Intelligence (alle 15 Minuten)" -> Run workflow; mit Haken zusaetzlich eine Test-Mail
+  workflow_dispatch:
+    inputs:
+      testmail:
+        description: "Test-Mail senden (prüft den Gmail-Zugang)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -80,6 +86,7 @@ jobs:
           MAIL_TO: ${{ secrets.MAIL_TO }}
           SMTP_HOST: smtp.gmail.com
           SMTP_PORT: "465"
+          TI_TESTMAIL: ${{ github.event_name == 'workflow_dispatch' && inputs.testmail || 'false' }}
         run: python ti_agent.py
 
       - name: Kerzen-Zwischenspeicher sichern

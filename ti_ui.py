@@ -101,6 +101,9 @@ def scan_starten(h, jetzt=None):
     scan["universum"] = {"gesamt": len(uni), "nicht_analysierbar": [
         {"name": u["name"], "grund": u["grund"]} for u in uni if u["grund"]]}
     status["zeit"] = scan["zeit"]
+    alt_status, _ = _lesen(h, "status", {})
+    if (alt_status or {}).get("email"):                  # E-Mail-Zustand kennt nur der Hintergrunddienst
+        status["email"] = alt_status["email"]
     if not h.get("speichern"):
         return False, "Kein Datenspeicher – Scan nur angezeigt, nicht gespeichert"
 
@@ -347,8 +350,8 @@ def _bereich_agenten(status):
     q = status.get("quellen") or {}
     st.caption(f"Datenquellen: {q.get('werte', 0)} Werte abgerufen, {q.get('analysiert', 0)} analysiert, "
                f"{q.get('abruf_fehler', 0)} Abrufe fehlgeschlagen, {q.get('veraltet', 0)} mit veralteten/"
-               f"unvollständigen Daten · letzte Kerze {q.get('kerzen_bis') or '–'} · E-Mail-Versand: noch nicht "
-               f"eingerichtet (Etappe 3)")
+               f"unvollständigen Daten · letzte Kerze {q.get('kerzen_bis') or '–'} · E-Mail-Versand: "
+               f"{status.get('email') or 'unbekannt – nur der Hintergrunddienst (GitHub) kann Mails senden'}")
 
 
 def _bereich_emails(scan, mails, status):
