@@ -223,12 +223,41 @@ def lauf(sp, get, jetzt, cache_pfad=CACHE, smtp_klasse=None, env=None):
     return status
 
 
+def testmail(sp, jetzt, smtp_klasse=None, env=None, kerzen=None):
+    """Einmalige Test-Mail (Workflow manuell starten, Haken "Test-Mail senden"). -> (ok, fehler)"""
+    cfg = M.konfiguration(env)
+    zeit = jetzt.isoformat(timespec="seconds")
+    if not cfg:
+        ok, fehler = False, "E-Mail nicht eingerichtet (Secrets SMTP_USER/SMTP_PASSWORD fehlen)"
+        b = "[Test] Trading Intelligence"
+    else:
+        b, t, h, wahl = M.test_mail(sp.lesen(PFADE["scan"], {}), zeit)
+        bild = None
+        if wahl:
+            e, r = wahl
+            k = (kerzen or {}).get(e["symbol"]) or (_cache_lesen(CACHE).get(e["symbol"]) or {}).get("kerzen")
+            try:
+                bild = M.chart_png(k, e[r], r, f"TEST · {e['symbol']} · {r.upper()}") if k else None
+            except Exception:
+                bild = None
+        ok, fehler = M.senden(cfg, M.nachricht(cfg, b, t, h, bild), smtp_klasse)
+    sp.aktualisieren(PFADE["mails"], lambda alt: M.protokoll(alt, [{
+        "zeit": zeit, "art": "test", "betreff": b, "schluessel": M.schluessel("test", zeit), "ok": ok,
+        "fehler": fehler}]), {"eintraege": []}, "Test-Mail")
+    return ok, fehler
+
+
 def main():
     jetzt = datetime.datetime.now(datetime.timezone.utc)
     if not GITHUB_REPO or not GITHUB_TOKEN:
         log.error("STATE_REPO/GH_STATE_TOKEN fehlen")
         return 1
     sp = Speicher()
+    if str(os.environ.get("TI_TESTMAIL", "")).lower() == "true":
+        ok, fehler = testmail(sp, jetzt)
+        log.info("Test-Mail gesendet" if ok else f"Test-Mail fehlgeschlagen: {fehler}")
+        if not ok:
+            return 1
     try:
         status = lauf(sp, requests.get, jetzt)
     except Exception as ex:                          # letzter Schutz: Stoerung dokumentieren und melden
