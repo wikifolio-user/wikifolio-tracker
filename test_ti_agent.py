@@ -22,6 +22,7 @@ except ImportError:
 
 UTC = datetime.timezone.utc
 TD.ABRUF_PAUSE = 0          # Tests ohne Wartezeiten zwischen Wiederholungen
+AG.TRIGGER_NEUBERECHNUNG = False   # keine HistData-Abrufe in Tests
 M.SENDE_PAUSE = 0
 JETZT = datetime.datetime(2026, 11, 27, 22, 30, tzinfo=UTC)
 
@@ -234,7 +235,7 @@ class Hintergrundlauf(unittest.TestCase):
         n1 = len(FakeSMTP.gesendet)
         self.assertEqual(SIG.kette_pruefen(sp.d[SIG.PFAD]), (True, None))
         self.assertTrue(os.path.exists(os.path.join(self.tmp, "k.json")))
-        self.assertTrue(all("Score" in m["Subject"] for m in FakeSMTP.gesendet))
+        self.assertTrue(all("Score" in m["Subject"] or m["Subject"].startswith("[Trigger]") for m in FakeSMTP.gesendet))
         st2 = AG.lauf(sp, _fake_get(), jetzt, os.path.join(self.tmp, "k.json"), FakeSMTP, ENV)
         self.assertEqual(len(FakeSMTP.gesendet), n1, "gleicher Stand darf keine weitere Mail auslösen")
         self.assertEqual(st2["mails"]["geplant"], 0)
@@ -318,6 +319,34 @@ class Pruefung(unittest.TestCase):
         p2 = TD.pruefen({"kerzen": neu}, "aktie", jetzt)
         self.assertFalse(p2["ok"])
         self.assertIn("letzten 3 Jahren", p2["gruende"][0])
+
+
+class TriggerLauf(unittest.TestCase):
+    def test_trigger_lauf_wechsel_und_mail(self):
+        import json as _j
+        import ti_trigger as TR
+        sp = FakeSpeicher()
+        ebenen = {eb: {"gewichte": {"long": {"L_ema": 1.0}, "short": {"S_ema": 1.0}}, "schwelle": [0.5, 0.5],
+                       "kennzahlen": {}, "waechter": {}, "horizont": "x"} for eb in TR.EBENEN}
+        sp.d[AG.PFADE["trigger_modell"]] = {"stand": JETZT.isoformat(), "indizes": {
+            "^NDX": {"ebenen": ebenen, "konfluenz": {}}, "^GDAXI": {"ebenen": ebenen, "konfluenz": {}}}}
+        k = _kerzen(600, start=datetime.date(2024, 1, 2))
+        werte = [{"u": {"symbol": "^NDX"}, "e": {"kerzen": k}}, {"u": {"symbol": "^GDAXI"}, "e": {"kerzen": k}}]
+        aus, plan = AG.trigger_lauf(sp, _fake_get(ausfall=True), JETZT, werte, {"indizes": ["^NDX"]}, {})
+        self.assertEqual(list(aus["indizes"]), ["^NDX"])
+        e = aus["indizes"]["^NDX"]
+        self.assertIn(e["ebenen"]["1d"]["zustand"], TR.ZUSTAENDE.values())
+        self.assertEqual(e["ebenen"]["5m"]["zustand"], "ABWARTEN")             # keine Intraday-Daten -> abwarten
+        self.assertTrue(_j.dumps(sp.d[AG.PFADE["trigger"]]))
+        # Wechsel des Tagestriggers auf BUY -> Mail; gleicher Stand -> keine weitere
+        sp.d[AG.PFADE["trigger"]]["indizes"]["^NDX"]["ebenen"]["1d"]["zustand"] = "ABWARTEN"
+        sp.d[AG.PFADE["trigger"]]["indizes"]["^NDX"]["gesamt"] = "ABWARTEN"
+        aus["indizes"]["^NDX"]["ebenen"]["1d"]["zustand"] = "BUY"
+        m = AG._trigger_mail("^NDX", aus["indizes"]["^NDX"], sp.d[AG.PFADE["trigger_modell"]]["indizes"]["^NDX"],
+                             "Tag", JETZT)
+        self.assertIn("[Trigger] BUY Nasdaq 100", m["betreff"])
+        self.assertIn("1d", m["text"])
+        self.assertIn("Keine Anlageberatung", m["text"])
 
 
 class Workflow(unittest.TestCase):

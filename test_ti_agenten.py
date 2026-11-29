@@ -208,17 +208,34 @@ class Agenten(unittest.TestCase):
         self.assertEqual(st2["agenten"]["scanner"]["status"], "Fehler")
         self.assertEqual(st2["zustand"], "gestört")
 
-    def test_widerspruch_kein_signal(self):
+    def test_long_und_short_am_selben_tag(self):
         e = {"symbol": "X", "name": "X", "klasse": "index", "technik": {"datum": "2026-01-05", "kurs": 1, "marktphase": "",
                                                                          "atr": 1}, "makro": {}}
         for r in ("long", "short"):
-            e[r] = {"entscheidung": {"stufe": "fruehwarnung", "email": True}, "marken": {"stop": 1, "trigger": 1},
-                    "score": 80, "klasse": "x", "setups": [], "historie": {}, "risiko": {}, "audit": {}}
+            e[r] = {"entscheidung": {"stufe": "fruehwarnung", "email": True}, "marken": {
+                "stop": 1, "trigger": 1, "ziele": [2, 3, 4]}, "score": 80, "klasse": "x", "setups": [], "historie": {},
+                "risiko": {}, "audit": {}}
         db, ev = A.signale_fortschreiben(None, [e], [], self.JETZT)
-        self.assertEqual(ev, [])
-        e["short"]["entscheidung"]["stufe"] = "beobachtung"
-        db, ev = A.signale_fortschreiben(None, [e], [], self.JETZT)
-        self.assertEqual([x["richtung"] for x in ev], ["long"])
+        self.assertEqual(sorted(x["richtung"] for x in ev), ["long", "short"])     # beide erlaubt
+        kerzen = [{"u": {"symbol": "X"}, "e": {"kerzen": [["2026-01-05", 1, 1, 1, 1, 0]]}}]
+        db2, ev2 = A.signale_fortschreiben(db, [e], kerzen, self.JETZT)
+        self.assertEqual(ev2, [])                                                  # keine gegenseitige Invalidierung
+        self.assertEqual(len(SIG.offen(SIG.stand(db2))), 2)
+        e2 = copy.deepcopy(e)
+        e2["technik"]["datum"] = "2026-01-06"                                      # Gegensignal eines spaeteren Tags
+        e2["long"]["entscheidung"]["stufe"] = "kein"
+        db3, ev3 = A.signale_fortschreiben(db2, [e2], kerzen, self.JETZT)
+        self.assertIn("invalidierung", [x["art"] for x in ev3])
+
+    def test_chief_kombi_signal(self):
+        bew = {"score": 40, "crv": 1.0, "bestaetigungen": 1, "hist_validiert": False, "setups": [("L_rsi", 2)]}
+        k = [{"text": "RSI-Wende aufwärts + Trend auf"}]
+        ris, aud = {"veto": False, "gruende": []}, {"ok": False, "kritisch": ["Score-Modell für long nicht validiert"]}
+        ch = A.chief(bew, ris, aud, A.EINSTELLUNGEN, True, True, k)
+        self.assertEqual((ch["stufe"], ch["email"], ch.get("kombi")), ("einstieg", True, True))
+        self.assertEqual(A.chief(bew, {"veto": True, "gruende": ["x"]}, aud, A.EINSTELLUNGEN, True, True, k)["stufe"],
+                         "beobachtung")
+        self.assertNotEqual(A.chief(bew, ris, aud, A.EINSTELLUNGEN, True, False, k)["stufe"], "einstieg")
 
     def test_nur_ausgewaehlte_indizes(self):
         werte = _werte(symbole=("AAA", "^GSPC", "^NDX", "^GDAXI"))
@@ -297,6 +314,8 @@ class Oberflaeche(unittest.TestCase):
     def test_scan_bereiche_chart_einstellungen(self):
         at = AppTest.from_function(_app, default_timeout=240).run()
         self.assertFalse(at.exception)
+        self.assertEqual(at.session_state["ti_bereich"], "Trigger")          # Trigger zuerst
+        at.segmented_control(key="ti_bereich").set_value("Übersicht").run()
         self.assertTrue(any("Noch kein Scan" in x.value for x in at.info))
         at.button(key="ti_scan_btn").click().run()
         self.assertFalse(at.exception)
@@ -304,7 +323,7 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("state/ti/scan.json", sp)
         self.assertEqual(SIG.kette_pruefen(sp["state/ti/signale.json"]), (True, None))
         self.assertEqual(sorted(e["symbol"] for e in sp["state/ti/scan.json"]["werte"]), ["^GDAXI", "^NDX"])
-        for b in ("Indizes", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+        for b in ("Trigger", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
                   "Einstellungen"):
             at.segmented_control(key="ti_bereich").set_value(b).run()
             self.assertFalse(at.exception, b)
