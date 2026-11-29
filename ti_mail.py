@@ -13,6 +13,7 @@ import datetime
 import hashlib
 import io
 import os
+import re
 import smtplib
 import time
 from email.message import EmailMessage
@@ -37,7 +38,26 @@ def konfiguration(env=None):
     except ValueError:
         port = 465
     return {"host": (env.get("SMTP_HOST") or "smtp.gmail.com").strip(), "port": port, "user": user, "pw": pw,
-            "an": (env.get("MAIL_TO") or user).strip()}
+            "an": empfaenger(env.get("MAIL_TO"), user), "an_hinweis": empfaenger_hinweis(env.get("MAIL_TO"))}
+
+
+_ADRESSE = re.compile(r"^[^@\s,;<>\"']+@[^@\s,;<>\"']+\.[A-Za-z]{2,}$")
+
+
+def empfaenger(mail_to, user):
+    """MAIL_TO, wenn es eine gueltige Adresse ist (auch mehrere, durch Komma getrennt), sonst SMTP_USER."""
+    teile = [t.strip() for t in str(mail_to or "").replace(";", ",").split(",") if t.strip()]
+    if teile and all(_ADRESSE.match(t) for t in teile):
+        return ", ".join(teile)
+    return user
+
+
+def empfaenger_hinweis(mail_to):
+    """Hinweis ohne die Adresse selbst, wenn MAIL_TO gesetzt, aber keine gueltige Adresse ist."""
+    teile = [t.strip() for t in str(mail_to or "").replace(";", ",").split(",") if t.strip()]
+    if teile and not all(_ADRESSE.match(t) for t in teile):
+        return "MAIL_TO ist keine gültige E-Mail-Adresse – es wird an SMTP_USER gesendet"
+    return None
 
 
 def _de(x, n=2):
@@ -222,6 +242,10 @@ def senden(cfg, m, smtp_klasse=None, versuche=3, pause=None):
             return True, None
         except smtplib.SMTPAuthenticationError:
             return False, "Anmeldung abgelehnt (App-Passwort prüfen)"
+        except smtplib.SMTPRecipientsRefused:
+            return False, "Empfängeradresse abgelehnt (Secret MAIL_TO prüfen – nur die reine Adresse eintragen)"
+        except smtplib.SMTPSenderRefused:
+            return False, "Absender abgelehnt (Secret SMTP_USER prüfen)"
         except Exception as ex:
             letzter = type(ex).__name__
             time.sleep((SENDE_PAUSE if pause is None else pause) * (v + 1))

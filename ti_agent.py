@@ -206,7 +206,8 @@ def lauf(sp, get, jetzt, cache_pfad=CACHE, smtp_klasse=None, env=None):
     if not ok_db:
         status["kritisch"].append("Signal-Datenbank konnte nicht geschrieben werden")
     cfg = M.konfiguration(env)
-    status["email"] = "eingerichtet" if cfg else "nicht eingerichtet (Secrets SMTP_USER/SMTP_PASSWORD fehlen)"
+    status["email"] = ("eingerichtet" + (f" – {cfg['an_hinweis']}" if cfg.get("an_hinweis") else "")) if cfg else \
+        "nicht eingerichtet (Secrets SMTP_USER/SMTP_PASSWORD fehlen)"
     plan = mails_planen(scan, db_geschrieben or db_neu, werte, mails_alt, dict(A.EINSTELLUNGEN, **einst), modell, jetzt)
     try:
         trig, tplan = trigger_lauf(sp, get, jetzt, werte, dict(A.EINSTELLUNGEN, **einst), mails_alt)
@@ -389,11 +390,12 @@ def main():
         log.error("STATE_REPO/GH_STATE_TOKEN fehlen")
         return 1
     sp = Speicher()
+    test_fehler = None
     if str(os.environ.get("TI_TESTMAIL", "")).lower() == "true":
-        ok, fehler = testmail(sp, jetzt)
-        log.info("Test-Mail gesendet" if ok else f"Test-Mail fehlgeschlagen: {fehler}")
-        if not ok:
-            return 1
+        ok, test_fehler = testmail(sp, jetzt)
+        hinweis = (M.konfiguration() or {}).get("an_hinweis")
+        log.info(("Test-Mail gesendet" if ok else f"Test-Mail fehlgeschlagen: {test_fehler}")
+                 + (f" · {hinweis}" if hinweis else ""))
     try:
         status = lauf(sp, requests.get, jetzt)
     except Exception as ex:                          # letzter Schutz: Stoerung dokumentieren und melden
@@ -415,6 +417,9 @@ def main():
             log.exception("Status/Systemmail nicht geschrieben")
         return 1
     log.info(f"Lauf fertig: {status.get('zustand')} · Mails {status.get('mails')}")
+    if test_fehler:
+        log.error(f"Test-Mail fehlgeschlagen: {test_fehler}")
+        return 1                                    # der Scan lief trotzdem; der Lauf meldet den Mail-Fehler
     return 0
 
 
