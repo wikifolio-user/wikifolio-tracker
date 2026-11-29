@@ -166,6 +166,19 @@ class Mail(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("App-Passwort", f)
 
+    def test_empfaenger_pruefung(self):
+        self.assertEqual(M.konfiguration(dict(ENV, MAIL_TO="SMTP_USER"))["an"], "absender@example.org")
+        self.assertIn("keine gültige", M.konfiguration(dict(ENV, MAIL_TO="SMTP_USER"))["an_hinweis"])
+        self.assertEqual(M.konfiguration(dict(ENV, MAIL_TO=" a@b.de ; c@d.org"))["an"], "a@b.de, c@d.org")
+        self.assertIsNone(M.konfiguration(ENV)["an_hinweis"])
+
+        class Abgelehnt(FakeSMTP):
+            def send_message(self, m):
+                raise smtplib.SMTPRecipientsRefused({"x": (550, b"no")})
+        ok, f = M.senden(M.konfiguration(ENV), M.nachricht(M.konfiguration(ENV), "b", "t"), Abgelehnt, pause=0)
+        self.assertFalse(ok)
+        self.assertIn("MAIL_TO", f)
+
     def test_duplikate_und_systempause(self):
         log = M.protokoll(None, [{"zeit": "2026-11-27T20:00:00+00:00", "schluessel": "a", "ok": True}])
         self.assertTrue(M.gesendet(log, "a"))
