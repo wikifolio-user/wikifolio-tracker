@@ -113,7 +113,8 @@ def mails_planen(scan, db, werte, log_alt, einst, modell, jetzt):
             if ev.get("aktualisierung"):
                 b = b.replace("]", " – Aktualisierung]", 1)
             plan.append({"art": ev["art"], "schluessel": schl, "betreff": b, "text": t, "html": h,
-                         "bild_von": (e["symbol"], e[r], r), "signal_id": sid})
+                         "bild_von": (e["symbol"], e[r], r), "signal_id": sid,
+                         "bericht": M.signal_bericht(ev["art"], e, r, zeit, bool(val.get(r)))})
         elif ev["art"] in ("invalidierung", "ausstieg") and sid in gemeldet:
             s = stand.get(sid)
             if not s or not einst.get(f"mail_{ev['art']}", True):
@@ -155,20 +156,28 @@ def mails_versenden(plan, werte, cfg, jetzt, smtp_klasse=None):
     kerzen = {w["u"]["symbol"]: w["e"].get("kerzen") or [] for w in werte}
     eintraege = []
     for p in plan:
-        bild = None
+        bild, pdf, sym, x = None, None, None, None
         if p.get("bild_von"):
             sym, x, r = p["bild_von"]
             try:
-                bild = M.chart_png(kerzen.get(sym), x, r, f"{sym} · {r.upper()} · Score {x['score']}")
+                bild = M.chart_png(kerzen.get(sym), x, r, f"{sym} · {r.upper()}"
+                                   + (f" · Score {x['score']}" if x else ""))
             except Exception as ex:
                 log.warning(f"Chart-Bild {sym}: {type(ex).__name__}")
+        if p.get("bericht"):
+            try:
+                pdf = M.pdf_bericht(p["bericht"], kerzen.get(sym) if sym else None, x)
+            except Exception as ex:
+                log.warning(f"PDF {sym}: {type(ex).__name__}")
         if cfg:
-            ok, fehler = M.senden(cfg, M.nachricht(cfg, p["betreff"], p["text"], p.get("html"), bild), smtp_klasse)
+            ok, fehler = M.senden(cfg, M.nachricht(cfg, p["betreff"], p["text"], p.get("html"), bild, pdf,
+                                                   (p.get("bericht") or {}).get("dateiname", "bericht.pdf")),
+                                  smtp_klasse)
         else:
             ok, fehler = False, "E-Mail nicht eingerichtet (Secrets SMTP_USER/SMTP_PASSWORD fehlen)"
         eintraege.append({"zeit": jetzt.isoformat(timespec="seconds"), "art": p["art"], "betreff": p["betreff"],
                           "schluessel": p["schluessel"], "signal_id": p.get("signal_id"), "ok": ok, "fehler": fehler,
-                          "bild": bool(bild)})
+                          "bild": bool(bild), "pdf": bool(pdf)})
     return eintraege
 
 
@@ -243,7 +252,7 @@ def testmail(sp, jetzt, smtp_klasse=None, env=None, kerzen=None):
         b = "[Test] Trading Intelligence"
     else:
         b, t, h, wahl = M.test_mail(sp.lesen(PFADE["scan"], {}), zeit)
-        bild = None
+        bild, pdf, name = None, None, "test.pdf"
         if wahl:
             e, r = wahl
             k = (kerzen or {}).get(e["symbol"]) or (_cache_lesen(CACHE).get(e["symbol"]) or {}).get("kerzen")
@@ -251,7 +260,13 @@ def testmail(sp, jetzt, smtp_klasse=None, env=None, kerzen=None):
                 bild = M.chart_png(k, e[r], r, f"TEST · {e['symbol']} · {r.upper()}") if k else None
             except Exception:
                 bild = None
-        ok, fehler = M.senden(cfg, M.nachricht(cfg, b, t, h, bild), smtp_klasse)
+            try:
+                ber = M.signal_bericht("test", e, r, zeit, False)
+                name = "TEST_" + ber["dateiname"]
+                pdf = M.pdf_bericht(ber, k, e[r])
+            except Exception as ex:
+                log.warning(f"Test-PDF: {type(ex).__name__}")
+        ok, fehler = M.senden(cfg, M.nachricht(cfg, b, t, h, bild, pdf, name), smtp_klasse)
     sp.aktualisieren(PFADE["mails"], lambda alt: M.protokoll(alt, [{
         "zeit": zeit, "art": "test", "betreff": b, "schluessel": M.schluessel("test", zeit), "ok": ok,
         "fehler": fehler}]), {"eintraege": []}, "Test-Mail")
@@ -366,8 +381,23 @@ def _trigger_mail(sym, d, mi, art, jetzt):
             + f"\n\nGesamt-Trigger im Backtest (bis Schluss nächster Handelstag): {kf.get('n', 0)} Fälle, "
               f"{_q(kf.get('quote'))} positiv, Ø {_p(kf.get('mittel'))}.\n"
             f"Chart: {M.link(sym, r)}\n\nKeine Anlageberatung. Es werden keine Orders ausgeführt.")
+    lang = r == "long"
+    karte = {"titel": f"{z} · {d['name']}", "richtung": r, "test": False, "link": M.link(sym, r),
+             "untertitel": f"{art}-Trigger · {sym} · {jetzt.isoformat(timespec='minutes')}",
+             "tun": (f"{'Kauf' if lang else 'Short'}-Trigger ausgelöst"
+                     + (f" auf {d['gesamt_anzahl']} von 5 Zeitebenen" if art == "Gesamt" else " auf Tagesebene")
+                     + " – Lage im Chart prüfen. Es wird keine Order ausgeführt."),
+             "kacheln": [("Ebenen aktiv", f"{d.get('gesamt_anzahl', '–')} / 5"),
+                         ("Backtest-Fälle", str(kf.get("n", 0))), ("davon positiv", _q(kf.get("quote"))),
+                         ("Ø Ergebnis", _p(kf.get("mittel")))],
+             "guete": ("grau", "Kennzahlen: Gesamt-Trigger im Backtest seit 2011, bis Schluss nächster Handelstag"),
+             "warum": "; ".join(dict.fromkeys(T_name(x) for eb in TR.EBENEN for x, _ in
+                                               ((d["ebenen"].get(eb) or {}).get(f"{r}_aktiv") or [])[:3])) or None,
+             "details": [(eb, zl.split(": ", 1)[1]) for eb, zl in zip(TR.EBENEN, zeilen)] + [("Dashboard", M.link(sym, r))],
+             "dateiname": f"{sym.lstrip('^')}_trigger_{jetzt.strftime('%Y-%m-%d_%H%M')}.pdf"}
     return {"art": "einstieg", "schluessel": M.schluessel("trigger", sym, art, z, d["ebenen"]["5m"].get("zeit")),
-            "betreff": betreff, "text": text, "html": None, "bild_von": None, "signal_id": None}
+            "betreff": betreff, "text": text, "html": M.karte_html(karte), "bild_von": (sym, None, r),
+            "signal_id": None, "bericht": karte}
 
 
 def T_name(x):

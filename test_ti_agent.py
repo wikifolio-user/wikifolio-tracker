@@ -133,6 +133,9 @@ class Mail(unittest.TestCase):
             self.assertIn(teil, t, teil)
         self.assertIn("70 %", t)
         self.assertIn("cid:chart", h)
+        self.assertIn("Was tun?", h)
+        self.assertIn("#15803d", h)                                      # LONG gruen
+        self.assertIn("PDF-Anhang", h)
         _, t2, _ = M.signal_mail("fruehwarnung", dict(_eintrag(), long=dict(_eintrag()["long"], hist_validiert=False)),
                                  "long", "x", False)
         self.assertIn("nicht statistisch validiert", t2)
@@ -156,6 +159,11 @@ class Mail(unittest.TestCase):
         self.assertEqual(m["To"], "ziel@example.org")
         if MATPLOTLIB:
             self.assertIn("image/png", m.as_string())
+            pdf = M.pdf_bericht(M.signal_bericht("einstieg", _eintrag(), "long", "2026-11-27T22:30", True), k, x)
+            self.assertTrue(pdf[:5] == b"%PDF-")
+            m2 = M.nachricht(cfg, b, t, h, png, pdf, "NVDA.pdf")
+            self.assertIn("application/pdf", m2.as_string())
+            self.assertIn("NVDA.pdf", m2.as_string())
         self.assertNotIn("abcd", m.as_string())                         # Passwort nie in der Nachricht
         FakeSMTP.zuruecksetzen()
         FakeSMTP.fehler_bis = 2
@@ -309,6 +317,8 @@ class TestMail(unittest.TestCase):
         m = FakeSMTP.gesendet[0]
         self.assertTrue(m["Subject"].startswith("[Test]"))
         self.assertIn("TEST – KEIN SIGNAL", m.get_body(("plain",)).get_content())
+        if MATPLOTLIB:
+            self.assertTrue(any(a.get_filename().startswith("TEST_") for a in m.iter_attachments()))
         self.assertEqual(sp.d[M.PFAD]["eintraege"][-1]["art"], "test")
         ok, f = AG.testmail(FakeSpeicher(), JETZT, FakeSMTP, {})
         self.assertFalse(ok)
