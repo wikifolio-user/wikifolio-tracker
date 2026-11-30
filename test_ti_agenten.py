@@ -354,7 +354,12 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("state/ti/scan.json", sp)
         self.assertEqual(SIG.kette_pruefen(sp["state/ti/signale.json"]), (True, None))
         self.assertEqual(sorted(e["symbol"] for e in sp["state/ti/scan.json"]["werte"]), ["^GDAXI", "^NDX"])
-        for b in ("Signalübersicht", "Trigger", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+        at.segmented_control(key="ti_bereich").set_value("Signal-Qualität").run()
+        self.assertFalse(at.exception)
+        at.selectbox(key="ti_q_art").set_value("hauptsignal").run()
+        at.segmented_control(key="ti_q_idx").set_value("^GDAXI").run()
+        self.assertFalse(at.exception)
+        for b in ("Signalübersicht", "Signal-Qualität", "Trigger", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
                   "Einstellungen"):
             at.segmented_control(key="ti_bereich").set_value(b).run()
             self.assertFalse(at.exception, b)

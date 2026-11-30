@@ -27,7 +27,7 @@ PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/
          "trigger": "state/ti/trigger.json", "trigger_modell": "state/ti/trigger_modell.json",
          "asio": "state/ti/asio_log.json"}
 ZEITRAUM = {"6 Monate": 126, "1 Jahr": 252, "3 Jahre": 756, "5 Jahre": 1260, "Max": 0}
-BEREICHE = ["Signalübersicht", "Trigger", "Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+BEREICHE = ["Signalübersicht", "Signal-Qualität", "Trigger", "Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
             "Einstellungen"]
 STUFE_ICON = {"einstieg": "🟢", "fruehwarnung": "🟡", "beobachtung": "👁", "kein": "–"}
 
@@ -808,6 +808,153 @@ def _asio_bereich(sym, log, live):
                    "unabhängig – die Zahlen sind beschreibend, kein Wahrscheinlichkeitsnachweis.")
 
 
+def _muster_text(g):
+    import ti_intraday as I
+    import ti_trigger as TR
+    t = f"{I.INDIZES.get(g[0], {}).get('name', g[0])} · {TR.EBENE_NAME.get(g[1], g[1])} · {g[2].upper()}"
+    return t + (f" · {_sig_name(g[3])}" if len(g) > 3 else "")
+
+
+def _q_ki(z):
+    if z.get("quote") is None:
+        return "–"
+    lo, hi = z.get("quote_ki") or (None, None)
+    return f"{_q(z['quote'])} ({_q(lo)}–{_q(hi)})" if lo is not None else _q(z["quote"])
+
+
+DRIFT_ICON = {"verschlechtert": "📉 verschlechtert", "verbessert": "📈 verbessert", "stabil": "➖ stabil",
+              "zu wenig Daten": "· zu wenig Daten"}
+BEW_ICON = {"belegt positiv": "🟢 belegt positiv", "belegt negativ": "🔴 belegt negativ",
+            "nicht unterscheidbar von Zufall": "⚪ nicht von Zufall unterscheidbar", "zu wenig Fälle": "· zu wenig Fälle"}
+
+
+def _gruppen_df(zeilen):
+    import pandas as pd
+    return pd.DataFrame([{"Muster": _muster_text(z["gruppe"]), "Trigger": z["n"], "unabhängig": z["n_eff"],
+                          "Trefferquote (95-%-KI)": _q_ki(z), "Fehlsignale": _q(z.get("fehlquote")),
+                          "Ø je Signal": _pct(z.get("mittel"), 3), "Ø Gewinn / Verlust":
+                              f"{_pct(z.get('gewinn'), 2)} / {_pct(z.get('verlust'), 2)}",
+                          "Profit Factor": _de(z.get("pf"), 2) if z.get("pf") is not None else "–",
+                          "längste Verlustserie": z.get("serie"), "größter Rückgang": _pct(z.get("dd"), 2),
+                          "Bewertung": BEW_ICON.get(z["bewertung"], z["bewertung"]),
+                          "Qualität (2 J. vs. davor)": DRIFT_ICON.get((z.get("drift") or {}).get("status"), "–")}
+                         for z in zeilen])
+
+
+def _bereich_qualitaet(h):
+    """ASIO Etappe 2: Statistik je Signalmuster, Ursachen, Qualitaetsveraenderung, Kalibrierung."""
+    import pandas as pd
+    import plotly.graph_objects as go
+    import ti_asio_analyse as X
+    import ti_intraday as I
+    import ti_trigger as TR
+    log, _ = _lesen(h, "asio", {})
+    alle = X.faelle_sammeln(_rekonstruktion(), log)
+    if not alle:
+        st.info("Noch keine bewerteten Signale.")
+        return
+    st.caption("Alle bisherigen Trigger, bewertet nach den festen Regeln v1 (rekonstruiert + live). Statistik nur auf "
+               "**unabhängigen** Fällen: Mehrere Trigger derselben Marktbewegung zählen einmal. Signifikanz mit "
+               "Korrektur für viele gleichzeitige Tests (Benjamini-Hochberg). Ohne Kosten. Beschreibend – kein "
+               "Wahrscheinlichkeitsversprechen.")
+    f = st.columns([2, 3, 1, 2])
+    idx = f[0].segmented_control("Index", ["alle"] + list(I.INDIZES), default="alle", key=P + "q_idx",
+                                 format_func=lambda s_: "Beide" if s_ == "alle" else I.INDIZES[s_]["name"]) or "alle"
+    ebs = f[1].multiselect("Ebenen", TR.EBENEN, default=TR.EBENEN, format_func=TR.EBENE_NAME.get, key=P + "q_eb")
+    ri = f[2].selectbox("Richtung", ["beide", "long", "short"], key=P + "q_ri")
+    art = f[3].selectbox("Muster nach", list(X.GRUPPIERUNG), format_func=X.GRUPPIERUNG.get, key=P + "q_art")
+    faelle = [x for x in alle if (idx == "alle" or x["index"] == idx) and x["ebene"] in ebs
+              and (ri == "beide" or x["richtung"] == ri)]
+    if not faelle:
+        st.info("Keine Fälle mit diesen Filtern.")
+        return
+    zeilen = X.gruppen(faelle, art)
+    ub = X.ueberblick(faelle)
+    k = st.columns(4)
+    k[0].metric("Bewertete Trigger", f"{len(faelle):,}".replace(",", "."),
+                help=f"davon live: {sum(1 for x in faelle if x.get('quelle') == 'live')}")
+    k[1].metric("Muster belegt positiv (Tabelle)", sum(1 for z in zeilen if z["bewertung"] == "belegt positiv"))
+    k[2].metric("Muster belegt negativ (Tabelle)", sum(1 for z in zeilen if z["bewertung"] == "belegt negativ"))
+    k[3].metric("Qualität verschlechtert (Tabelle)", sum(1 for z in zeilen if (z.get("drift") or {}).get("status") == "verschlechtert"))
+
+    sp = st.columns(2)
+    with sp[0].container(border=True):
+        st.markdown("**Stärkste Muster** (belegt im Plus)")
+        if ub["staerkste"]:
+            for z in ub["staerkste"][:5]:
+                st.caption(f"🟢 {_muster_text(z['gruppe'])}: Ø {_pct(z['mittel'], 3)}, {_q(z['quote'])} Treffer, "
+                           f"n={z['n_eff']}")
+        else:
+            st.caption("Kein Muster ist nach Korrektur für Mehrfachtests belegt im Plus.")
+        st.markdown("**Schwächste Muster** (belegt im Minus)")
+        if ub["schwaechste"]:
+            for z in ub["schwaechste"][:5]:
+                st.caption(f"🔴 {_muster_text(z['gruppe'])}: Ø {_pct(z['mittel'], 3)}, n={z['n_eff']}")
+        else:
+            st.caption("Kein Muster ist nach Korrektur belegt im Minus.")
+    with sp[1].container(border=True):
+        st.markdown("**Wiederkehrende Fehlsignale** (≥ 50 % fehlerhaft, mind. 30 unabhängige Fälle)")
+        for z in ub["fehlsignale"][:5] or []:
+            st.caption(f"❌ {_muster_text(z['gruppe'])}: {_q(z['fehlquote'])} fehlerhaft, n={z['n_eff']}")
+        if not ub["fehlsignale"]:
+            st.caption("Keine.")
+        st.markdown("**Qualitätsveränderung** (letzte 2 Jahre vs. davor, p < 0,05)")
+        for z in ub["drift"][:6]:
+            d = z["drift"]
+            st.caption(f"{DRIFT_ICON[d['status']]}: {_muster_text(z['gruppe'])} – Ø {_pct(d['mittel_alt'], 3)} → "
+                       f"{_pct(d['mittel_neu'], 3)} ({d['n_alt']} → {d['n_neu']} Fälle)")
+        if not ub["drift"]:
+            st.caption("Keine signifikante Veränderung.")
+
+    st.markdown(f"#### Muster: {X.GRUPPIERUNG[art]}")
+    df = _gruppen_df(zeilen)
+    st.dataframe(df, hide_index=True, width="stretch", key=P + "q_tab", height=min(520, 40 + 35 * len(df)))
+    st.download_button("Tabelle als CSV", df.to_csv(index=False).encode("utf-8"), "signal_qualitaet.csv", "text/csv",
+                       key=P + "q_csv", icon=":material/download:")
+
+    # Detail je Muster
+    namen = [_muster_text(z["gruppe"]) for z in zeilen]
+    wahl = st.selectbox("Muster im Detail", namen, key=P + "q_wahl")
+    z = zeilen[namen.index(wahl)] if wahl in namen else zeilen[0]
+    dr = X.staerke_drittel(faelle)
+    teil = [x for x in faelle if z["gruppe"] in X.schluessel(x, art, dr)]
+    jv = X.jahresverlauf(teil)
+    if jv:
+        fig = go.Figure()
+        fig.add_bar(x=[j["jahr"] for j in jv], y=[(j["mittel"] or 0) * 100 for j in jv], name="Ø je Signal (%)",
+                    marker_color=["#16a34a" if (j["mittel"] or 0) > 0 else "#dc2626" for j in jv],
+                    customdata=[j["n_eff"] for j in jv], hovertemplate="%{x}: %{y:.3f} % · n=%{customdata}<extra></extra>")
+        fig.add_scatter(x=[j["jahr"] for j in jv], y=[(j["quote"] or 0) * 100 for j in jv], name="Trefferquote (%)",
+                        yaxis="y2", mode="lines+markers", line={"color": "#4f46e5"})
+        fig.update_layout(height=300, margin={"l": 10, "r": 10, "t": 30, "b": 10}, title={"text": "Qualität im Zeitverlauf",
+                                                                                       "font": {"size": 14}},
+                          yaxis={"title": "Ø %"}, yaxis2={"title": "Treffer %", "overlaying": "y", "side": "right",
+                                                          "range": [0, 100]}, legend={"orientation": "h", "y": -0.2})
+        st.plotly_chart(UI.chart_stil(fig, schrumpfen=False), width="stretch", key=P + "q_jahre")
+    u = X.ursachen(teil)
+    if u:
+        st.markdown("**Ursachen von Fehlsignalen** (vor dem Signal bekannte Merkmale)")
+        st.dataframe(pd.DataFrame([{"Merkmal": x["text"], "Fälle mit Merkmal": x["n_mit"],
+                                    "Fehlerquote mit": _q(x["fehlquote_mit"]), "ohne": _q(x["fehlquote_ohne"]),
+                                    "Ø mit / ohne": f"{_pct(x['mittel_mit'], 3)} / {_pct(x['mittel_ohne'], 3)}",
+                                    "Einordnung": ("⚠️ systematisch" if x["systematisch"] else x["einordnung"])}
+                                   for x in u]), hide_index=True, width="stretch", key=P + "q_urs")
+    vm = X.verlaufsmuster(teil)
+    if vm:
+        st.caption("Wie die Fehlsignale scheiterten: " + " · ".join(f"{x['text']}: {_q(x['anteil'])}" for x in vm)
+                   + ". Nachrichten/Termine sind nicht angebunden und können nicht als Ursache erkannt werden.")
+
+    st.markdown("#### Kalibrierung: Bringen stärkere Signale bessere Ergebnisse?")
+    kal = X.kalibrierung(faelle)
+    st.dataframe(pd.DataFrame([{"Muster": _muster_text(x["gruppe"]),
+                                **{f"Ø {s_} (n)": f"{_pct(x[s_].get('mittel'), 3)} ({x[s_].get('n_eff', 0)})"
+                                   for s_ in ("schwach", "mittel", "stark")}, "Aussage": x["aussage"]} for x in kal]),
+                 hide_index=True, width="stretch", key=P + "q_kal")
+    st.caption("Stärke = Summe der gewichteten Signale beim Auslösen, je Muster in Drittel geteilt. Verglichen wird das "
+               "stärkste mit dem schwächsten Drittel (Welch-Test, p < 0,05). „kein belegter Unterschied“ heißt: eine "
+               "höhere Signalstärke war früher kein verlässlicher Hinweis auf ein besseres Ergebnis.")
+
+
 def _kz_text(k, basis=True):
     if not k or not k.get("n"):
         return "–"
@@ -1046,6 +1193,9 @@ def seite(h):
         return
     if bereich == "Signalübersicht":
         _bereich_signaluebersicht(h, einst)
+        return
+    if bereich == "Signal-Qualität":
+        _bereich_qualitaet(h)
         return
     if not scan and bereich not in ("Einstellungen", "Agenten", "Performance"):
         st.info("Noch kein Scan vorhanden – „Scan jetzt starten“ lädt die Kurse und lässt alle Agenten laufen.")
