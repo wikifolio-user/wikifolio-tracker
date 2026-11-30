@@ -154,12 +154,15 @@ class Agenten(unittest.TestCase):
                         True, True)
         self.assertEqual((nicht["stufe"], nicht["email"]), ("fruehwarnung", True))
         # Evidenz-Gate (Standard): ohne Evidenzstufe A keine Mail, Stufe bleibt im Dashboard sichtbar
-        gesperrt = A.chief(bew, ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert"]}, e, True, True)
-        self.assertEqual((gesperrt["stufe"], gesperrt["email"]), ("fruehwarnung", False))
-        self.assertIn("Evidenzstufe A", gesperrt["grund"])
         ev_a = {"stufe": "A", "text": "x", "gruende": []}
+        gesperrt = A.chief(bew, ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert"]}, e, True, True, None,
+                           dict(ev_a, stufe="C"))
+        self.assertEqual((gesperrt["stufe"], gesperrt["email"]), ("fruehwarnung", False))
+        self.assertIn("Evidenzstufe B", gesperrt["grund"])                       # Standard: Mails ab Stufe B
         self.assertTrue(A.chief(bew, ris_ok, aud_ok, e, True, True, None, ev_a)["email"])
-        self.assertFalse(A.chief(bew, ris_ok, aud_ok, e, True, True, None, dict(ev_a, stufe="B"))["email"])
+        self.assertTrue(A.chief(bew, ris_ok, aud_ok, e, True, True, None, dict(ev_a, stufe="B"))["email"])
+        self.assertFalse(A.chief(bew, ris_ok, aud_ok, dict(e, evidenz_min="A"), True, True, None,
+                                 dict(ev_a, stufe="B"))["email"])
         weitere = A.chief(bew, ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert", "Stop falsch"]}, e, True, True)
         self.assertEqual((weitere["stufe"], weitere["email"]), ("fruehwarnung", False))
         schwach = A.chief(dict(bew, crv=2.0), ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert"]}, e, True, True)

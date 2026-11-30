@@ -378,6 +378,10 @@ def _bereich_emails(scan, mails, status):
                    f"{'E-Mail fällig' if e.get('email_faellig') else 'keine E-Mail (Kriterien für außergewöhnliche Setups nicht erfüllt)'}")
 
 
+def _pct_kurz(x):
+    return "–" if x is None else f"{x * 100:+.2f} %".replace(".", ",")
+
+
 def _bereich_einstellungen(h, einst):
     e = dict(A.EINSTELLUNGEN, **(einst or {}))
     with st.form(P + "einst_form"):
@@ -406,6 +410,17 @@ def _bereich_einstellungen(h, einst):
                          key=P + "e_gate",
                          help="Ein (empfohlen): Einstiegs-, Frühwarn- und Trigger-Mails nur, wenn das Signal "
                               "historisch geprüft bzw. nach Kosten belegt im Plus ist. Aus: bisherige Regeln.")
+        sp = st.columns(3)
+        ev_min = sp[0].selectbox("Mails ab Evidenzstufe", ["A", "B"], index=["A", "B"].index(e.get("evidenz_min", "B")
+                                                                                         if e.get("evidenz_min") in ("A", "B") else "B"),
+                                 key=P + "e_evmin",
+                                 help="A = nach Kosten gesichert im Plus (wenige Mails). B = im Durchschnitt im Plus, "
+                                      "aber statistisch nicht gesichert (mehr Mails, z. B. Daytrading-Trigger).")
+        k_int = sp[1].number_input("Kosten je Trade intraday (%)", 0.0, 1.0, float(e.get("kosten_intraday") or 0) * 100,
+                                   step=0.01, format="%.2f", key=P + "e_kint",
+                                   help="Spread + Gebühren + Slippage, hin und zurück. 0 = keine Kosten.")
+        k_tag = sp[2].number_input("Kosten je Trade Tag (%)", 0.0, 2.0, float(e.get("kosten_tag") or 0) * 100,
+                                   step=0.01, format="%.2f", key=P + "e_ktag")
         frieren = st.toggle("Trigger-Gewichte einfrieren (keine monatliche Neuberechnung)",
                             value=bool(e.get("gewichte_einfrieren")), key=P + "e_frieren",
                             help="Aus: Gewichte und Schwellen werden zu Monatsbeginn automatisch nur aus der "
@@ -413,7 +428,8 @@ def _bereich_einstellungen(h, einst):
         if st.form_submit_button("Speichern", type="primary"):
             neu = {"score": int(score), "crv": float(crv), "bestaetigungen": int(best), "fruehwarnung_score": int(fw),
                    "beobachtung_score": int(beo), "universum": uni, "indizes": list(indizes),
-                   "gewichte_einfrieren": bool(frieren), "evidenz_gate": bool(gate), **m}
+                   "gewichte_einfrieren": bool(frieren), "evidenz_gate": bool(gate), "evidenz_min": ev_min,
+                   "kosten_intraday": float(k_int) / 100, "kosten_tag": float(k_tag) / 100, **m}
             ok, _ = h["aktualisiere"](PFADE["einst"], lambda alt: dict(alt or {}, **neu), {}, "ti: Einstellungen [skip ci]")
             (st.success if ok else st.error)("Gespeichert – gilt ab dem nächsten Scan." if ok else "Speichern fehlgeschlagen")
     st.caption("Mit Evidenz-Gate kommen Mails unabhängig von diesen Schwellen nur für Signale der Evidenzstufe A "
@@ -503,7 +519,8 @@ def _bereich_trigger(h, einst):
             r = "short" if z == "SHORT" else "long"
             kz = (m.get("kennzahlen") or {})
             w = m.get("waechter") or {}
-            evl = {rr: TR.evidenz(m.get("trigger"), eb, rr) for rr in ("long", "short")}
+            ein = dict(A.EINSTELLUNGEN, **(einst or {}))
+            evl = {rr: TR.evidenz(m.get("trigger"), eb, rr, TR.kosten_aus(ein, eb)) for rr in ("long", "short")}
             akt = e.get(f"{r}_aktiv") or []
             gegen = e.get("short_aktiv" if r == "long" else "long_aktiv") or []
             zeilen.append({
@@ -514,7 +531,8 @@ def _bereich_trigger(h, einst):
                 "dagegen": ", ".join(_sig_name(a) for a, b in gegen[:3] if b > 0) or "–",
                 "Backtest Long: Trigger / positiv (Basis) / Ø": _kz_text(kz.get("long_alle")),
                 "Backtest Short": _kz_text(kz.get("short_alle")),
-                "Evidenz L/S (nach Kosten)": f"{evl['long']['stufe']} / {evl['short']['stufe']}",
+                "Evidenz L/S": f"{evl['long']['stufe']} / {evl['short']['stufe']}",
+                "Ø je Trigger L/S": f"{_pct_kurz(evl['long'].get('mittel'))} / {_pct_kurz(evl['short'].get('mittel'))}",
                 "Wächter L/S": f"{(w.get('long') or {}).get('status', '–')} / {(w.get('short') or {}).get('status', '–')}",
                 "Horizont": m.get("horizont", "–"), "Daten ab": (m.get("kerzen_ab") or "–")[:10]})
         st.dataframe(pd.DataFrame(zeilen), hide_index=True, width="stretch", key=P + f"trig_{sym}")
@@ -741,17 +759,23 @@ def seite(h):
                "ist eine Bewertung, keine Erfolgswahrscheinlichkeit. Keine Anlageberatung.")
     modell = KAL.laden(S.AKTIVES_MODELL) or {}
     val = modell.get("validiert") or {}
-    st.markdown('<div class="ti-banner">🛡️ <b>Evidenz-Gate aktiv:</b> E-Mails gibt es nur für Signale der '
-                '<b>Evidenzstufe A</b> (historisch geprüft, nach Kosten im Plus). Stufe B (Hinweis) und C (unbelegt) '
-                'erscheinen nur hier im Dashboard. Score-Modell '
-                f'{_e(modell.get("version"))}: '
-                + (("validiert für " + ", ".join(r for r, v in val.items() if v)) if any(val.values())
-                   else "im Testzeitraum nicht validiert – der Score ist nur eine Bewertung")
-                + ".</div>", unsafe_allow_html=True)
     scan, _ = _lesen(h, "scan", {})
     db, _ = _lesen(h, "signale", SIG.leer())
     status, _ = _lesen(h, "status", {})
     einst, _ = _lesen(h, "einst", {})
+    ein = dict(A.EINSTELLUNGEN, **(einst or {}))
+    mind = ein.get("evidenz_min", "B")
+    st.markdown('<div class="ti-banner">🛡️ <b>Evidenz-Gate:</b> E-Mails gibt es nur für Signale ab <b>Evidenzstufe '
+                f'{_e(mind)}</b> ' + ("(historisch gesichert im Plus)" if mind == "A" else
+                                      "(in der Vergangenheit im Durchschnitt im Plus – B ist nicht statistisch gesichert)")
+                + '. Signale, die sich früher nicht gelohnt haben (C), erscheinen nur hier. Bewertet mit Kosten '
+                f'{_pct_kurz(ein.get("kosten_intraday"))} intraday / {_pct_kurz(ein.get("kosten_tag"))} Tag je Trade. '
+                f'Score-Modell {_e(modell.get("version"))}: '
+                + (("validiert für " + ", ".join(r for r, v in val.items() if v)) if any(val.values())
+                   else "nicht validiert – der Score ist nur eine Bewertung")
+                + ".</div>" if ein.get("evidenz_gate", True) else
+                '<div class="ti-banner">⚠️ Evidenz-Gate ausgeschaltet – Mails nach den bisherigen Regeln.</div>',
+                unsafe_allow_html=True)
     sp = st.columns([3, 1], vertical_alignment="center")
     sp[0].caption(f"Letzter Scan: {_zeit(scan.get('zeit')) if scan else 'noch keiner'} · Systemzustand: "
                   f"{'✅ ok' if (status or {}).get('zustand') == 'ok' else '⛔ gestört' if status else '–'}")

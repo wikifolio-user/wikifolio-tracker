@@ -201,3 +201,32 @@ class Evidenz(unittest.TestCase):
         self.assertEqual(ndx_s["stufe"], "C")                          # Audit: NDX Tag Short negativ
         dax_l = TR.evidenz(m["indizes"]["^GDAXI"]["ebenen"]["1d"]["trigger"], "1d", "long")
         self.assertEqual(dax_l["stufe"], "A")                          # Audit: einzige Kombination mit KI > 0
+
+
+class EbenenMail(unittest.TestCase):
+    def test_kosten_und_stufen(self):
+        tr = [{"zeit": f"2024-01-{d:02d}T10:00", "richtung": "long", "ergebnis": 0.0004} for d in range(1, 29)]
+        self.assertEqual(TR.evidenz(tr, "15m", "long", 0.0)["stufe"], "A")         # ohne Kosten im Plus
+        self.assertEqual(TR.evidenz(tr, "15m", "long", 0.0005)["stufe"], "C")      # mit 0,05 % nicht
+        self.assertTrue(TR.stufe_erlaubt("B", "B") and TR.stufe_erlaubt("A", "B"))
+        self.assertFalse(TR.stufe_erlaubt("C", "B") or TR.stufe_erlaubt("B", "A"))
+        self.assertEqual(TR.kosten_aus({"kosten_intraday": 0.0}, "5m"), 0.0)
+        self.assertIsNone(TR.kosten_aus({}, "1d"))
+
+    def test_ebenen_mail_und_flattersperre(self):
+        import datetime as dt
+        import ti_agent as AG
+        d = {"name": "DAX 40", "gesamt": "ABWARTEN", "gesamt_anzahl": 1,
+             "ebenen": {eb: {"zustand": "BUY" if eb == "30m" else "ABWARTEN", "zeit": "2026-11-30T10:30",
+                             "kurs": 19000.0, "long_aktiv": [["L_rsi", 0.2]], "short_aktiv": []} for eb in TR.EBENEN},
+             "evidenz": {"30m": {"long": {"stufe": "B", "n": 95, "mittel": 0.0012, "quote": 0.55, "unten": -0.0007,
+                                          "kosten": 0.0, "text": "Evidenz B"}}}}
+        p = AG._trigger_mail("^GDAXI", d, {}, "30m", dt.datetime(2026, 11, 30, 10, 45, tzinfo=dt.timezone.utc), "30m")
+        self.assertIn("[Trigger 30 Minuten] BUY DAX 40", p["betreff"])
+        self.assertIn("Evidenz B", p["betreff"])
+        self.assertIn("ca. 4 Stunden", p["text"])
+        self.assertEqual(p["signal_id"], "trigger:^GDAXI:30m:long")
+        jetzt = dt.datetime(2026, 11, 30, 12, 0, tzinfo=dt.timezone.utc)
+        log = {"eintraege": [{"zeit": "2026-11-30T10:45:00+00:00", "signal_id": p["signal_id"], "ok": True}]}
+        self.assertTrue(AG._kuerzlich_gemeldet(log, p["signal_id"], jetzt, "30m"))     # innerhalb 4 Std.
+        self.assertFalse(AG._kuerzlich_gemeldet(log, p["signal_id"], jetzt + dt.timedelta(hours=4), "30m"))

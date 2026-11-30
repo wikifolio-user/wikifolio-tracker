@@ -41,7 +41,10 @@ EINSTELLUNGEN = {"score": 85, "crv": 3.0, "bestaetigungen": 2, "fruehwarnung_sco
                  "universum": "indizes", "indizes": ["^NDX", "^GDAXI"], "mail_fruehwarnung": True, "mail_einstieg": True,
                  "mail_invalidierung": True, "mail_ausstieg": True,
                  # Evidenz-Gate: Einstiegs-/Fruehwarn-Mails nur bei Evidenzstufe A (historisch geprueft)
-                 "evidenz_gate": True}
+                 "evidenz_gate": True,
+                 # Mails ab dieser Evidenzstufe (A = gesichert, B = im Durchschnitt im Plus, nicht gesichert);
+                 # Handelskosten je Trade fuer die Bewertung (0 = keine Kosten)
+                 "evidenz_min": "B", "kosten_tag": 0.0, "kosten_intraday": 0.0}
 STUFEN = {"kein": "Kein relevantes Signal", "beobachtung": "Beobachtung (Watchlist)", "fruehwarnung": "Frühwarnung",
           "einstieg": "Einstiegsalarm"}
 
@@ -222,9 +225,11 @@ def auditor(w, i, richtung, bew, mk, hist, modell, jetzt):
 def chief(bew, ris, aud, einst, liquide, daten_ok, kombis=None, evidenz=None):
     ent = _chief(bew, ris, aud, einst, liquide, daten_ok, kombis)
     ev = evidenz or S.evidenz(bew.get("setups"), kombis, bew.get("hist_validiert"))
-    if ent.get("email") and einst.get("evidenz_gate", True) and ev["stufe"] != "A":
+    mindest = einst.get("evidenz_min", "A")
+    if ent.get("email") and einst.get("evidenz_gate", True) and \
+            "ABC".index(ev["stufe"]) > "ABC".index(mindest if mindest in ("A", "B", "C") else "A"):
         ent = dict(ent, email=False, grund=(ent.get("grund") or "") + f" · keine Mail: {ev['text']} "
-                                                                     "(Mails nur bei Evidenzstufe A)")
+                                                                     f"(Mails ab Evidenzstufe {mindest})")
     return ent
 
 
