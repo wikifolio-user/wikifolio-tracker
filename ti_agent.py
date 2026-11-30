@@ -458,6 +458,9 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
     em = extern_lauf(sp, {s_: asio_kerzen.get((s_, "15m")) or [] for s_ in auswahl}, aus, jetzt)
     if em:
         plan.append(em)
+    kv = kanal_agent(sp, get, jetzt)                    # projekt30-Kanal: neue Analysevideos melden
+    if kv:
+        plan.append(kv)
     sp.aktualisieren(PFADE["trigger"], lambda _: json.loads(json.dumps(aus, default=float)), {}, "Trigger")
     return aus, [p for p in plan if p]
 
@@ -537,6 +540,36 @@ def extern_lauf(sp, kerzen15, trigger_aus, jetzt):
     ids = [k for a, k, _ in erg["neu"] if a == "erreicht"]
     return {"art": "marke", "schluessel": M.schluessel("marke", *ids), "betreff": betreff, "text": text,
             "html": None, "bild_von": None, "signal_id": None, "signal_ids": [f"marke:{k}" for k in ids]}
+
+
+def kanal_agent(sp, get, jetzt):
+    """Kanal-Agent projekt30.de: neue Videos erkennen, alte (nicht erreichte) Marken ablaufen lassen, Mail mit
+    Direktlink zum Eintragen. -> Mail-Plan oder None. Fehler stoppen den Lauf nicht."""
+    try:
+        alt_z = sp.lesen(EXT.VIDEO_PFAD, {}) or {}
+        neu, zust = EXT.kanal_pruefen(get, alt_z, jetzt)
+        if {k: v for k, v in zust.items() if k != "letzte_pruefung"} != \
+                {k: v for k, v in alt_z.items() if k != "letzte_pruefung"}:   # nur bei Aenderung schreiben
+            sp.aktualisieren(EXT.VIDEO_PFAD, lambda _: zust, {}, "Kanal-Agent projekt30")
+        an = [v for v in neu if EXT.ist_analyse(v["titel"])]
+        if not an:
+            return None
+        abg = []
+
+        def ablauf(alt):
+            lg = alt if isinstance(alt, dict) and isinstance(alt.get("eintraege"), list) else SIG.leer()
+            e = EXT.ablauf_durch_neues_video(lg, max(an, key=lambda v: v["datum"]), jetzt)
+            abg.extend(e)
+            return SIG.anhaengen(lg, e, jetzt.isoformat(timespec="seconds")) if e else None
+        sp.aktualisieren(EXT.PFAD, ablauf, SIG.leer(), "Externe Marken: Ablauf")
+        m = EXT.mail_neues_video(an, M.APP_URL, len(abg))
+    except Exception as ex:
+        log.warning(f"Kanal-Agent: {type(ex).__name__}: {ex}")
+        return None
+    if not m:
+        return None
+    return {"art": "marke", "schluessel": M.schluessel("video", *[v["id"] for v in an]), "betreff": m[0],
+            "text": m[1], "html": None, "bild_von": None, "signal_id": None}
 
 
 def asio_lauf(sp, neue_signale, kerzen, jetzt):

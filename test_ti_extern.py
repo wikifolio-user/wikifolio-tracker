@@ -88,6 +88,49 @@ class Marken(unittest.TestCase):
         self.assertEqual(EXT.pruefen(aus, {"^GDAXI": k}, JETZT), [])
 
 
+class KanalAgent(unittest.TestCase):
+    def test_erster_lauf_still_dann_neu(self):
+        get = lambda url, timeout=None: _A(RSS)
+        neu, z = EXT.kanal_pruefen(get, {}, JETZT)
+        self.assertEqual(neu, [])                                            # erster Lauf: keine Mail-Flut
+        self.assertEqual(sorted(z["ids"]), ["abc123", "def456"])
+        rss2 = RSS.replace("<feed>", "<feed><entry><yt:videoId>neu789</yt:videoId><title>Dax/ USA Analyse ab "
+                                     "7.12.2026: Marke 23.500?</title><published>2026-12-06T10:00:00+00:00</published>"
+                                     "</entry>")
+        neu, z2 = EXT.kanal_pruefen(lambda url, timeout=None: _A(rss2), z, JETZT)
+        self.assertEqual([v["id"] for v in neu], ["neu789"])
+        self.assertEqual(neu[0]["zahlen"], [23500.0])
+        self.assertEqual(EXT.kanal_pruefen(lambda url, timeout=None: _A(rss2), z2, JETZT)[0], [])
+        b, t = EXT.mail_neues_video(neu, "https://app.example", 2)
+        self.assertIn("[projekt30] Neue Analyse", b)
+        self.assertIn("extern_video=neu789", t)
+        self.assertIn("extern_marken=23500", t)
+        self.assertIn("2 noch nicht erreichte", t)
+        self.assertIsNone(EXT.mail_neues_video([{"titel": "Aktie XY im Check", "zahlen": []}], "x"))
+
+    def test_ablauf_alter_marken(self):
+        alt = EXT.marke_daten("^GDAXI", 24000, "unterstuetzung", "2026-12-31", jetzt=JETZT)
+        erreicht = EXT.marke_daten("^GDAXI", 24100, "widerstand", "2026-12-31", jetzt=JETZT)
+        log = _log(alt, erreicht)
+        log = SIG.anhaengen(log, [("erreicht", "M1", {"kerze": "2026-11-30T11:00", "kurs": 24100})])
+        e = EXT.ablauf_durch_neues_video(log, {"datum": "2026-12-06"}, JETZT)
+        self.assertEqual([(a, k) for a, k, _ in e], [("deaktiviert", "M0")])  # erreichte Marke wird weiter bewertet
+        self.assertEqual(EXT.ablauf_durch_neues_video(log, {"datum": "2026-11-30"}, JETZT), [])
+
+    def test_dienst_kanal_agent(self):
+        import ti_agent as AG
+        from test_ti_agent import FakeSpeicher
+        sp = FakeSpeicher()
+        self.assertIsNone(AG.kanal_agent(sp, lambda url, timeout=None: _A(RSS), JETZT))
+        sp.d[EXT.PFAD] = _log(EXT.marke_daten("^GDAXI", 24000, "long", "2026-12-31", jetzt=JETZT))
+        rss2 = RSS.replace("<feed>", "<feed><entry><yt:videoId>neu789</yt:videoId><title>Dax/ USA Analyse neu"
+                                     "</title><published>2026-12-06T10:00:00+00:00</published></entry>")
+        p = AG.kanal_agent(sp, lambda url, timeout=None: _A(rss2), JETZT)
+        self.assertIn("Neue Analyse", p["betreff"])
+        self.assertEqual(sp.d[EXT.PFAD]["eintraege"][-1]["art"], "deaktiviert")
+        self.assertIsNone(AG.kanal_agent(sp, lambda url, timeout=None: _A(rss2), JETZT))
+
+
 class Dienst(unittest.TestCase):
     def test_extern_lauf_mail_einmal(self):
         import ti_agent as AG

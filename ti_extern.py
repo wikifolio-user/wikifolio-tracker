@@ -24,6 +24,7 @@ import re
 import ti_signale as SIG
 
 PFAD = "state/ti/extern_marken.json"
+VIDEO_PFAD = "state/ti/extern_videos.json"          # Kanal-Agent: bereits gemeldete Videos
 QUELLEN = {"projekt30": {"name": "projekt30.de", "kanal": "UCxZNUKtuax1QL-1C70JnALA",
                          "url": "https://www.youtube.com/@projektde"}}
 ARTEN = {"unterstuetzung": ("Unterstützung", "long"), "long": ("Long-Marke", "long"),
@@ -226,3 +227,78 @@ def mail_erreicht(eintraege, log, trigger_stand, name_fn):
             f"({REGELN_VERSION}): {bil}.\nOb die Marke hält, bewertet ASIO in den nächsten 3 Handelstagen "
             "(±0,5 %).\n\nKeine Anlageberatung. Es werden keine Orders ausgeführt.")
     return betreff + ("" if n <= 3 else f" (+{n - 3})"), text
+
+
+# ---------------------------------------------------------------------------------------------------- Kanal-Agent
+def ist_analyse(titel):
+    """Wochen-/Marktanalyse zu DAX/USA (nicht z. B. Einzelaktien-Videos)."""
+    t = (titel or "").lower()
+    return "analyse" in t and ("dax" in t or "usa" in t or "nasdaq" in t)
+
+
+def kanal_pruefen(get, gesehen, jetzt, quelle="projekt30"):
+    """Kanal-Agent: neue Videos seit dem letzten Lauf -> (neue Videos, aktualisierter Zustand).
+    Erster Lauf: alle vorhandenen Videos gelten als bekannt (keine Mail-Flut)."""
+    v = videos(get, quelle, n=15)
+    zust = dict(gesehen or {})
+    bekannt = set(zust.get("ids") or [])
+    neu = [] if not zust.get("ids") and not zust.get("init") else [x for x in v if x["id"] not in bekannt]
+    if v:
+        zust["ids"] = sorted(bekannt | {x["id"] for x in v})[-200:]
+        zust["init"] = True
+    zust["letzte_pruefung"] = jetzt.isoformat(timespec="seconds")
+    zust["abruf_ok"] = bool(v)
+    return neu, zust
+
+
+def ablauf_durch_neues_video(log, video, jetzt, quelle="projekt30"):
+    """Neues Analysevideo ersetzt den alten Ausblick: noch nicht erreichte Marken frueherer Videos derselben Quelle
+    laufen ab (Eintrag "deaktiviert" mit Grund). Bereits erreichte Marken werden weiter bewertet."""
+    aus = []
+    for k, s in stand(log).items():
+        m = s["marke"]
+        if (s["aktiv"] and not s["erreicht"] and not s["bewertung"] and m.get("quelle") == quelle
+                and m["erstellt"][:10] < video["datum"]):
+            aus.append(("deaktiviert", k, {"zeit": jetzt.isoformat(timespec="seconds"),
+                                           "grund": f"neues Analysevideo vom {video['datum']}"}))
+    return aus
+
+
+def schnell_link(app_url, video):
+    """Direktlink in die App: Formular mit Video und Zahlen aus dem Titel vorausgefuellt."""
+    from urllib.parse import urlencode
+    p = {"ansicht": "trading", "extern_video": video["id"]}
+    if video.get("zahlen"):
+        p["extern_marken"] = ",".join(str(int(z)) for z in video["zahlen"][:6])
+    return f"{app_url}/?{urlencode(p)}"
+
+
+def mail_neues_video(neu, app_url, abgelaufen=0):
+    """Mail fuer neue Analysevideos -> (betreff, text) oder None"""
+    an = [v for v in neu if ist_analyse(v["titel"])]
+    if not an:
+        return None
+    zeilen = []
+    for v in an:
+        zeilen.append(f"{v['titel']} ({v['datum']})\n  Video: {v['link']}\n  Marken eintragen: {schnell_link(app_url, v)}"
+                      + (f"\n  Zahlen im Titel (Vorschlag): {', '.join(_de(z, 0) for z in v['zahlen'])}"
+                         if v["zahlen"] else ""))
+    text = ("Neue Analyse von projekt30.de:\n\n- " + "\n- ".join(zeilen)
+            + "\n\nDie MOB-Marken stehen im Video. Über den Link öffnet sich das Eintragsformular in der App mit "
+              "Video (und ggf. Zahlen aus dem Titel) vorausgefüllt. Sobald der Kurs eine eingetragene Marke erreicht, "
+              "kommt eine Mail; ASIO bewertet danach, ob sie hält."
+            + (f"\n\n{abgelaufen} noch nicht erreichte Marke(n) des vorherigen Videos sind abgelaufen." if abgelaufen
+               else "") + "\n\nKeine Anlageberatung. Es werden keine Orders ausgeführt.")
+    return f"[projekt30] Neue Analyse: {an[0]['titel'][:90]}", text
+
+
+def bilanz_je_video(log):
+    """Trefferbilanz je Video (Titel) -> {video: {ergebnis: anzahl, "n"}}"""
+    aus = {}
+    for s in stand(log).values():
+        if not s["bewertung"]:
+            continue
+        z = aus.setdefault(s["marke"].get("video") or "ohne Video", {"n": 0})
+        z["n"] += 1
+        z[s["bewertung"]["ergebnis"]] = z.get(s["bewertung"]["ergebnis"], 0) + 1
+    return aus
