@@ -27,7 +27,8 @@ PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/
          "trigger": "state/ti/trigger.json", "trigger_modell": "state/ti/trigger_modell.json",
          "asio": "state/ti/asio_log.json", "asio_lz": "state/ti/asio_status.json",
          "asio_lz_log": "state/ti/asio_aenderungen.json", "asio_reg": "state/ti/asio_register.json",
-         "asio_opt": "state/ti/asio_optimierung.json"}
+         "asio_opt": "state/ti/asio_optimierung.json", "extern": "state/ti/extern_marken.json",
+         "extern_kanal": "state/ti/extern_videos.json"}
 ZEITRAUM = {"6 Monate": 126, "1 Jahr": 252, "3 Jahre": 756, "5 Jahre": 1260, "Max": 0}
 BEREICHE = ["Signalübersicht", "ASIO-Agent", "Signal-Qualität", "Trigger", "Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
             "Einstellungen"]
@@ -179,6 +180,15 @@ def _chart(h, symbol, x, richtung):
             fig.add_hline(y=float(y), line=dict(color="rgba(255,255,255,.35)", width=1), annotation_text=t, row=1, col=1)
     fig.add_bar(x=d, y=ind["v"][-n:], name="Volumen", marker_color="rgba(124,156,255,.45)", row=2, col=1)
     fig.add_scatter(x=d, y=ind["rsi"][-n:], name="RSI 14", line=dict(color="#F97316", width=1.2), row=3, col=1)
+    try:                                                     # eingetragene MOB-Marken (projekt30)
+        import ti_extern as EXT
+        elog, _ = _lesen(h, "extern", {})
+        for v in EXT.aktiv(elog, datetime.datetime.now(datetime.timezone.utc), symbol).values():
+            m_ = v["marke"]
+            fig.add_hline(y=m_["wert"], line=dict(color="#F59E0B", dash="dashdot", width=1),
+                          annotation_text=f"MOB {m_['art_text']} {_de(m_['wert'], 0)}", row=1, col=1)
+    except Exception:
+        pass
     fig.add_hline(y=70, line=dict(color="rgba(255,255,255,.25)", dash="dot"), row=3, col=1)
     fig.add_hline(y=30, line=dict(color="rgba(255,255,255,.25)", dash="dot"), row=3, col=1)
     fig.update_layout(height=640, margin=dict(l=10, r=10, t=10, b=20), xaxis_rangeslider_visible=False,
@@ -788,6 +798,111 @@ def _bereich_signaluebersicht(h, einst):
                "Kursveränderung in Signalrichtung bis zum Ende der Haltedauer (ohne Kosten). Backtest = Walk-Forward "
                "nur mit damals bekannten Daten; live = vom Hintergrunddienst erkannt. Keine Anlageberatung.")
     _asio_bereich(sym, asio_log, live)
+    _extern_bereich(h, sym, li)
+
+
+def _extern_videos(h):
+    """Neueste projekt30-Videos (RSS), 30 Minuten im Sitzungsspeicher."""
+    import ti_extern as EXT
+    ss = st.session_state
+    z = ss.get(P + "ext_vid")
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    if not z or (jetzt - z[0]).total_seconds() > 1800:
+        z = (jetzt, EXT.videos(h["get"]))
+        ss[P + "ext_vid"] = z
+    return z[1]
+
+
+def _ext_schreiben(h, eintraege):
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    ok, _ = h["aktualisiere"](PFADE["extern"], lambda l_: SIG.anhaengen(
+        l_ if isinstance(l_, dict) and isinstance(l_.get("eintraege"), list) else SIG.leer(), eintraege,
+        jetzt.isoformat(timespec="seconds")), SIG.leer(), "ti: externe Marken [skip ci]")
+    return ok
+
+
+def _extern_bereich(h, sym, li):
+    """projekt30.de: neueste Analysevideos, MOB-Marken eintragen, Status und Trefferbilanz."""
+    import pandas as pd
+    import ti_extern as EXT
+    import ti_intraday as I
+    st.markdown("#### Externe Analysen · projekt30.de (MOB-Marken)")
+    vids = _extern_videos(h)
+    if vids:
+        for v in vids[:3]:
+            st.markdown(f"▶️ [{_e(v['titel'])}]({v['link']}) · {_kurzzeit(v['datum'])}"
+                        + (f" · im Titel: {', '.join(_de(z, 0) for z in v['zahlen'])}" if v["zahlen"] else ""))
+    else:
+        st.caption("Videos gerade nicht abrufbar (YouTube-RSS).")
+    elog, _ = _lesen(h, "extern", {})
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    kurs = ((li.get("ebenen") or {}).get("15m") or {}).get("kurs") or ((li.get("ebenen") or {}).get("1d") or {}).get("kurs")
+    ss = st.session_state
+    an = [v for v in vids if EXT.ist_analyse(v["titel"])]
+    eingetragen = {s_["marke"].get("video") for s_ in EXT.stand(elog).values()}
+    if an and an[0]["titel"] not in eingetragen:
+        st.warning(f"Neue Analyse ohne eingetragene Marken: „{an[0]['titel'][:90]}“ – Marken unten eintragen.",
+                   icon=":material/edit_note:")
+    vor_vid = next((v["titel"] for v in vids if v["id"] == ss.get(P + "ext_vor_video")), None)
+    vor_wert = (ss.get(P + "ext_vor_marken") or [None])[0]
+    with st.expander("➕ MOB-Marke aus dem Video eintragen", expanded=bool(vor_vid)):
+        with st.form(P + "ext_form", clear_on_submit=True):
+            sp = st.columns(2)
+            wert = sp[0].number_input(f"Marke {I.INDIZES[sym]['name']}", min_value=0.0,
+                                      value=float(vor_wert or round(kurs or 0)), step=10.0, key=P + "ext_wert")
+            art = sp[1].selectbox("Art", list(EXT.ARTEN), format_func=lambda a: EXT.ARTEN[a][0], key=P + "ext_art")
+            sp = st.columns(2)
+            bis = sp[0].date_input("gültig bis", value=(jetzt + datetime.timedelta(days=7)).date(), key=P + "ext_bis")
+            titel = [""] + [v["titel"] for v in vids]
+            video = sp[1].selectbox("aus Video", titel, key=P + "ext_video", format_func=lambda t: t[:60] or "–",
+                                    index=titel.index(vor_vid) if vor_vid in titel else (1 if len(titel) > 1 else 0))
+            notiz = st.text_input("Notiz (optional)", key=P + "ext_notiz", max_chars=300)
+            if st.form_submit_button("Marke speichern", type="primary") and wert > 0:
+                d = EXT.marke_daten(sym, wert, art, bis.isoformat(), video or None, notiz, jetzt=jetzt)
+                _ext_schreiben(h, [("marke", EXT.neue_id(elog, d), d)])
+                ss[P + "ext_vor_marken"] = (ss.get(P + "ext_vor_marken") or [])[1:]     # naechste Zahl vorschlagen
+                st.rerun()
+    st_ = {k: v for k, v in EXT.stand(elog).items() if v["marke"]["index"] == sym}
+    if st_:
+        zeilen = []
+        for k, v in sorted(st_.items(), key=lambda kv: kv[1]["marke"]["erstellt"], reverse=True):
+            m = v["marke"]
+            status = ((v["bewertung"] or {}).get("ergebnis") or ("erreicht – Bewertung läuft" if v["erreicht"] else
+                      "deaktiviert" if not v["aktiv"] else "abgelaufen" if m["gueltig_bis"] < jetzt.date().isoformat()
+                      else "offen"))
+            zeilen.append({"Marke": _de(m["wert"], 0), "Art": m["art_text"],
+                           "Abstand": _pct(m["wert"] / kurs - 1, 2) if kurs else "–", "Status": status,
+                           "erreicht": _kurzzeit((v["erreicht"] or {}).get("kerze")) if v["erreicht"] else "–",
+                           "gültig bis": _kurzzeit(m["gueltig_bis"]), "Video": (m.get("video") or "–")[:50],
+                           "Notiz": m.get("notiz") or "", "_id": k})
+        st.dataframe(pd.DataFrame(zeilen).drop(columns=["_id"]), hide_index=True, width="stretch", key=P + "ext_tab")
+        offen = [z["_id"] for z in zeilen if z["Status"] == "offen"]
+        if offen:
+            sp = st.columns([3, 1], vertical_alignment="bottom")
+            weg = sp[0].selectbox("Marke deaktivieren", offen, key=P + "ext_weg",
+                                  format_func=lambda k: f"{_de(st_[k]['marke']['wert'], 0)} "
+                                                        f"{st_[k]['marke']['art_text']}")
+            if sp[1].button("Deaktivieren", key=P + "ext_weg_btn", width="stretch"):
+                _ext_schreiben(h, [("deaktiviert", weg, {"zeit": jetzt.isoformat(timespec="seconds")})])
+                st.rerun()
+    bv = EXT.bilanz_je_video(elog)
+    if bv:
+        st.caption("Bilanz je Video: " + " · ".join(
+            f"{v_[:40]}: {z.get('gehalten', 0)} gehalten / {z.get('gebrochen', 0)} gebrochen" for v_, z in bv.items()))
+    kz, _ = _lesen(h, "extern_kanal", {})
+    st.caption(f"Kanal-Agent: prüft alle 15 Minuten den projekt30-Kanal, meldet neue Analysen per Mail mit Direktlink "
+               f"zum Eintragen und lässt nicht erreichte Marken beim nächsten Wochenvideo ablaufen · bekannte Videos: "
+               f"{len((kz or {}).get('ids') or [])}")
+    b = EXT.bilanz(elog)
+    if b:
+        st.caption("Trefferbilanz aller bewerteten Marken (Regeln extern v1, ±0,5 % in 3 Handelstagen): "
+                   + " · ".join(f"{a}: {z.get('gehalten', 0)} gehalten, {z.get('gebrochen', 0)} gebrochen, "
+                                f"{z.get('neutral', 0)} neutral, {z.get('nicht erreicht', 0)} nicht erreicht"
+                                + (f" ({_q(z['quote'])} gehalten)" if z.get("quote") is not None else "")
+                                for a, z in b.items()))
+    st.caption("Erreicht der Kurs eine aktive Marke (15-Minuten-Kerze), kommt eine Mail mit dem Stand unserer "
+               "Trigger. Danach bewertet ASIO, ob die Marke hält. Videos über den öffentlichen RSS-Feed; die Marken "
+               "trägst du aus dem Video ein. Keine Anlageberatung.")
 
 
 def _asio_bereich(sym, log, live):
@@ -1490,6 +1605,11 @@ def seite(h):
         if ok:
             st.rerun()
     q = getattr(st, "query_params", {})
+    if q.get("extern_video") and not ss.get(P + "ext_link"):    # Link aus der Kanal-Agent-Mail: Formular vorbelegen
+        ss[P + "ext_link"] = True
+        ss[P + "ext_vor_video"] = q.get("extern_video")
+        ss[P + "ext_vor_marken"] = [float(x) for x in str(q.get("extern_marken") or "").split(",") if x.strip().isdigit()]
+        ss[P + "bereich"] = "Signalübersicht"
     if q.get("symbol") and not ss.get(P + "aus_link"):       # Link aus einer E-Mail: direkt zum Chart
         ss[P + "aus_link"] = True
         ss[P + "wahl"] = (q.get("symbol"), q.get("richtung") if q.get("richtung") in ("long", "short") else "long")

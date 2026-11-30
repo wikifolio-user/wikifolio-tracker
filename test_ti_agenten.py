@@ -343,6 +343,13 @@ class Oberflaeche(unittest.TestCase):
         self.assertEqual(at.session_state["ti_bereich"], "Signalübersicht")  # Signalübersicht zuerst
         self.assertTrue(any("Was wurde wann" in str(c.proto) for c in at.get("plotly_chart"))
                         or any("Keine Trigger" in x.value for x in at.info))
+        at.number_input(key="ti_ext_wert").set_value(24000.0)
+        at.button(key="FormSubmitter:ti_ext_form-Marke speichern").click().run()
+        self.assertFalse(at.exception)
+        elog = at.session_state["_speicher"]["state/ti/extern_marken.json"]
+        self.assertEqual(elog["eintraege"][-1]["art"], "marke")
+        self.assertEqual(elog["eintraege"][-1]["daten"]["wert"], 24000.0)
+        self.assertEqual(SIG.kette_pruefen(elog), (True, None))
         for zr in ("1 Woche", "Alles"):
             at.segmented_control(key="ti_ueb_zr").set_value(zr).run()
             self.assertFalse(at.exception, zr)
