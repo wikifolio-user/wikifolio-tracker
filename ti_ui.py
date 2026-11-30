@@ -1126,6 +1126,9 @@ def _bereich_asio(h):
     if st.session_state.get(P + "asio_pdf"):
         b[1].download_button("PDF herunterladen", st.session_state[P + "asio_pdf"], "ASIO_Bericht.pdf",
                              "application/pdf", key=P + "asio_pdf_dl", icon=":material/download:")
+    elif P + "asio_pdf" in st.session_state:
+        b[1].caption("PDF-Erzeugung ist in der App nicht verfügbar (matplotlib fehlt) – der Monatsbericht kommt als "
+                     "PDF per Mail aus dem Wochenlauf.")
     st.caption("Wochenbericht jeden Sonntag per Mail, Monatsbericht als PDF im ersten Wochenlauf eines Monats. "
                "Alle Zahlen beschreibend und simuliert, ohne Kosten. Keine Anlageberatung, keine Orders. "
                f"ASIO-Log: {ASIO.PFAD}")

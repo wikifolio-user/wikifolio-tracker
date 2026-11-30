@@ -400,7 +400,11 @@ class Oberflaeche(unittest.TestCase):
         self.assertFalse(at.exception)
         at.button(key="ti_asio_pdf_btn").click().run()
         self.assertFalse(at.exception)
-        self.assertTrue(at.session_state["ti_asio_pdf"][:5] == b"%PDF-")
+        try:
+            import matplotlib  # noqa: F401
+            self.assertTrue(at.session_state["ti_asio_pdf"][:5] == b"%PDF-")
+        except ImportError:
+            self.assertIsNone(at.session_state["ti_asio_pdf"])                 # ohne matplotlib: Hinweis statt PDF
         at.segmented_control(key="ti_bereich").set_value("Signal-Qualität").run()
         at.selectbox(key="ti_q_art").set_value("hauptsignal").run()
         at.segmented_control(key="ti_q_idx").set_value("^GDAXI").run()

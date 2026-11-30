@@ -7,7 +7,7 @@ import unittest
 import ti_asio as ASIO
 import ti_asio_bericht as B
 import ti_signale as SIG
-from test_ti_agent import FakeSpeicher
+from test_ti_agent import MATPLOTLIB, FakeSpeicher
 from test_ti_asio import _k, _signal
 
 JETZT = datetime.datetime(2026, 11, 30, 16, 0, tzinfo=datetime.timezone.utc)      # Montag
@@ -73,7 +73,10 @@ class Berichte(unittest.TestCase):
             return True
         B.berichte_senden(sp, JETZT, sende, REKON)
         self.assertEqual(len(gesendet), 2)                                   # Woche + Monat (PDF)
-        self.assertTrue(gesendet[1][1][:5] == b"%PDF-")
+        if MATPLOTLIB:
+            self.assertTrue(gesendet[1][1][:5] == b"%PDF-")
+        else:
+            self.assertIsNone(gesendet[1][1])                                # ohne matplotlib: Bericht ohne PDF
         self.assertIn("2026-10", gesendet[1][2])
         B.berichte_senden(sp, JETZT + datetime.timedelta(hours=2), sende, REKON)
         self.assertEqual(len(gesendet), 2)                                   # keine Doppelten
