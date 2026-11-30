@@ -253,61 +253,214 @@ def _mpl():
         return None
 
 
-def _chart_zeichnen(a1, a2, kerzen, x, titel):
-    """Kurs, SMA 50/200, Einstiegszone, Trigger, Stop, Ziele, Unterstuetzung/Widerstand (a1) und RSI (a2)."""
-    import numpy as np
+GRUEN, ROT = "#16a34a", "#dc2626"
+
+
+def _signale(ind, s, n):
+    """Signale der letzten n Kerzen -> [(index_im_fenster, richtung, setup_id, stufe)]."""
+    import ti_technik as T
+    aus, start = [], ind["n"] - n
+    for i in range(start, ind["n"]):
+        for r, ids in (("long", T.LONG), ("short", T.SHORT)):
+            for sid in ids:
+                st = int(s[sid][i]) if sid in s else 0
+                if st > 0:
+                    aus.append((i - start, r, sid, st))
+    return aus
+
+
+def _vorbereiten(kerzen, vix=None):
     import ti_technik as T
     ind = T.indikatoren(kerzen)
-    n = min(180, ind["n"])
+    if vix:
+        try:
+            T.vix_ausrichten(ind, vix)
+        except Exception:
+            pass
+    return ind, T.setups(ind)
+
+
+def _preisschilder(ax, schilder, n):
+    """Wertbeschriftungen rechts neben der Preisachse, ohne Ueberlappung."""
+    lo, hi = ax.get_ylim()
+    abstand = (hi - lo) * 0.032
+    schilder = sorted((y, t, f) for y, t, f in schilder if y == y and lo <= y <= hi)
+    letzt = None
+    for y, t, f in schilder:
+        yp = y if letzt is None or y - letzt >= abstand else letzt + abstand
+        letzt = yp
+        ax.annotate(f"{t} {_de(y)}", xy=(1, y), xycoords=("axes fraction", "data"), xytext=(4, 0),
+                    textcoords="offset points", fontsize=6.5, color="white", va="center", ha="left",
+                    annotation_clip=False,
+                    bbox={"boxstyle": "round,pad=0.25", "fc": f, "ec": "none"}) if yp == y else \
+            ax.annotate(f"{t} {_de(y)}", xy=(1, y), xycoords=("axes fraction", "data"), xytext=(1.006, yp),
+                        textcoords=("axes fraction", "data"), fontsize=6.5, color="white", va="center",
+                        ha="left", annotation_clip=False, arrowprops={"arrowstyle": "-", "color": f, "lw": 0.6},
+                        bbox={"boxstyle": "round,pad=0.25", "fc": f, "ec": "none"})
+
+
+def _chart_zeichnen(fig, rect, kerzen, x, titel, vix=None, n=130, detail=True):
+    """Detail-Chart in den Bereich rect=[links, unten, breite, hoehe] der Figur:
+    Kerzen, EMA 20, SMA 50/200, Bollinger-Baender, Einstiegszone, Trigger, Stop, Ziele, Unterstuetzung/Widerstand,
+    alle Long-/Short-Signale (gefuellt = bestaetigt, hohl = frueh; Namen an den juengsten Signalen) und
+    Wertschilder rechts; darunter Volumen, RSI, MACD und - bei Indizes - VIX. -> Liste der Signale im Fenster."""
+    import numpy as np
+    import ti_technik as T
+    ind, s = _vorbereiten(kerzen, vix)
+    n = min(n, ind["n"])
     xs = np.arange(n)
-    o, h, lo, c = (ind[k][-n:] for k in ("o", "h", "l", "c"))
-    farbe = np.where(c >= o, "#16a34a", "#dc2626")
-    a1.vlines(xs, lo, h, color=farbe, linewidth=0.8)
-    a1.vlines(xs, np.minimum(o, c), np.maximum(o, c), color=farbe, linewidth=3)
-    a1.plot(xs, ind["sma50"][-n:], color="#4f6bd8", linewidth=1, label="SMA 50")
-    a1.plot(xs, ind["sma200"][-n:], color="#ca8a04", linewidth=1, label="SMA 200")
+    w = lambda k: ind[k][-n:]
+    o, h, lo, c = w("o"), w("h"), w("l"), w("c")
+    panels = [("preis", 5.0)]
+    if detail and ind["hat_volumen"]:
+        panels.append(("vol", 0.9))
+    panels.append(("rsi", 1.1 if detail else 1.0))
+    if detail:
+        panels.append(("macd", 1.1))
+        if "vix" in ind:
+            panels.append(("vix", 1.0))
+    l, u, b, hoehe = rect
+    gs = fig.add_gridspec(len(panels), 1, left=l, right=l + b, bottom=u, top=u + hoehe,
+                          height_ratios=[p[1] for p in panels], hspace=0.08)
+    ax = {}
+    for j, (name, _) in enumerate(panels):
+        ax[name] = fig.add_subplot(gs[j], sharex=ax.get("preis"))
+    a1 = ax["preis"]
+    # Bollinger + Linien
+    a1.fill_between(xs, w("bb_unten"), w("bb_oben"), color="#94a3b8", alpha=0.13, linewidth=0, label="Bollinger 20/2")
+    a1.plot(xs, w("bb_oben"), color="#94a3b8", linewidth=0.6)
+    a1.plot(xs, w("bb_unten"), color="#94a3b8", linewidth=0.6)
+    a1.plot(xs, w("ema20"), color="#0ea5e9", linewidth=0.9, label="EMA 20")
+    a1.plot(xs, w("sma50"), color="#4f46e5", linewidth=1.1, label="SMA 50")
+    a1.plot(xs, w("sma200"), color="#ca8a04", linewidth=1.3, label="SMA 200")
+    # Kerzen
+    farbe = np.where(c >= o, GRUEN, ROT)
+    breite = 2.2 if n > 150 else 3.2 if n > 90 else 5
+    a1.vlines(xs, lo, h, color=farbe, linewidth=0.7)
+    a1.vlines(xs, np.minimum(o, c), np.maximum(o, c), color=farbe, linewidth=breite)
+    # Marken
+    schilder = [(c[-1], "Kurs", "#0f172a")]
     mk = (x or {}).get("marken")
     if mk:
-        a1.axhspan(mk["zone"][0], mk["zone"][1], color="#7c9cff", alpha=0.2, label="Einstiegszone")
-        a1.axhline(mk["trigger"], color="#9333ea", linewidth=1, label="Trigger")
-        a1.axhline(mk["stop"], color="#dc2626", linestyle="--", linewidth=1.2, label="Stop")
+        a1.axhspan(mk["zone"][0], mk["zone"][1], color="#6366f1", alpha=0.14, label="Einstiegszone")
+        a1.axhline(mk["trigger"], color="#7c3aed", linewidth=1.1)
+        a1.axhline(mk["stop"], color=ROT, linestyle="--", linewidth=1.2)
+        schilder += [(mk["trigger"], "Trigger", "#7c3aed"), (mk["stop"], "Stop", ROT)]
         for j, z in enumerate(mk["ziele"]):
-            a1.axhline(z, color="#16a34a", linestyle=":", linewidth=1.2)
-            a1.text(n - 1, z, f" Ziel {j + 1}", va="bottom", ha="right", fontsize=8, color="#16a34a")
+            a1.axhline(z, color=GRUEN, linestyle=":", linewidth=1.1)
+            schilder.append((z, f"Ziel {j + 1}", GRUEN))
     for y, t in ((ind["support"][-1], "Unterstützung"), (ind["widerstand"][-1], "Widerstand")):
         if y == y:
-            a1.axhline(y, color="#888", linewidth=0.8)
-            a1.text(0, y, f" {t}", va="bottom", fontsize=8, color="#666")
-    a1.set_title(titel, fontsize=11)
-    a1.legend(loc="upper left", fontsize=7, ncol=3)
-    a1.grid(alpha=0.2)
-    a2.plot(xs, ind["rsi"][-n:], color="#ea580c", linewidth=1)
-    a2.axhline(70, color="#999", linestyle=":", linewidth=0.8)
-    a2.axhline(30, color="#999", linestyle=":", linewidth=0.8)
-    a2.set_ylim(0, 100)
-    a2.set_ylabel("RSI")
-    tick = list(range(0, n, max(1, n // 6)))
-    a2.set_xticks(tick)
-    a2.set_xticklabels([ind["datum"][-n:][i] for i in tick], fontsize=8)
+            a1.axhline(y, color="#64748b", linewidth=0.8, linestyle="-.")
+            schilder.append((y, t, "#64748b"))
+    a1.axvspan(n - 1.5, n - 0.5, color="#fbbf24", alpha=0.25, linewidth=0)          # Signaltag
+    # Signale
+    sig = _signale(ind, s, n)
+    atr = w("atr")
+    je_tag = {}
+    for i, r, sid, st in sig:
+        je_tag.setdefault((i, r), []).append((sid, st))
+    for (i, r), liste in je_tag.items():
+        bestaetigt = any(st == 2 for _, st in liste)
+        a = atr[i] if atr[i] == atr[i] else (h[i] - lo[i])
+        if r == "long":
+            y, m, f = lo[i] - 0.7 * a, "^", GRUEN
+        else:
+            y, m, f = h[i] + 0.7 * a, "v", ROT
+        a1.scatter([i], [y], marker=m, s=(34 if bestaetigt else 16) + 8 * min(len(liste), 4),
+                   color=f if bestaetigt else "white", edgecolors=f, linewidths=0.9, zorder=5,
+                   alpha=1 if bestaetigt else 0.8)
+    if detail:                                                   # Namen der juengsten Signale (letzte 5 Kerzen)
+        datum = ind["datum"][-n:]
+        zeilen = []
+        for i in range(n - 1, max(-1, n - 6), -1):
+            for r in ("long", "short"):
+                liste = je_tag.get((i, r))
+                if liste:
+                    zeilen.append((f"{datum[i][5:10]} {'▲' if r == 'long' else '▼'} " + ", ".join(
+                        T.NAMEN.get(sid, sid) + ("" if st == 2 else " (früh)") for sid, st in liste[:5]),
+                        GRUEN if r == "long" else ROT))
+        if zeilen:
+            a1.text(0.005, 0.015, "Signale der letzten 5 Handelstage", transform=a1.transAxes, fontsize=6.5,
+                    weight="bold", color="#334155", va="bottom", zorder=7,
+                    bbox={"boxstyle": "round,pad=0.3", "fc": "white", "ec": "#cbd5e1", "alpha": 0.9})
+            for j, (t, f) in enumerate(zeilen[:8]):
+                a1.text(0.005, 0.015 + 0.042 * (len(zeilen[:8]) - j), t, transform=a1.transAxes, fontsize=6.2,
+                        color=f, va="bottom", zorder=7,
+                        bbox={"boxstyle": "round,pad=0.2", "fc": "white", "ec": "none", "alpha": 0.85})
+    a1.scatter([], [], marker="^", color=GRUEN, label="Long-Signal (hohl = früh)")
+    a1.scatter([], [], marker="v", color=ROT, label="Short-Signal")
+    a1.set_title(titel, fontsize=10, loc="left", pad=16)
+    a1.legend(loc="lower left", bbox_to_anchor=(0, 1.0), fontsize=6.3, ncol=8, frameon=False,
+              borderaxespad=0.1, handlelength=1.6, columnspacing=1.0)
+    a1.grid(alpha=0.18)
+    a1.set_xlim(-1, n + 0.5)
+    _preisschilder(a1, schilder, n)
+    # Unterfenster
+    if "vol" in ax:
+        av = ax["vol"]
+        av.bar(xs, w("v"), color=farbe, width=0.8, alpha=0.6)
+        av.plot(xs, w("vol50"), color="#475569", linewidth=0.8)
+        av.set_ylabel("Vol.", fontsize=7)
+        av.yaxis.set_major_formatter(__import__("matplotlib").ticker.FuncFormatter(
+            lambda v, _: f"{v / 1e9:.1f} Mrd" if v >= 1e9 else f"{v / 1e6:.0f} Mio"))
+    ar = ax["rsi"]
+    ar.plot(xs, w("rsi"), color="#ea580c", linewidth=1)
+    ar.axhspan(70, 100, color=ROT, alpha=0.06)
+    ar.axhspan(0, 30, color=GRUEN, alpha=0.06)
+    for g in (30, 70):
+        ar.axhline(g, color="#94a3b8", linestyle=":", linewidth=0.8)
+    ar.set_ylim(0, 100)
+    ar.set_ylabel("RSI 14", fontsize=7)
+    ar.annotate(f"{w('rsi')[-1]:.0f}", xy=(1, w("rsi")[-1]), xycoords=("axes fraction", "data"), xytext=(4, 0),
+                textcoords="offset points", fontsize=6.5, color="white", va="center", annotation_clip=False,
+                bbox={"boxstyle": "round,pad=0.25", "fc": "#ea580c", "ec": "none"})
+    if "macd" in ax:
+        am = ax["macd"]
+        hist = w("macd") - w("macd_signal")
+        am.bar(xs, hist, color=np.where(hist >= 0, GRUEN, ROT), width=0.8, alpha=0.5)
+        am.plot(xs, w("macd"), color="#1d4ed8", linewidth=0.9, label="MACD")
+        am.plot(xs, w("macd_signal"), color="#f97316", linewidth=0.9, label="Signal")
+        am.axhline(0, color="#94a3b8", linewidth=0.6)
+        am.set_ylabel("MACD", fontsize=7)
+        am.legend(loc="upper left", fontsize=6, frameon=False, ncol=2)
+    if "vix" in ax:
+        ak = ax["vix"]
+        ak.plot(xs, ind["vix"][-n:], color="#7c3aed", linewidth=0.9, label="VIX")
+        ak.plot(xs, ind["vix_oben"][-n:], color="#a78bfa", linewidth=0.7, linestyle="--", label="oberes Band")
+        ak.set_ylabel("VIX", fontsize=7)
+        ak.legend(loc="upper left", fontsize=6, frameon=False, ncol=2)
+    namen = list(ax)
+    for name in namen:
+        ax[name].tick_params(labelsize=7)
+        ax[name].grid(alpha=0.15)
+        if name != namen[-1]:
+            ax[name].tick_params(labelbottom=False)
+    unten = ax[namen[-1]]
+    tick = list(range(0, n, max(1, n // 8)))
+    unten.set_xticks(tick)
+    unten.set_xticklabels([ind["datum"][-n:][i][:10] for i in tick], fontsize=7)
+    datum = ind["datum"][-n:]
+    return [(datum[i][:10], r, sid, st, c[i]) for i, r, sid, st in sig]
 
 
-def chart_png(kerzen, x, richtung, titel):
-    """PNG (bytes) des Charts -> bytes oder None (matplotlib nicht installiert / zu wenige Kerzen)."""
+def chart_png(kerzen, x, richtung, titel, vix=None):
+    """PNG (bytes) des Detail-Charts -> bytes oder None (matplotlib nicht installiert / zu wenige Kerzen)."""
     plt = _mpl()
     if plt is None or not kerzen or len(kerzen) < 60:
         return None
-    fig, (a1, a2) = plt.subplots(2, 1, figsize=(10, 6.2), sharex=True, gridspec_kw={"height_ratios": [3.2, 1]})
-    _chart_zeichnen(a1, a2, kerzen, x, titel)
-    fig.tight_layout()
+    fig = plt.figure(figsize=(11, 9.5))
+    _chart_zeichnen(fig, [0.06, 0.05, 0.83, 0.9], kerzen, x, titel, vix)
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=110)
+    fig.savefig(buf, format="png", dpi=120)
     plt.close(fig)
     return buf.getvalue()
 
 
-def pdf_bericht(d, kerzen=None, x=None):
+def pdf_bericht(d, kerzen=None, x=None, vix=None):
     """A4-PDF: Seite 1 Kopf (LONG gruen / SHORT rot), "Was tun?", Kennzahlen, Guete, Begruendung, Chart;
-    folgende Seiten alle Details. -> bytes oder None (ohne matplotlib)."""
+    Seite 2 Detail-Chart (quer) mit allen Signalen und Indikatoren; Seite 3 Signalliste; danach alle Details.
+    -> bytes oder None (ohne matplotlib)."""
     plt = _mpl()
     if plt is None:
         return None
@@ -360,19 +513,61 @@ def pdf_bericht(d, kerzen=None, x=None):
             w = textwrap.wrap("Warum: " + d["warum"], 105)[:5]
             fig.text(0.06, y, "\n".join(w), fontsize=9, color="#0f172a", va="top")
             y -= 0.017 * len(w) + 0.015
-        if kerzen and len(kerzen) >= 60:
+        mit_chart = bool(kerzen and len(kerzen) >= 60)
+        if mit_chart:
             unten = 0.06
-            hoehe = max(0.2, y - unten - 0.02)
-            a1 = fig.add_axes([0.1, unten + hoehe * 0.27, 0.84, hoehe * 0.7])
-            a2 = fig.add_axes([0.1, unten, 0.84, hoehe * 0.22], sharex=a1)
-            _chart_zeichnen(a1, a2, kerzen, x, "Tageschart (letzte 180 Handelstage)")
-            plt.setp(a1.get_xticklabels(), visible=False)
+            hoehe = max(0.2, y - unten - 0.04)
+            _chart_zeichnen(fig, [0.08, unten, 0.76, hoehe], kerzen, x, "Tageschart (letzte 90 Handelstage) – "
+                            "Detail-Chart auf Seite 2", vix, n=90, detail=False)
         fuss(fig, 1)
         pdf.savefig(fig)
         plt.close(fig)
+        nr = 2
+        if mit_chart:
+            fig = plt.figure(figsize=(HO, B))
+            if d.get("test"):
+                fig.text(0.5, 0.5, "TEST", fontsize=120, color="#f59e0b", alpha=0.12, ha="center", va="center",
+                         rotation=20)
+            fig.text(0.05, 0.965, f"Detail-Chart · {d['titel']}", fontsize=13, weight="bold", color=f, va="top")
+            liste = _chart_zeichnen(fig, [0.05, 0.06, 0.82, 0.83], kerzen, x,
+                                    "Tageskerzen der letzten 130 Handelstage · gelb = Signaltag", vix)
+            fuss(fig, nr)
+            pdf.savefig(fig)
+            plt.close(fig)
+            nr += 1
+            # Signalliste
+            import ti_technik as T
+            liste = sorted(liste, key=lambda z: z[0], reverse=True)[:60]
+            fig = seite()
+            fig.text(0.06, 0.95, "Signale im Chart", fontsize=18, weight="bold", color=f, va="top")
+            fig.text(0.06, 0.92, "Alle Long-/Short-Signale der letzten 130 Handelstage, neueste zuerst. "
+                     "„bestätigt“ = mit Bestätigungskerze, „früh“ = ohne Bestätigung.",
+                     fontsize=8, color="#475569", va="top")
+            yy = 0.89
+            for kx, t in ((0.06, "Datum"), (0.19, "Richtung"), (0.3, "Signal"), (0.66, "Stufe"), (0.8, "Schluss")):
+                fig.text(kx, yy, t, fontsize=8.5, weight="bold", color="#334155", va="top")
+            yy -= 0.02
+            for dt, r, sid, st, kurs in liste:
+                if yy < 0.06:
+                    break
+                fr = GRUEN if r == "long" else ROT
+                fig.text(0.06, yy, dt, fontsize=8, color="#0f172a", va="top")
+                fig.text(0.19, yy, ("▲ " if r == "long" else "▼ ") + r.upper(), fontsize=8, color=fr,
+                         weight="bold", va="top")
+                fig.text(0.3, yy, T.NAMEN.get(sid, sid), fontsize=8, color="#0f172a", va="top")
+                fig.text(0.66, yy, "bestätigt" if st == 2 else "früh", fontsize=8,
+                         color="#0f172a" if st == 2 else "#64748b", va="top")
+                fig.text(0.8, yy, _de(kurs), fontsize=8, color="#0f172a", va="top")
+                yy -= 0.0138
+            if not liste:
+                fig.text(0.06, yy, "Keine Signale im Zeitraum.", fontsize=9, va="top")
+            fuss(fig, nr)
+            pdf.savefig(fig)
+            plt.close(fig)
+            nr += 1
         # Details
         details = d.get("details") or []
-        nr, i = 2, 0
+        i = 0
         while i < len(details):
             fig = seite()
             fig.text(0.06, 0.95, "Details", fontsize=18, weight="bold", color=f, va="top")

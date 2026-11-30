@@ -161,6 +161,9 @@ class Mail(unittest.TestCase):
             self.assertIn("image/png", m.as_string())
             pdf = M.pdf_bericht(M.signal_bericht("einstieg", _eintrag(), "long", "2026-11-27T22:30", True), k, x)
             self.assertTrue(pdf[:5] == b"%PDF-")
+            self.assertGreaterEqual(pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page "), 3)   # Uebersicht, Detail-Chart, Signale
+            vix = [[z[0], 20, 22, 18, 20 + (j % 7), 0] for j, z in enumerate(k)]
+            self.assertTrue(M.chart_png(k, x, "long", "Index", vix)[:4] == b"\x89PNG")
             m2 = M.nachricht(cfg, b, t, h, png, pdf, "NVDA.pdf")
             self.assertIn("application/pdf", m2.as_string())
             self.assertIn("NVDA.pdf", m2.as_string())
