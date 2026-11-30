@@ -190,7 +190,9 @@ def _detail(eintrag, r):
     tech = eintrag.get("technik") or {}
     z = [f"<b>{_e(eintrag['name'])}</b> ({_e(eintrag['symbol'])}) · <b>{r.upper()}</b> · Kurs {_de(tech.get('kurs'))} "
          f"({_e(tech.get('datum'))}) · Marktphase: {_e(tech.get('marktphase'))}",
-         f"Opportunity Score <b>{x['score']}</b> – {_e(_klasse_text(x, r))} (Bewertung, keine Wahrscheinlichkeit) · "
+         f"<b>{_e((x.get('evidenz') or {}).get('text') or 'Evidenz –')}</b>"
+         + (" – " + _e("; ".join((x.get("evidenz") or {}).get("gruende") or [])) if (x.get("evidenz") or {}).get("gruende") else "")
+         + f" · Opportunity Score {x['score']} – {_e(_klasse_text(x, r))} (Bewertung, keine Wahrscheinlichkeit) · "
          f"Entscheidung: {STUFE_ICON.get(ent.get('stufe'), '')} {_e(A.STUFEN.get(ent.get('stufe'), ''))} – "
          f"{_e(ent.get('grund'))}"]
     if mk:
@@ -254,7 +256,8 @@ def _tabelle(zeilen, key):
 def _zeile(e, r):
     x = e[r]
     mk = x.get("marken") or {}
-    return {"Wert": e["name"], "Symbol": e["symbol"], "Richtung": r.upper(), "Score": x["score"],
+    return {"Wert": e["name"], "Symbol": e["symbol"], "Richtung": r.upper(),
+            "Evidenz": (x.get("evidenz") or {}).get("stufe", "–"), "Score": x["score"],
             "Klasse": _klasse_text(x, r), "Stufe": f"{STUFE_ICON.get(x['entscheidung']['stufe'], '')} "
                                             f"{A.STUFEN.get(x['entscheidung']['stufe'], '')}",
             "Setups": ", ".join(f"{s}{'' if st_ == 2 else ' (früh)'}" for s, st_ in x["setups"]) or "–",
@@ -399,6 +402,10 @@ def _bereich_einstellungen(h, einst):
         m = {k: sp[j].toggle(t, value=bool(e[k]), key=P + f"e_{k}") for j, (k, t) in enumerate(
             (("mail_fruehwarnung", "Frühwarnung"), ("mail_einstieg", "Einstiegsalarm"),
              ("mail_invalidierung", "Invalidierung"), ("mail_ausstieg", "Ausstieg")))}
+        gate = st.toggle("Evidenz-Gate: Mails nur bei Evidenzstufe A", value=bool(e.get("evidenz_gate", True)),
+                         key=P + "e_gate",
+                         help="Ein (empfohlen): Einstiegs-, Frühwarn- und Trigger-Mails nur, wenn das Signal "
+                              "historisch geprüft bzw. nach Kosten belegt im Plus ist. Aus: bisherige Regeln.")
         frieren = st.toggle("Trigger-Gewichte einfrieren (keine monatliche Neuberechnung)",
                             value=bool(e.get("gewichte_einfrieren")), key=P + "e_frieren",
                             help="Aus: Gewichte und Schwellen werden zu Monatsbeginn automatisch nur aus der "
@@ -406,11 +413,11 @@ def _bereich_einstellungen(h, einst):
         if st.form_submit_button("Speichern", type="primary"):
             neu = {"score": int(score), "crv": float(crv), "bestaetigungen": int(best), "fruehwarnung_score": int(fw),
                    "beobachtung_score": int(beo), "universum": uni, "indizes": list(indizes),
-                   "gewichte_einfrieren": bool(frieren), **m}
+                   "gewichte_einfrieren": bool(frieren), "evidenz_gate": bool(gate), **m}
             ok, _ = h["aktualisiere"](PFADE["einst"], lambda alt: dict(alt or {}, **neu), {}, "ti: Einstellungen [skip ci]")
             (st.success if ok else st.error)("Gespeichert – gilt ab dem nächsten Scan." if ok else "Speichern fehlgeschlagen")
-    st.caption("Einstiegsalarme bleiben unabhängig von diesen Schwellen gesperrt, solange das Score-Modell für die "
-               "Richtung im Testzeitraum nicht validiert ist.")
+    st.caption("Mit Evidenz-Gate kommen Mails unabhängig von diesen Schwellen nur für Signale der Evidenzstufe A "
+               "(historisch geprüft). Die Schwellen steuern, was im Dashboard als Frühwarnung/Einstieg erscheint.")
 
 
 KURZ = T.NAMEN
@@ -496,6 +503,7 @@ def _bereich_trigger(h, einst):
             r = "short" if z == "SHORT" else "long"
             kz = (m.get("kennzahlen") or {})
             w = m.get("waechter") or {}
+            evl = {rr: TR.evidenz(m.get("trigger"), eb, rr) for rr in ("long", "short")}
             akt = e.get(f"{r}_aktiv") or []
             gegen = e.get("short_aktiv" if r == "long" else "long_aktiv") or []
             zeilen.append({
@@ -506,6 +514,7 @@ def _bereich_trigger(h, einst):
                 "dagegen": ", ".join(_sig_name(a) for a, b in gegen[:3] if b > 0) or "–",
                 "Backtest Long: Trigger / positiv (Basis) / Ø": _kz_text(kz.get("long_alle")),
                 "Backtest Short": _kz_text(kz.get("short_alle")),
+                "Evidenz L/S (nach Kosten)": f"{evl['long']['stufe']} / {evl['short']['stufe']}",
                 "Wächter L/S": f"{(w.get('long') or {}).get('status', '–')} / {(w.get('short') or {}).get('status', '–')}",
                 "Horizont": m.get("horizont", "–"), "Daten ab": (m.get("kerzen_ab") or "–")[:10]})
         st.dataframe(pd.DataFrame(zeilen), hide_index=True, width="stretch", key=P + f"trig_{sym}")
@@ -732,13 +741,13 @@ def seite(h):
                "ist eine Bewertung, keine Erfolgswahrscheinlichkeit. Keine Anlageberatung.")
     modell = KAL.laden(S.AKTIVES_MODELL) or {}
     val = modell.get("validiert") or {}
-    if not any(val.values()):
-        st.markdown('<div class="ti-banner">⛔ <b>Einstiegsalarme gesperrt:</b> Das Score-Modell '
-                    f'{_e(modell.get("version"))} ist im Testzeitraum für keine Richtung validiert. Es gibt nur '
-                    'Frühwarnungen und Beobachtungen (Paper-Trading).</div>', unsafe_allow_html=True)
-    else:
-        st.markdown('<div class="ti-banner ok">Score-Modell validiert für: '
-                    + ", ".join(r for r, v in val.items() if v) + "</div>", unsafe_allow_html=True)
+    st.markdown('<div class="ti-banner">🛡️ <b>Evidenz-Gate aktiv:</b> E-Mails gibt es nur für Signale der '
+                '<b>Evidenzstufe A</b> (historisch geprüft, nach Kosten im Plus). Stufe B (Hinweis) und C (unbelegt) '
+                'erscheinen nur hier im Dashboard. Score-Modell '
+                f'{_e(modell.get("version"))}: '
+                + (("validiert für " + ", ".join(r for r, v in val.items() if v)) if any(val.values())
+                   else "im Testzeitraum nicht validiert – der Score ist nur eine Bewertung")
+                + ".</div>", unsafe_allow_html=True)
     scan, _ = _lesen(h, "scan", {})
     db, _ = _lesen(h, "signale", SIG.leer())
     status, _ = _lesen(h, "status", {})

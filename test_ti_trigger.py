@@ -172,3 +172,32 @@ class Trigger(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Evidenz(unittest.TestCase):
+    def _tr(self, werte, start="2000-01-03", tage=30, r="long"):
+        d = datetime.date.fromisoformat(start)
+        return [{"zeit": (d + datetime.timedelta(days=tage * i)).isoformat(), "richtung": r, "ergebnis": w}
+                for i, w in enumerate(werte)]
+
+    def test_stufen_nach_kosten(self):
+        gut = self._tr([0.03, 0.01, 0.02, -0.01, 0.025] * 6)
+        self.assertEqual(TR.evidenz(gut, "1d", "long")["stufe"], "A")
+        knapp = self._tr([0.0011, 0.0009] * 15)                       # brutto im Plus, nach 0,1 % Kosten nicht
+        self.assertEqual(TR.evidenz(knapp, "1d", "long")["stufe"], "C")
+        wenige = self._tr([0.03, 0.02, 0.01])
+        self.assertEqual(TR.evidenz(wenige, "1d", "long")["stufe"], "B")
+        self.assertEqual(TR.evidenz(gut, "1d", "short")["stufe"], "C")
+        # ueberlappende Trigger (alle 5 Tage) zaehlen auf Tagesebene nur einmal je 28 Tage
+        dicht = self._tr([0.02] * 60, tage=5)
+        self.assertLess(TR.evidenz(dicht, "1d", "long")["n"], 12)
+
+    def test_echtes_modell_dax_ndx(self):
+        import json
+        import os
+        pfad = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ti_modelle", "trigger_modell.json")
+        m = json.load(open(pfad, encoding="utf-8"))
+        ndx_s = TR.evidenz(m["indizes"]["^NDX"]["ebenen"]["1d"]["trigger"], "1d", "short")
+        self.assertEqual(ndx_s["stufe"], "C")                          # Audit: NDX Tag Short negativ
+        dax_l = TR.evidenz(m["indizes"]["^GDAXI"]["ebenen"]["1d"]["trigger"], "1d", "long")
+        self.assertEqual(dax_l["stufe"], "A")                          # Audit: einzige Kombination mit KI > 0

@@ -123,6 +123,51 @@ def alarm_pruefen(b, liquide=True, daten_ok=True, a=None):
     return not fehlt, fehlt
 
 
+# ---------------------------------------------------------------------------------------------------- Evidenz
+# Evidenzstufe statt Score als Hauptaussage (Audit P0-2):
+#   A = historisch geprueft: validiertes Kombi-Signal (Lern- und Testzeitraum getrennt bestanden)
+#   B = Hinweis: ein bestaetigtes Setup war im Lern- UND Testzeitraum im Plus (mind. 30 Trades) oder die historisch
+#       vergleichbaren Lagen sind statistisch auffaellig - aber nicht streng validiert
+#   C = unbelegt
+# E-Mails fuer Einstieg/Fruehwarnung nur bei Stufe A (Evidenz-Gate, Audit P0-1; abschaltbar: einst["evidenz_gate"]).
+EVIDENZ_TEXT = {"A": "Evidenz A – historisch geprüft", "B": "Evidenz B – Hinweis, nicht validiert",
+                "C": "Evidenz C – unbelegt"}
+_SETUP_STAT = {}
+
+
+def setup_statistik_laden():
+    if "d" not in _SETUP_STAT:
+        import json
+        import os
+        pfad = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ti_modelle", "setup_statistik.json")
+        try:
+            with open(pfad, encoding="utf-8") as f:
+                _SETUP_STAT["d"] = json.load(f).get("setups") or {}
+        except (OSError, ValueError):
+            _SETUP_STAT["d"] = {}
+    return _SETUP_STAT["d"]
+
+
+def evidenz(setups_liste, kombis=None, hist_validiert=False, stat=None):
+    """-> {"stufe": "A"|"B"|"C", "text", "gruende": [...]}"""
+    if kombis:
+        return {"stufe": "A", "text": EVIDENZ_TEXT["A"],
+                "gruende": ["validiertes Kombi-Signal: " + "; ".join(k["text"] for k in kombis[:2])]}
+    stat = setup_statistik_laden() if stat is None else stat
+    gruende = []
+    for sid, stufe in setups_liste or []:
+        if stufe != 2:
+            continue
+        a = (stat.get(sid) or {}).get("alle") or {}
+        lern, test = a.get("bestaetigt_lern") or {}, a.get("bestaetigt_test") or {}
+        if (test.get("trades") or 0) >= 30 and (test.get("mittel_r") or 0) > 0 and (lern.get("mittel_r") or 0) > 0:
+            gruende.append(f"{sid}: Test ab 2019 {test['trades']} Trades, Ø {test['mittel_r']:+.2f} R")
+    if hist_validiert:
+        gruende.append("vergleichbare historische Lagen statistisch auffällig")
+    stufe = "B" if gruende else "C"
+    return {"stufe": stufe, "text": EVIDENZ_TEXT[stufe], "gruende": gruende}
+
+
 def kosten(klasse_wert):
     return H.KOSTEN.get(klasse_wert, 0.002)
 

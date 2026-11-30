@@ -352,13 +352,22 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
                 for eb in TR.EBENEN]:
             if jetzt_z != vorher_z and vorher_z is not None:
                 wechsel.append({"zeit": aus["zeit"], "index": sym, "ebene": art, "von": vorher_z, "zu": jetzt_z})
+        gate = einst.get("evidenz_gate", True)
+        ev = {eb: {r: TR.evidenz(((mi.get("ebenen") or {}).get(eb) or {}).get("trigger"), eb, r)
+                   for r in ("long", "short")} for eb in TR.EBENEN}
+        aus["indizes"][sym]["evidenz"] = ev
+        kf = (mi.get("konfluenz") or {}).get("kennzahlen") or {}
         if g in ("BUY", "SHORT") and g != vorher.get("gesamt"):
-            plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Gesamt", jetzt))
+            kg = kf.get(f"{'long' if g == 'BUY' else 'short'}_ergebnis_1d") or {}
+            # Gesamt-Trigger: im Backtest bisher zu selten (n < 20) -> mit Evidenz-Gate keine Mail
+            if not gate or (kg.get("n") or 0) >= TR.EVIDENZ_MIN_N and (kg.get("mittel") or 0) > 0:
+                plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Gesamt", jetzt))
         d1 = ebenen["1d"]["zustand"]
-        w1 = ((((mi.get("ebenen") or {}).get("1d") or {}).get("waechter") or {}).get(
-            "long" if d1 == "BUY" else "short") or {}).get("status")
-        # Tages-Mail nur, wenn der Waechter die Richtung auf der Tagesebene als zuverlaessig fuehrt
-        if (d1 in ("BUY", "SHORT") and w1 == "zuverlässig"
+        r1 = "long" if d1 == "BUY" else "short"
+        w1 = ((((mi.get("ebenen") or {}).get("1d") or {}).get("waechter") or {}).get(r1) or {}).get("status")
+        # Tages-Mail: mit Evidenz-Gate nur bei Evidenzstufe A (nach Kosten belegt), sonst wie bisher per Waechter
+        belegt = ev["1d"][r1]["stufe"] == "A" if gate else w1 == "zuverlässig"
+        if (d1 in ("BUY", "SHORT") and belegt
                 and d1 != ((vorher.get("ebenen") or {}).get("1d") or {}).get("zustand")):
             plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Tag", jetzt))
     verlauf = ((alt.get("verlauf") or []) + wechsel)[-1000:]
@@ -397,7 +406,9 @@ def _trigger_mail(sym, d, mi, art, jetzt):
              "kacheln": [("Ebenen aktiv", f"{d.get('gesamt_anzahl', '–')} / 5"),
                          ("Backtest-Fälle", str(kf.get("n", 0))), ("davon positiv", _q(kf.get("quote"))),
                          ("Ø Ergebnis", _p(kf.get("mittel")))],
-             "guete": ("grau", "Kennzahlen: Gesamt-Trigger im Backtest seit 2011, bis Schluss nächster Handelstag"),
+             "guete": (("gruen" if (d.get("evidenz") or {}).get("1d", {}).get(r, {}).get("stufe") == "A" else "gelb"),
+                       ((d.get("evidenz") or {}).get("1d", {}).get(r, {}).get("text") or "Evidenz unbekannt")
+                       + " (Tagesebene, nicht überlappende Trigger seit 1990)"),
              "warum": "; ".join(dict.fromkeys(T_name(x) for eb in TR.EBENEN for x, _ in
                                                ((d["ebenen"].get(eb) or {}).get(f"{r}_aktiv") or [])[:3])) or None,
              "details": [(eb, zl.split(": ", 1)[1]) for eb, zl in zip(TR.EBENEN, zeilen)] + [("Dashboard", M.link(sym, r))],

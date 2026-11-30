@@ -227,6 +227,43 @@ def kennzahlen(trigger, y, datum, beginn):
     return aus
 
 
+KOSTEN_EBENE = {"1d": 0.001}                          # je Trade hin und zurueck (Index-CFD/ETF), intraday 0,05 %
+EVIDENZ_MIN_N = 20
+
+
+def evidenz(trigger, ebene, richtung):
+    """Evidenz-Gate (Audit P0-1): Ergebnis je Trigger NACH Kosten, nur nicht ueberlappende Trigger (Tag: mind.
+    28 Kalendertage Abstand, intraday: Horizont), untere Grenze des einseitigen 90-%-Konfidenzintervalls.
+    A = n >= 20 und Untergrenze > 0, B = Durchschnitt > 0, C = sonst. -> dict"""
+    import datetime as _dt
+    import math
+    k = KOSTEN_EBENE.get(ebene, 0.0005)
+    abstand = _dt.timedelta(days=28) if ebene == "1d" else _dt.timedelta(minutes=HORIZONT[ebene] * int(ebene[:-1]))
+    werte, letzt = [], None
+    for x in trigger or []:
+        if x.get("richtung") != richtung or x.get("ergebnis") is None:
+            continue
+        try:
+            t = _dt.datetime.fromisoformat(str(x["zeit"])[:16])
+        except ValueError:
+            continue
+        if letzt is not None and t - letzt < abstand:
+            continue
+        letzt = t
+        werte.append(float(x["ergebnis"]) - k)
+    n = len(werte)
+    if n < 2:
+        return {"stufe": "C", "n": n, "mittel": None, "unten": None, "kosten": k,
+                "text": "Evidenz C – zu wenige Trigger"}
+    m = sum(werte) / n
+    sd = math.sqrt(sum((w - m) ** 2 for w in werte) / (n - 1))
+    unten = m - 1.645 * sd / math.sqrt(n)
+    stufe = "A" if n >= EVIDENZ_MIN_N and unten > 0 else "B" if m > 0 else "C"
+    text = {"A": "Evidenz A – nach Kosten belegt im Plus", "B": "Evidenz B – im Plus, aber nicht gesichert",
+            "C": "Evidenz C – nach Kosten nicht im Plus"}[stufe]
+    return {"stufe": stufe, "n": n, "mittel": m, "unten": unten, "kosten": k, "text": text}
+
+
 def waechter(trigger, kz):
     """Trefferquote der letzten WAECHTER_N Trigger je Richtung gegen die Basisquote -> dict."""
     aus = {}

@@ -150,14 +150,33 @@ class Agenten(unittest.TestCase):
         self.assertEqual(A.chief(bew, ris_ok, aud_ok, e, True, True)["stufe"], "einstieg")
         self.assertEqual(A.chief(bew, {"veto": True, "gruende": ["x"]}, aud_ok, e, True, True)["stufe"], "beobachtung")
         # Modell nicht validiert, sonst alles erfuellt: Fruehwarnung per Mail (ausdruecklich gekennzeichnet), kein Einstieg
-        nicht = A.chief(bew, ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert"]}, e, True, True)
+        nicht = A.chief(bew, ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert"]}, dict(e, evidenz_gate=False),
+                        True, True)
         self.assertEqual((nicht["stufe"], nicht["email"]), ("fruehwarnung", True))
+        # Evidenz-Gate (Standard): ohne Evidenzstufe A keine Mail, Stufe bleibt im Dashboard sichtbar
+        gesperrt = A.chief(bew, ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert"]}, e, True, True)
+        self.assertEqual((gesperrt["stufe"], gesperrt["email"]), ("fruehwarnung", False))
+        self.assertIn("Evidenzstufe A", gesperrt["grund"])
+        ev_a = {"stufe": "A", "text": "x", "gruende": []}
+        self.assertTrue(A.chief(bew, ris_ok, aud_ok, e, True, True, None, ev_a)["email"])
+        self.assertFalse(A.chief(bew, ris_ok, aud_ok, e, True, True, None, dict(ev_a, stufe="B"))["email"])
         weitere = A.chief(bew, ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert", "Stop falsch"]}, e, True, True)
         self.assertEqual((weitere["stufe"], weitere["email"]), ("fruehwarnung", False))
         schwach = A.chief(dict(bew, crv=2.0), ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert"]}, e, True, True)
         self.assertFalse(schwach["email"])
         self.assertNotEqual(A.chief(bew, ris_ok, aud_ok, e, True, False)["stufe"], "einstieg")   # Daten veraltet
         self.assertEqual(A.chief(dict(bew, score=50), ris_ok, aud_ok, e, True, True)["stufe"], "kein")
+
+    def test_evidenzstufe(self):
+        stat = {"L_spring": {"alle": {"bestaetigt_lern": {"mittel_r": 0.1}, "bestaetigt_test": {"trades": 78,
+                                                                                               "mittel_r": 0.14}}},
+                "L_struktur": {"alle": {"bestaetigt_lern": {"mittel_r": -0.1}, "bestaetigt_test": {"trades": 300,
+                                                                                                  "mittel_r": 0.3}}}}
+        self.assertEqual(A.S.evidenz([("L_spring", 2)], [{"text": "k"}], False, stat)["stufe"], "A")
+        self.assertEqual(A.S.evidenz([("L_spring", 2)], None, False, stat)["stufe"], "B")
+        self.assertEqual(A.S.evidenz([("L_spring", 1)], None, False, stat)["stufe"], "C")      # nur frueh
+        self.assertEqual(A.S.evidenz([("L_struktur", 2)], None, False, stat)["stufe"], "C")    # Lernzeitraum im Minus
+        self.assertEqual(A.S.evidenz([], None, True, stat)["stufe"], "B")
 
     def test_supervisor_faengt_fehler(self):
         sup = A.Supervisor()
