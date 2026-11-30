@@ -24,7 +24,8 @@ import ui_stil as UI
 P = "ti_"
 PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/status.json",
          "einst": "state/ti/einstellungen.json", "symbole": "state/ti/symbole.json", "mails": "state/ti/mails.json",
-         "trigger": "state/ti/trigger.json", "trigger_modell": "state/ti/trigger_modell.json"}
+         "trigger": "state/ti/trigger.json", "trigger_modell": "state/ti/trigger_modell.json",
+         "asio": "state/ti/asio_log.json"}
 ZEITRAUM = {"6 Monate": 126, "1 Jahr": 252, "3 Jahre": 756, "5 Jahre": 1260, "Max": 0}
 BEREICHE = ["Signalübersicht", "Trigger", "Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
             "Einstellungen"]
@@ -583,6 +584,29 @@ UEB_ZEITRAUM = {"1 Woche": 7, "1 Monat": 31, "3 Monate": 92, "1 Jahr": 366, "All
 EV_FARBE = {"A": "#15803d", "B": "#ca8a04", "C": "#b91c1c"}
 
 
+@st.cache_data(show_spinner=False)
+def _rekonstruktion():
+    import ti_asio as ASIO
+    d = ASIO.rekonstruktion_laden() or {}
+    return {"erstellt": d.get("erstellt"), "hinweis": d.get("hinweis"), "faelle": d.get("faelle") or []}
+
+
+def _klassen_index(sym, log):
+    """(ebene, kerze, richtung) -> Klasse nach Regeln v1 (Rekonstruktion + Live-Log)."""
+    import ti_asio as ASIO
+    aus = {(f["ebene"], str(f["kerze"])[:16], f["richtung"]): f["klasse"] for f in _rekonstruktion()["faelle"]
+           if f["index"] == sym}
+    for s in ASIO.stand(log).values():
+        d = s["signal"]
+        if d["index"] == sym:
+            aus[(d["ebene"], str(d.get("kerze"))[:16], d["richtung"])] = (s["ende"] or {}).get("klasse") or "offen"
+    return aus
+
+
+KLASSE_ICON = {"erfolgreich": "✅ erfolgreich", "teilweise erfolgreich": "◐ teilweise", "neutral": "➖ neutral",
+               "fehlerhaft": "❌ fehlerhaft", "nicht bewertbar": "❔ nicht bewertbar", "offen": "⏳ offen"}
+
+
 def signal_liste(sym, mi, live, ein):
     """Alle Trigger eines Index ueber alle Ebenen: Backtest (Walk-Forward, mit Ergebnis) + live erkannte Wechsel
     seit Start des Hintergrunddienstes. -> Liste von dicts, neueste zuerst."""
@@ -712,6 +736,8 @@ def _bereich_signaluebersicht(h, einst):
                "Schnitt im Plus), rot C (früher im Schnitt im Minus). Maus/Finger auf einen Punkt: Details.")
 
     # 4) Liste
+    asio_log, _ = _lesen(h, "asio", {})
+    kl = _klassen_index(sym, asio_log)
     hz = {eb: TR.HALTEDAUER[eb].replace("ca. ", "") for eb in TR.EBENEN}
     df = pd.DataFrame([{"Zeit": x["zeit"].replace("T", " "), "Ebene": TR.EBENE_NAME[x["ebene"]],
                         "Richtung": TRIG_ICON["BUY" if x["richtung"] == "long" else "SHORT"], "Kurs": _de(x["kurs"]),
@@ -721,6 +747,8 @@ def _bereich_signaluebersicht(h, einst):
                                             if x["ergebnis"] is not None else "offen / live"),
                         "bester / schlechtester Zwischenstand": (f"{_pct(x['mfe'], 2)} / {_pct(x['mae'], 2)}"
                                                                  if x["mfe"] is not None else "–"),
+                        "Bewertung (Regeln v1)": KLASSE_ICON.get(kl.get((x["ebene"], x["zeit"][:16], x["richtung"])),
+                                                                 "–"),
                         "Evidenz": x["evidenz"], "Quelle": x["quelle"]} for x in liste])
     st.dataframe(df, hide_index=True, width="stretch", key=P + "ueb_liste", height=min(560, 40 + 35 * len(df)))
     n = len([x for x in liste if x["ergebnis"] is not None])
@@ -728,6 +756,56 @@ def _bereich_signaluebersicht(h, einst):
     st.caption(f"{len(liste)} Trigger im Zeitraum · davon {n} mit bekanntem Ergebnis, {pos} im Plus. Ergebnis = "
                "Kursveränderung in Signalrichtung bis zum Ende der Haltedauer (ohne Kosten). Backtest = Walk-Forward "
                "nur mit damals bekannten Daten; live = vom Hintergrunddienst erkannt. Keine Anlageberatung.")
+    _asio_bereich(sym, asio_log, live)
+
+
+def _asio_bereich(sym, log, live):
+    """ASIO Etappe 1: Signal-Log mit Nachkontrolle + rueckwirkende Bewertung aller Trigger (Regeln v1)."""
+    import pandas as pd
+    import ti_asio as ASIO
+    import ti_trigger as TR
+    st.markdown("#### Signal-Log & Nachkontrolle (ASIO)")
+    herz = (live or {}).get("asio") or {}
+    ok, nr = SIG.kette_pruefen(log or SIG.leer())
+    st.caption(f"Letzter Agentenlauf: {_zeit(herz.get('zeit'))} · neu registriert {herz.get('neu', '–')} · "
+               f"Prüfungen {herz.get('pruefungen', '–')} · offene Signale {herz.get('offen', '–')} · Log "
+               + ("unverändert (Hash-Kette ok)" if ok else f"⚠️ ab Eintrag {nr} verändert")
+               + (f" · ⚠️ {herz['fehler']}" if herz.get("fehler") else "")
+               + " · Regeln v1: Ergebnis ab Eröffnung der Folgekerze, erfolgreich ≥ +Band, fehlerhaft ≤ −Band "
+                 "(Band 5m 0,05 % · 15m 0,08 % · 30m 0,10 % · 60m 0,15 % · Tag 0,50 %).")
+    z = [x for x in ASIO.zeilen(log) if x["index"] == sym]
+    if z:
+        df = pd.DataFrame([{**{k: v for k, v in x.items() if k not in ("id", "index")},
+                            "ebene": TR.EBENE_NAME.get(x["ebene"], x["ebene"]),
+                            "klasse": KLASSE_ICON.get(x["klasse"], x["klasse"]),
+                            **{k: _pct(v, 2) for k, v in x.items() if k.startswith("nach ") and v is not None},
+                            "mfe": _pct(x["mfe"], 2) if x["mfe"] is not None else "–",
+                            "mae": _pct(x["mae"], 2) if x["mae"] is not None else "–"} for x in z])
+        st.dataframe(df, hide_index=True, width="stretch", key=P + "asio_log", height=min(420, 40 + 35 * len(df)))
+        st.download_button("Signal-Log als CSV", df.to_csv(index=False).encode("utf-8"), f"asio_log_{sym}.csv",
+                           "text/csv", key=P + "asio_csv", icon=":material/download:")
+    else:
+        st.caption("Noch keine live registrierten Signale für diesen Index – der Hintergrunddienst protokolliert ab "
+                   "jetzt jeden neuen Trigger (ausgegeben oder gefiltert).")
+    rk = _rekonstruktion()
+    faelle = [f for f in rk["faelle"] if f["index"] == sym and f["klasse"] != "offen"]
+    if faelle:
+        zf = ASIO.zusammenfassen(faelle)
+        zeilen = []
+        for eb in TR.EBENEN:
+            for r_ in ("long", "short"):
+                v = zf.get((eb, r_))
+                if not v:
+                    continue
+                zeilen.append({"Ebene": TR.EBENE_NAME[eb], "Richtung": r_.upper(), "Trigger": v["n"],
+                               "✅ erfolgreich": v["erfolgreich"], "◐ teilweise": v["teilweise erfolgreich"],
+                               "➖ neutral": v["neutral"], "❌ fehlerhaft": v["fehlerhaft"],
+                               "Erfolgsquote": _q(v["quote"]), "Ø Ergebnis": _pct(v["mittel"], 3)})
+        st.markdown("**Rückwirkende Prüfung aller früheren Trigger (Regeln v1)**")
+        st.dataframe(pd.DataFrame(zeilen), hide_index=True, width="stretch", key=P + "asio_rekon")
+        st.caption(f"{len(faelle)} rekonstruierte Trigger · {rk.get('hinweis') or ''} · erstellt "
+                   f"{_zeit(rk.get('erstellt'))}. Aufeinanderfolgende Trigger derselben Marktbewegung sind nicht "
+                   "unabhängig – die Zahlen sind beschreibend, kein Wahrscheinlichkeitsnachweis.")
 
 
 def _kz_text(k, basis=True):

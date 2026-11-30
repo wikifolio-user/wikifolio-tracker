@@ -206,8 +206,11 @@ class FakeSpeicher:
         return copy.deepcopy(self.d.get(p, default))
 
     def aktualisieren(self, p, f, default, text):
-        self.d[p] = f(copy.deepcopy(self.d.get(p, default)))
-        return True, self.d[p]
+        neu = f(copy.deepcopy(self.d.get(p, default)))
+        if neu is None:                                   # wie github_store: None = nichts schreiben
+            return True, self.d.get(p, default)
+        self.d[p] = neu
+        return True, neu
 
     def liste(self, ordner):
         return []

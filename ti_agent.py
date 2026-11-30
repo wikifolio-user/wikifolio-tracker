@@ -24,6 +24,7 @@ import requests
 import config
 import github_store
 import ti_agenten as A
+import ti_asio as ASIO
 import ti_daten as TD
 import ti_kalibrierung as KAL
 import ti_mail as M
@@ -333,6 +334,8 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
     aus = {"zeit": jetzt.isoformat(timespec="seconds"), "modell_stand": tm.get("stand"), "modell_neu": neu,
            "indizes": {}}
     plan, wechsel = [], []
+    asio_kerzen, asio_neu = {}, []                        # ASIO: Kerzen fuer die Nachkontrolle, neue Signale
+    vers = ASIO.versionen(einst, tm.get("stand"))
     auswahl = [s_ for s_ in (einst.get("indizes") or list(I.INDIZES)) if s_ in I.INDIZES]
     for sym in auswahl:
         mi = ((tm.get("indizes") or {}).get(sym)) or {}
@@ -343,7 +346,9 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
                 fg = TR.fg_reihe([x[0] for x in k], fv) if fv else None
                 ebenen[eb] = TR.live(k, eb, (mi.get("ebenen") or {}).get(eb), kerzen.get("^VIX"), fg)
             else:
-                ebenen[eb] = TR.live(I.yahoo_intraday(sym, eb, get, jetzt), eb, (mi.get("ebenen") or {}).get(eb))
+                k = I.yahoo_intraday(sym, eb, get, jetzt)
+                ebenen[eb] = TR.live(k, eb, (mi.get("ebenen") or {}).get(eb))
+            asio_kerzen[(sym, eb)] = k
             ebenen[eb].pop("zustaende", None)
         g, anz = TR.gesamt(ebenen)
         aus["indizes"][sym] = {"name": I.INDIZES[sym]["name"], "ebenen": ebenen, "gesamt": g, "gesamt_anzahl": anz}
@@ -388,6 +393,24 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
                 ok = eb == "1d" and w == "zuverlässig"
             if ok and not _kuerzlich_gemeldet(mails_alt, f"trigger:{sym}:{eb}:{r}", jetzt, eb):
                 neu_eb.append(eb)
+        # ASIO: jeden neuen BUY/SHORT-Trigger registrieren - ausgegeben (Mail) oder gefiltert (nur protokolliert)
+        reg = ASIO.regime(kerzen.get(sym), kerzen.get("^VIX"))
+        for eb in TR.EBENEN:
+            z = ebenen[eb]["zustand"]
+            if z not in ("BUY", "SHORT") or z == ((vorher.get("ebenen") or {}).get(eb) or {}).get("zustand") \
+                    or not ebenen[eb].get("zeit"):
+                continue
+            r = "long" if z == "BUY" else "short"
+            if eb in neu_eb:
+                status, grund = "ausgegeben", "Mail"
+            elif gate and not TR.stufe_erlaubt(ev[eb][r]["stufe"], mindest):
+                status, grund = "gefiltert", f"Evidenz {ev[eb][r]['stufe']} unter Mindeststufe {mindest}"
+            else:
+                status, grund = "gefiltert", "Flattersperre oder Regel ohne Gate"
+            k_ = TR.kosten_aus(einst, eb)
+            asio_neu.append((ASIO.signal_id(sym, eb, ebenen[eb]["zeit"], r), ASIO.signal_daten(
+                sym, I.INDIZES[sym]["name"], eb, ebenen[eb], r, ev[eb][r], status, grund, einst, vers, reg, jetzt,
+                0.0 if k_ is None else k_)))
         # mehrere Ebenen im selben Lauf -> eine Sammelmail je Index (weniger Mails, alles auf einen Blick)
         if len(neu_eb) == 1:
             plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Tag" if neu_eb[0] == "1d" else neu_eb[0],
@@ -396,8 +419,37 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
             plan.append(_sammel_mail(sym, aus["indizes"][sym], mi, neu_eb, jetzt))
     verlauf = ((alt.get("verlauf") or []) + wechsel)[-1000:]
     aus["verlauf"] = verlauf
+    aus["asio"] = asio_lauf(sp, asio_neu, asio_kerzen, jetzt)
     sp.aktualisieren(PFADE["trigger"], lambda _: json.loads(json.dumps(aus, default=float)), {}, "Trigger")
     return aus, [p for p in plan if p]
+
+
+def asio_lauf(sp, neue_signale, kerzen, jetzt):
+    """ASIO Etappe 1: neue Signale registrieren und offene Signale nachkontrollieren (append-only, Hash-Kette).
+    -> Herzschlag {"zeit", "neu", "pruefungen", "offen", "fehler"}"""
+    herz = {"zeit": jetzt.isoformat(timespec="seconds"), "neu": 0, "pruefungen": 0, "offen": None, "fehler": None}
+
+    def aendern(alt):
+        log = alt if isinstance(alt, dict) and isinstance(alt.get("eintraege"), list) else SIG.leer()
+        ok, nr = SIG.kette_pruefen(log)
+        if not ok:
+            raise SIG.KettenFehler(f"ASIO-Log ab Eintrag {nr} verändert – Schreiben verweigert")
+        neu = ASIO.registrieren(log, neue_signale)
+        zwischen = SIG.anhaengen(log, neu, herz["zeit"]) if neu else log
+        pr = ASIO.nachkontrolle(zwischen, kerzen, jetzt)
+        herz["neu"], herz["pruefungen"] = len(neu), len(pr)
+        fertig = SIG.anhaengen(zwischen, pr, herz["zeit"]) if pr else zwischen
+        herz["offen"] = sum(1 for s in ASIO.stand(fertig).values() if not s["ende"])
+        return fertig if (neu or pr) else None          # nichts Neues -> kein Schreibvorgang
+    try:
+        sp.aktualisieren(ASIO.PFAD, aendern, SIG.leer(), "ASIO-Log")
+    except SIG.KettenFehler as ex:                 # manipuliertes Log: nichts schreiben, Stoerung melden
+        herz["fehler"] = str(ex)
+        log.error(f"ASIO: {ex}")
+    except Exception as ex:
+        herz["fehler"] = type(ex).__name__
+        log.warning(f"ASIO: {type(ex).__name__}: {ex}")
+    return herz
 
 
 def _kuerzlich_gemeldet(log, sid, jetzt, eb):
