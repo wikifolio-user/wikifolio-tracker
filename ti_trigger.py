@@ -45,14 +45,43 @@ WAECHTER_N = 30
 ZUSTAENDE = {1: "BUY", -1: "SHORT", 2: "UNEINHEITLICH", 0: "ABWARTEN"}
 
 
+# ---------------------------------------------------------------------------------------------------- Varianten
+CHAMPION = {"quantil": 0.97, "daempfung": 30, "ohne": []}
+AUSSCHLUSS = set()                     # Indikatorfamilien, die eine Variante weglaesst (ASIO Champion/Challenger)
+
+
+def familie(name):
+    return "fear_greed" if str(name).startswith("FG_") else T.FAMILIE.get(name, "sonstige")
+
+
+class parameter:
+    """Kontext fuer eine Modellvariante: with parameter({"quantil": 0.95, "daempfung": 10, "ohne": ["momentum"]}):
+    Die Werte gelten nur innerhalb des Blocks (danach wieder Champion-Standard)."""
+
+    def __init__(self, p):
+        self.p = dict(CHAMPION, **(p or {}))
+
+    def __enter__(self):
+        global QUANTIL, DAEMPFUNG, AUSSCHLUSS
+        self.alt = (QUANTIL, DAEMPFUNG, AUSSCHLUSS)
+        QUANTIL, DAEMPFUNG, AUSSCHLUSS = float(self.p["quantil"]), float(self.p["daempfung"]), set(self.p["ohne"])
+        return self
+
+    def __exit__(self, *a):
+        global QUANTIL, DAEMPFUNG, AUSSCHLUSS
+        QUANTIL, DAEMPFUNG, AUSSCHLUSS = self.alt
+        return False
+
+
 # ---------------------------------------------------------------------------------------------------- Signale
 def signal_matrix(ind, s, fg=None):
-    """-> (namen_long, M_long, namen_short, M_short): bool-Matrizen Kerzen x Signale (aktiv ab frueher Stufe)."""
-    nl = [x for x in T.LONG]
-    ns = [x for x in T.SHORT]
+    """-> (namen_long, M_long, namen_short, M_short): bool-Matrizen Kerzen x Signale (aktiv ab frueher Stufe).
+    Familien in AUSSCHLUSS fehlen (Variante ohne diese Indikatoren)."""
+    nl = [x for x in T.LONG if familie(x) not in AUSSCHLUSS]
+    ns = [x for x in T.SHORT if familie(x) not in AUSSCHLUSS]
     ml = np.stack([s[x] >= 1 for x in nl], axis=1)
     ms = np.stack([s[x] >= 1 for x in ns], axis=1)
-    if fg is not None:                                      # CNN Fear & Greed (nur Tagesebene, ab 2021)
+    if fg is not None and "fear_greed" not in AUSSCHLUSS:  # CNN Fear & Greed (nur Tagesebene, ab 2021)
         with np.errstate(invalid="ignore"):
             ml = np.column_stack([ml, np.nan_to_num(fg, nan=50) < 25])
             ms = np.column_stack([ms, np.nan_to_num(fg, nan=50) > 75])
@@ -397,7 +426,7 @@ def modell(ergebnisse_je_index, konf_je_index, stand):
     """Backtest-Ergebnisse -> JSON-faehiges Modell (aktuelle Gewichte/Schwellen je Index und Ebene + Pruefergebnis)."""
     aus = {"stand": stand, "erstellt": datetime.date.today().isoformat(), "regeln": {
         "horizont": HORIZONT, "daempfung": DAEMPFUNG, "quantil": QUANTIL, "konfluenz": KONFLUENZ, "teilung": TEILUNG,
-        "waechter_n": WAECHTER_N}, "indizes": {}}
+        "waechter_n": WAECHTER_N, "ohne": sorted(AUSSCHLUSS)}, "indizes": {}}
     for sym, erg in ergebnisse_je_index.items():
         aus["indizes"][sym] = {"ebenen": {eb: zusammenfassung(e) for eb, e in erg.items()},
                                "konfluenz": _konf_json(konf_je_index.get(sym))}

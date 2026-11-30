@@ -379,6 +379,23 @@ class Oberflaeche(unittest.TestCase):
         self.assertEqual(at.session_state["_speicher"][LZ.PFAD]["muster"][LZ.schluessel("^GDAXI", "1d", "long")]
                          ["status"], "validiert")
         self.assertEqual(SIG.kette_pruefen(at.session_state["_speicher"][LZ.LOG_PFAD]), (True, None))
+        import ti_asio_challenger as CC
+        reg = CC.leeres_register()
+        reg["kandidaten"]["q095"] = {"status": "freigabefähig", "text": "lockerer", "zweck": "z", "params":
+                                     {"quantil": 0.95}, "filter": None, "regeln": [[1, "Daten", True, "ok"]],
+                                     "kurz": {"holdout_champion": 0.0001, "holdout_challenger": 0.001, "p": 0.01},
+                                     "modell_pfad": f"{CC.MODELL_ORDNER}/q095.json"}
+        at.session_state["_speicher"][CC.REGISTER] = reg
+        at.session_state["_speicher"]["state/ti/trigger_modell.json"] = {"stand": "x", "indizes": {}}
+        at.run()
+        at.button(key="ti_cc_ok_q095").click().run()
+        self.assertFalse(at.exception)
+        sp_ = at.session_state["_speicher"]
+        self.assertEqual(sp_[CC.REGISTER]["aktiv"]["id"], "q095")
+        self.assertIn(f"{CC.MODELL_ORDNER}/sicherung_champion.json", sp_)          # Wiederherstellungspunkt
+        at.button(key="ti_cc_zurueck").click().run()
+        self.assertEqual(at.session_state["_speicher"][CC.REGISTER]["aktiv"]["id"], "champion")
+        self.assertEqual(SIG.kette_pruefen(at.session_state["_speicher"][CC.OPT_LOG]), (True, None))
         at.selectbox(key="ti_q_art").set_value("hauptsignal").run()
         at.segmented_control(key="ti_q_idx").set_value("^GDAXI").run()
         self.assertFalse(at.exception)
