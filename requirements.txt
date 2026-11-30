@@ -9,5 +9,6 @@ pytz==2026.5
 tzdata==2026.5
 beautifulsoup4==4.15.0
 reportlab==5.0.1
+matplotlib==3.10.8   # ASIO-Monatsbericht als PDF in der App (wie im Workflow)
 openpyxl==3.1.5
 yfinance==1.7.0      # Investoren-Checks: Bilanzdaten je Aktie (kostenlos, Yahoo Finance)
