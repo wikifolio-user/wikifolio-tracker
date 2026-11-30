@@ -25,7 +25,8 @@ P = "ti_"
 PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/status.json",
          "einst": "state/ti/einstellungen.json", "symbole": "state/ti/symbole.json", "mails": "state/ti/mails.json",
          "trigger": "state/ti/trigger.json", "trigger_modell": "state/ti/trigger_modell.json",
-         "asio": "state/ti/asio_log.json"}
+         "asio": "state/ti/asio_log.json", "asio_lz": "state/ti/asio_status.json",
+         "asio_lz_log": "state/ti/asio_aenderungen.json"}
 ZEITRAUM = {"6 Monate": 126, "1 Jahr": 252, "3 Jahre": 756, "5 Jahre": 1260, "Max": 0}
 BEREICHE = ["Signalübersicht", "Signal-Qualität", "Trigger", "Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
             "Einstellungen"]
@@ -841,6 +842,89 @@ def _gruppen_df(zeilen):
                          for z in zeilen])
 
 
+def _lz_aktion(h, fn, k):
+    """Freigabe/Ablehnung/Ruecknahme: Zustand aendern und im Aenderungslog (Hash-Kette) festhalten."""
+    import ti_asio_lebenszyklus as LZ
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    erg = {}
+
+    def zustand(alt):
+        neu, eintr = fn(alt or LZ.leer(), k, jetzt, "Nutzer (App)")
+        erg["e"] = eintr
+        return neu if eintr else None
+    ok, _ = h["aktualisiere"](PFADE["asio_lz"], zustand, LZ.leer(), "ti: ASIO-Lebenszyklus (Nutzer) [skip ci]")
+    if ok and erg.get("e"):
+        ok, _ = h["aktualisiere"](PFADE["asio_lz_log"], lambda l_: SIG.anhaengen(
+            l_ if isinstance(l_, dict) and isinstance(l_.get("eintraege"), list) else SIG.leer(), erg["e"],
+            jetzt.isoformat(timespec="seconds")), SIG.leer(), "ti: ASIO-Änderungslog (Nutzer) [skip ci]")
+    return ok and bool(erg.get("e"))
+
+
+def _lebenszyklus(h):
+    """ASIO Etappe 3: Status je Muster, Vorschlaege zur Freigabe, Ruecknahme, Aenderungslog."""
+    import pandas as pd
+    import ti_asio_lebenszyklus as LZ
+    state, _ = _lesen(h, "asio_lz", None)
+    st.markdown("#### Lebenszyklus der Muster (ASIO)")
+    if not state or not state.get("muster"):
+        st.caption("Noch keine Bewertung – der Hintergrunddienst legt den Lebenszyklus beim nächsten Lauf an.")
+        return
+    mu = state["muster"]
+    sperr = [k for k, v in mu.items() if v["status"] == "gesperrt"]
+    einschr = [k for k, v in mu.items() if v.get("nur_mit_trend")]
+    st.caption(f"Stand {_zeit(state.get('stand'))} · Regeln {state.get('version')} · {len(sperr)} gesperrt · "
+               f"{len(einschr)} nur mit dem Trend · Sperren und Einschränkungen wirken automatisch, Lockerungen erst "
+               "nach deiner Freigabe. Gesperrte Muster werden weiter protokolliert und bewertet.")
+    for k, v in (state.get("vorschlaege") or {}).items():
+        with st.container(border=True):
+            st.markdown(f"🔓 **Freigabe nötig – {_e(_muster_text(LZ._teile(k)))}**: Lockerung auf "
+                        f"„{_e(v['status'])}“" + ("" if v["nur_mit_trend"] else ", ohne Trend-Einschränkung")
+                        + f"  \n{_e(v.get('grund'))}")
+            b = st.columns([1, 1, 4])
+            if b[0].button("Freigeben", key=P + f"lz_ok_{k}", type="primary"):
+                (st.success if _lz_aktion(h, LZ.freigeben, k) else st.error)("Gespeichert.")
+                st.rerun()
+            if b[1].button("Ablehnen", key=P + f"lz_nein_{k}"):
+                _lz_aktion(h, LZ.ablehnen, k)
+                st.rerun()
+    reihen = sorted(mu.items(), key=lambda kv: (LZ.STATUS.index(kv[1]["status"]) if kv[1]["status"] in LZ.STATUS
+                                                 else 99, kv[0]))
+    df = pd.DataFrame([{"Muster": _muster_text(LZ._teile(k)), "Status": LZ.STATUS_ICON.get(v["status"], v["status"]),
+                        "Einschränkung": "nur mit dem Trend" if v.get("nur_mit_trend") else "–",
+                        "seit": _zeit(v.get("seit")), "Grund": v.get("grund"),
+                        "Trend-Befund": v.get("trend_grund") or "–",
+                        "unabhängige Fälle": (v.get("kennzahlen") or {}).get("n_eff"),
+                        "Mails": "keine (gesperrt)" if v["status"] == "gesperrt" else
+                        "nur mit dem Trend" if v.get("nur_mit_trend") else "ja",
+                        "Änderung": "automatisch" if v.get("automatisch") else "vom Nutzer"} for k, v in reihen])
+    st.dataframe(df, hide_index=True, width="stretch", key=P + "lz_tab", height=min(560, 40 + 35 * len(df)))
+    zur = [k for k, v in mu.items() if v["status"] == "gesperrt" or v.get("nur_mit_trend")]
+    if zur:
+        sp = st.columns([3, 1], vertical_alignment="bottom")
+        wahl = sp[0].selectbox("Sperre/Einschränkung zurücknehmen (Rollback)", zur,
+                               format_func=lambda k: _muster_text(LZ._teile(k)), key=P + "lz_zur_wahl",
+                               help="Das Muster sendet dann wieder Mails. ASIO prüft es erst nach 10 weiteren "
+                                    "unabhängigen Fällen erneut.")
+        if sp[1].button("Zurücknehmen", key=P + "lz_zur_btn", icon=":material/undo:", width="stretch"):
+            (st.success if _lz_aktion(h, LZ.zuruecknehmen, wahl) else st.error)("Zurückgenommen.")
+            st.rerun()
+    llog, _ = _lesen(h, "asio_lz_log", {})
+    ein = list(reversed((llog or {}).get("eintraege") or []))
+    if ein:
+        ok, nr = SIG.kette_pruefen(llog)
+        with st.expander(f"Änderungslog ({len(ein)} Einträge, " + ("unverändert" if ok else f"⚠️ ab {nr} verändert")
+                         + ")"):
+            st.dataframe(pd.DataFrame([{"Zeit": _zeit(e["daten"].get("zeit") or e.get("zeit")), "Art": e["art"],
+                                        "Muster": _muster_text(LZ._teile(e["signal_id"])),
+                                        "von → zu": f"{e['daten'].get('von') or '–'} → "
+                                                    f"{e['daten'].get('zu') or e['daten'].get('status') or '–'}",
+                                        "nur mit Trend": "ja" if e["daten"].get("nur_mit_trend") else "–",
+                                        "Grund": e["daten"].get("grund") or e["daten"].get("text") or "",
+                                        "durch": e["daten"].get("wer") or ("automatisch" if e["daten"].get("automatisch")
+                                                                           else "–")} for e in ein[:300]]),
+                         hide_index=True, width="stretch", key=P + "lz_log")
+
+
 def _bereich_qualitaet(h):
     """ASIO Etappe 2: Statistik je Signalmuster, Ursachen, Qualitaetsveraenderung, Kalibrierung."""
     import pandas as pd
@@ -868,6 +952,7 @@ def _bereich_qualitaet(h):
     if not faelle:
         st.info("Keine Fälle mit diesen Filtern.")
         return
+    _lebenszyklus(h)
     zeilen = X.gruppen(faelle, art)
     ub = X.ueberblick(faelle)
     k = st.columns(4)

@@ -326,7 +326,10 @@ def _app():
         return _c.deepcopy(sp.get(p, d)), True
 
     def akt(p, f, d=None, msg=""):
-        sp[p] = f(_c.deepcopy(sp.get(p, d)))
+        neu = f(_c.deepcopy(sp.get(p, d)))
+        if neu is None:                                  # wie github_store: None = nichts schreiben
+            return True, sp.get(p, d)
+        sp[p] = neu
         return True, sp[p]
     ti_ui.seite({"lesen": lesen, "aktualisiere": akt, "speichern": True, "get": T_._fake_get, "isins": lambda: {},
                  "ohlc": lambda: {}, "sentiment": lambda: {}, "news": lambda: {"eintraege": []}})
@@ -356,6 +359,26 @@ class Oberflaeche(unittest.TestCase):
         self.assertEqual(sorted(e["symbol"] for e in sp["state/ti/scan.json"]["werte"]), ["^GDAXI", "^NDX"])
         at.segmented_control(key="ti_bereich").set_value("Signal-Qualität").run()
         self.assertFalse(at.exception)
+        import ti_asio_lebenszyklus as LZ
+        k = LZ.schluessel("^NDX", "1d", "short")
+        at.session_state["_speicher"][LZ.PFAD] = {
+            "version": "v1", "stand": "2026-11-30T12:00:00+00:00", "ruecknahmen": {},
+            "muster": {k: {"status": "gesperrt", "grund": "Test", "nur_mit_trend": False, "kennzahlen": {"n_eff": 54},
+                           "seit": "2026-11-30T12:00:00+00:00", "automatisch": True}},
+            "vorschlaege": {LZ.schluessel("^GDAXI", "1d", "long"): {"status": "validiert", "nur_mit_trend": False,
+                                                                   "grund": "x", "kennzahlen": {}}}}
+        at.session_state["_speicher"][LZ.PFAD]["muster"][LZ.schluessel("^GDAXI", "1d", "long")] = {
+            "status": "gesperrt", "grund": "alt", "nur_mit_trend": False, "kennzahlen": {"n_eff": 43}}
+        at.run()
+        self.assertFalse(at.exception)
+        at.button(key="ti_lz_zur_btn").click().run()                      # Ruecknahme des ersten gesperrten
+        self.assertFalse(at.exception)
+        lz_log = at.session_state["_speicher"][LZ.LOG_PFAD]
+        self.assertEqual(lz_log["eintraege"][-1]["art"], "ruecknahme")
+        at.button(key="ti_lz_ok_" + LZ.schluessel("^GDAXI", "1d", "long")).click().run()
+        self.assertEqual(at.session_state["_speicher"][LZ.PFAD]["muster"][LZ.schluessel("^GDAXI", "1d", "long")]
+                         ["status"], "validiert")
+        self.assertEqual(SIG.kette_pruefen(at.session_state["_speicher"][LZ.LOG_PFAD]), (True, None))
         at.selectbox(key="ti_q_art").set_value("hauptsignal").run()
         at.segmented_control(key="ti_q_idx").set_value("^GDAXI").run()
         self.assertFalse(at.exception)

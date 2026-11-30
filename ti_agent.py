@@ -25,6 +25,7 @@ import config
 import github_store
 import ti_agenten as A
 import ti_asio as ASIO
+import ti_asio_lebenszyklus as LZ
 import ti_daten as TD
 import ti_kalibrierung as KAL
 import ti_mail as M
@@ -43,6 +44,7 @@ PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/
          "trigger": "state/ti/trigger.json", "trigger_modell": "state/ti/trigger_modell.json"}
 HISTDATA_CACHE = os.environ.get("TI_HISTDATA", "ti_cache/histdata")
 TRIGGER_NEUBERECHNUNG = True        # Tests schalten das ab (kein Netzabruf der HistData-Historie)
+LEBENSZYKLUS_REKON = None           # Tests setzen eine eigene Rekonstruktion; None = ti_modelle/asio_rekonstruktion
 
 
 class Speicher:
@@ -335,6 +337,9 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
            "indizes": {}}
     plan, wechsel = [], []
     asio_kerzen, asio_neu = {}, []                        # ASIO: Kerzen fuer die Nachkontrolle, neue Signale
+    lz_state, lz_warn = lebenszyklus_lauf(sp, jetzt)      # ASIO Etappe 3: Status je Muster (Sperren/Einschraenken)
+    if lz_warn:
+        plan.append(lz_warn)
     vers = ASIO.versionen(einst, tm.get("stand"))
     auswahl = [s_ for s_ in (einst.get("indizes") or list(I.INDIZES)) if s_ in I.INDIZES]
     for sym in auswahl:
@@ -378,7 +383,8 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
             # Gesamt-Trigger: im Backtest bisher zu selten (n < 20) -> mit Evidenz-Gate keine Mail
             if not gate or (kg.get("n") or 0) >= TR.EVIDENZ_MIN_N and (kg.get("mittel") or 0) > 0:
                 plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Gesamt", jetzt))
-        neu_eb = []
+        neu_eb, lz_grund = [], {}
+        reg = ASIO.regime(kerzen.get(sym), kerzen.get("^VIX"))
         # Je Ebene (5/15/30/60 min, Tag): Mail beim Wechsel auf BUY/SHORT, wenn die Ebene in dieser Richtung
         # mindestens die eingestellte Evidenzstufe hat (ohne Gate: Tagesebene wie bisher per Waechter)
         for eb in TR.EBENEN:
@@ -391,10 +397,13 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
             else:
                 w = ((((mi.get("ebenen") or {}).get(eb) or {}).get("waechter") or {}).get(r) or {}).get("status")
                 ok = eb == "1d" and w == "zuverlässig"
+            if ok:
+                ok, lz_grund[eb], hinweis = LZ.erlaubt(lz_state, sym, eb, r, reg.get("trend"))
+                if hinweis:
+                    aus["indizes"][sym].setdefault("lz_hinweis", {})[eb] = hinweis
             if ok and not _kuerzlich_gemeldet(mails_alt, f"trigger:{sym}:{eb}:{r}", jetzt, eb):
                 neu_eb.append(eb)
         # ASIO: jeden neuen BUY/SHORT-Trigger registrieren - ausgegeben (Mail) oder gefiltert (nur protokolliert)
-        reg = ASIO.regime(kerzen.get(sym), kerzen.get("^VIX"))
         for eb in TR.EBENEN:
             z = ebenen[eb]["zustand"]
             if z not in ("BUY", "SHORT") or z == ((vorher.get("ebenen") or {}).get(eb) or {}).get("zustand") \
@@ -405,6 +414,8 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
                 status, grund = "ausgegeben", "Mail"
             elif gate and not TR.stufe_erlaubt(ev[eb][r]["stufe"], mindest):
                 status, grund = "gefiltert", f"Evidenz {ev[eb][r]['stufe']} unter Mindeststufe {mindest}"
+            elif lz_grund.get(eb):
+                status, grund = "gefiltert", lz_grund[eb]
             else:
                 status, grund = "gefiltert", "Flattersperre oder Regel ohne Gate"
             k_ = TR.kosten_aus(einst, eb)
@@ -422,6 +433,53 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
     aus["asio"] = asio_lauf(sp, asio_neu, asio_kerzen, jetzt)
     sp.aktualisieren(PFADE["trigger"], lambda _: json.loads(json.dumps(aus, default=float)), {}, "Trigger")
     return aus, [p for p in plan if p]
+
+
+_REKON = {}
+
+
+def lebenszyklus_lauf(sp, jetzt):
+    """ASIO Etappe 3: Muster neu bewerten, automatisch abstufen/einschraenken/sperren, Lockerungen nur vorschlagen.
+    -> (state, Warn-Mail-Plan oder None). Fehler stoppen den Lauf nicht (dann gilt der gespeicherte Zustand)."""
+    import ti_asio_analyse as X
+    alt = sp.lesen(LZ.PFAD, None) or LZ.leer()
+    try:
+        if LEBENSZYKLUS_REKON is not None:
+            _REKON["d"] = LEBENSZYKLUS_REKON
+        elif "d" not in _REKON:
+            _REKON["d"] = ASIO.rekonstruktion_laden() or {}
+        faelle = X.faelle_sammeln(_REKON["d"], sp.lesen(ASIO.PFAD, SIG.leer()))
+        if not faelle:
+            return alt, None
+        neu, eintraege = LZ.abgleichen(alt, LZ.bewerten(faelle), jetzt)
+    except Exception as ex:
+        log.warning(f"ASIO-Lebenszyklus: {type(ex).__name__}: {ex}")
+        return alt, None
+
+    def ohne_stand(s):
+        return {k: v for k, v in (s or {}).items() if k != "stand"}
+    if eintraege or ohne_stand(neu) != ohne_stand(alt):
+        try:
+            sp.aktualisieren(LZ.LOG_PFAD, lambda l_: LZ.log_anhaengen(
+                l_ if isinstance(l_, dict) and isinstance(l_.get("eintraege"), list) else SIG.leer(), eintraege,
+                jetzt.isoformat(timespec="seconds")) if eintraege else None, SIG.leer(), "ASIO-Änderungslog")
+            sp.aktualisieren(LZ.PFAD, lambda _: neu, LZ.leer(), "ASIO-Lebenszyklus")
+        except SIG.KettenFehler as ex:              # Aenderungslog manipuliert: Zustand nicht aendern, melden
+            log.error(f"ASIO-Lebenszyklus: {ex}")
+            return alt, None
+    w = LZ.warn_mail(eintraege, _muster_name)
+    if not w:
+        return neu, None
+    betreff, text = w
+    return neu, {"art": "system", "schluessel": M.schluessel("asio-lz", *[(a, k, d.get("zeit")) for a, k, d in eintraege]),
+                 "betreff": betreff, "text": text, "html": None, "bild_von": None, "signal_id": None}
+
+
+def _muster_name(k):
+    import ti_intraday as I
+    import ti_trigger as TR
+    sym, eb, r = LZ._teile(k)
+    return f"{I.INDIZES.get(sym, {}).get('name', sym)} · {TR.EBENE_NAME.get(eb, eb)} · {r.upper()}"
 
 
 def asio_lauf(sp, neue_signale, kerzen, jetzt):
@@ -524,7 +582,8 @@ def _ebenen_mail(sym, d, mi, eb, jetzt):
                        if x != eb)
     stat = (f"{ev.get('n', 0)} frühere Trigger, {_q(ev.get('quote'))} positiv, Ø {_p(ev.get('mittel'))} je Trigger "
             f"(Kosten {_p(ev.get('kosten'))}, nicht überlappend)")
-    betreff = f"[Trigger {name}] {z} {d['name']} · Evidenz {ev.get('stufe', '–')}"
+    hinweis = (d.get("lz_hinweis") or {}).get(eb)
+    betreff = f"[Trigger {name}] {z} {d['name']} · Evidenz {ev.get('stufe', '–')}" + (f" · {hinweis}" if hinweis else "")
     kurs = e.get("kurs")
     text = (f"{name}-Trigger {z} für {d['name']} ({e.get('zeit') or jetzt.isoformat(timespec='minutes')}).\n"
             f"Kurs bei Auslösung: {M._de(kurs)}\nHaltedauer im Backtest: {TR.HALTEDAUER[eb]}\n"

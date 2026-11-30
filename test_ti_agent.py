@@ -23,6 +23,7 @@ except ImportError:
 UTC = datetime.timezone.utc
 TD.ABRUF_PAUSE = 0          # Tests ohne Wartezeiten zwischen Wiederholungen
 AG.TRIGGER_NEUBERECHNUNG = False   # keine HistData-Abrufe in Tests
+AG.LEBENSZYKLUS_REKON = {"faelle": []}   # Lebenszyklus in Lauf-Tests neutral (eigene Tests in test_ti_asio_lz)
 M.SENDE_PAUSE = 0
 JETZT = datetime.datetime(2026, 11, 27, 22, 30, tzinfo=UTC)
 
