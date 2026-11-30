@@ -230,3 +230,25 @@ class EbenenMail(unittest.TestCase):
         log = {"eintraege": [{"zeit": "2026-11-30T10:45:00+00:00", "signal_id": p["signal_id"], "ok": True}]}
         self.assertTrue(AG._kuerzlich_gemeldet(log, p["signal_id"], jetzt, "30m"))     # innerhalb 4 Std.
         self.assertFalse(AG._kuerzlich_gemeldet(log, p["signal_id"], jetzt + dt.timedelta(hours=4), "30m"))
+
+
+class SammelMail(unittest.TestCase):
+    def test_mehrere_ebenen_eine_mail(self):
+        import datetime as dt
+        import ti_agent as AG
+        d = {"name": "Nasdaq 100", "gesamt": "ABWARTEN", "gesamt_anzahl": 2,
+             "ebenen": {eb: {"zustand": "BUY" if eb in ("15m", "30m") else "ABWARTEN", "zeit": "2026-11-30T15:00",
+                             "kurs": 21000.0, "long_aktiv": [["L_rsi", 0.2]], "short_aktiv": []} for eb in TR.EBENEN},
+             "evidenz": {"15m": {"long": {"stufe": "C", "n": 100, "mittel": -0.0002, "quote": 0.46, "unten": -0.001,
+                                          "kosten": 0.0, "text": "Evidenz C"}},
+                         "30m": {"long": {"stufe": "B", "n": 80, "mittel": 0.0019, "quote": 0.57, "unten": -0.0004,
+                                          "kosten": 0.0, "text": "Evidenz B"}}}}
+        p = AG._sammel_mail("^NDX", d, {}, ["15m", "30m"], dt.datetime(2026, 11, 30, 15, 10, tzinfo=dt.timezone.utc))
+        self.assertIn("15 Minuten BUY (C)", p["betreff"])
+        self.assertIn("30 Minuten BUY (B)", p["betreff"])
+        self.assertEqual(p["signal_ids"], ["trigger:^NDX:15m:long", "trigger:^NDX:30m:long"])
+        self.assertEqual(p["html"].count("cid:chart"), 1)                      # Chart nur einmal
+        self.assertIn("30 Minuten", p["bericht"]["titel"])                     # PDF zur besten Evidenz
+        log = {"eintraege": [{"zeit": "2026-11-30T15:10:00+00:00", "signal_ids": p["signal_ids"], "ok": True}]}
+        self.assertTrue(AG._kuerzlich_gemeldet(log, "trigger:^NDX:15m:long",
+                                               dt.datetime(2026, 11, 30, 16, 0, tzinfo=dt.timezone.utc), "15m"))

@@ -270,6 +270,7 @@ class Hintergrundlauf(unittest.TestCase):
         sp = FakeSpeicher()
         sp.d[AG.PFADE["einst"]] = {"score": 0, "crv": 0.0, "bestaetigungen": 0, "fruehwarnung_score": 1,
                                    "beobachtung_score": 0, "min_crv_veto": 0.0, "hist_validiert": False,
+                                   "evidenz_min": "A",
                                    "max_risiko_pct": {k: 1 for k in ("aktie", "index", "krypto", "rohstoff", "devisen")}}
         AG.lauf(sp, _fake_get(), self._jetzt(), os.path.join(self.tmp, "k.json"), FakeSMTP, ENV)
         werte = sp.d[AG.PFADE["scan"]]["werte"]

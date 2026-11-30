@@ -44,7 +44,7 @@ EINSTELLUNGEN = {"score": 85, "crv": 3.0, "bestaetigungen": 2, "fruehwarnung_sco
                  "evidenz_gate": True,
                  # Mails ab dieser Evidenzstufe (A = gesichert, B = im Durchschnitt im Plus, nicht gesichert);
                  # Handelskosten je Trade fuer die Bewertung (0 = keine Kosten)
-                 "evidenz_min": "B", "kosten_tag": 0.0, "kosten_intraday": 0.0}
+                 "evidenz_min": "C", "kosten_tag": 0.0, "kosten_intraday": 0.0}
 STUFEN = {"kein": "Kein relevantes Signal", "beobachtung": "Beobachtung (Watchlist)", "fruehwarnung": "Frühwarnung",
           "einstieg": "Einstiegsalarm"}
 

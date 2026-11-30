@@ -155,10 +155,11 @@ class Agenten(unittest.TestCase):
         self.assertEqual((nicht["stufe"], nicht["email"]), ("fruehwarnung", True))
         # Evidenz-Gate (Standard): ohne Evidenzstufe A keine Mail, Stufe bleibt im Dashboard sichtbar
         ev_a = {"stufe": "A", "text": "x", "gruende": []}
-        gesperrt = A.chief(bew, ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert"]}, e, True, True, None,
-                           dict(ev_a, stufe="C"))
+        self.assertTrue(A.chief(bew, ris_ok, aud_ok, e, True, True, None, dict(ev_a, stufe="C"))["email"])  # Standard: alle
+        gesperrt = A.chief(bew, ris_ok, {"ok": False, "kritisch": ["Modell nicht validiert"]}, dict(e, evidenz_min="B"),
+                           True, True, None, dict(ev_a, stufe="C"))
         self.assertEqual((gesperrt["stufe"], gesperrt["email"]), ("fruehwarnung", False))
-        self.assertIn("Evidenzstufe B", gesperrt["grund"])                       # Standard: Mails ab Stufe B
+        self.assertIn("Evidenzstufe B", gesperrt["grund"])
         self.assertTrue(A.chief(bew, ris_ok, aud_ok, e, True, True, None, ev_a)["email"])
         self.assertTrue(A.chief(bew, ris_ok, aud_ok, e, True, True, None, dict(ev_a, stufe="B"))["email"])
         self.assertFalse(A.chief(bew, ris_ok, aud_ok, dict(e, evidenz_min="A"), True, True, None,

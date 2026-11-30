@@ -260,8 +260,8 @@ def evidenz(trigger, ebene, richtung, kosten=None):
     sd = math.sqrt(sum((w - m) ** 2 for w in werte) / (n - 1))
     unten = m - 1.645 * sd / math.sqrt(n)
     stufe = "A" if n >= EVIDENZ_MIN_N and unten > 0 else "B" if m > 0 else "C"
-    text = {"A": "Evidenz A – nach Kosten belegt im Plus", "B": "Evidenz B – im Plus, aber nicht gesichert",
-            "C": "Evidenz C – nach Kosten nicht im Plus"}[stufe]
+    text = {"A": "Evidenz A – früher belegt im Plus", "B": "Evidenz B – früher im Schnitt im Plus, nicht gesichert",
+            "C": "Evidenz C – früher im Schnitt NICHT im Plus"}[stufe] + (" (nach Kosten)" if k > 0 else "")
     return {"stufe": stufe, "n": n, "mittel": m, "unten": unten, "kosten": k, "text": text, "quote": quote}
 
 

@@ -149,7 +149,8 @@ def _signal_daten(art, e, r, zeit_iso, modell_validiert):
 
 
 FARBE = {"long": "#15803d", "short": "#b91c1c", None: "#475569"}
-GUETE = {"gruen": ("#dcfce7", "#14532d"), "gelb": ("#fef3c7", "#78350f"), "grau": ("#e2e8f0", "#1e293b")}
+GUETE = {"gruen": ("#dcfce7", "#14532d"), "gelb": ("#fef3c7", "#78350f"), "grau": ("#e2e8f0", "#1e293b"),
+         "rot": ("#fee2e2", "#7f1d1d")}
 TEST_HINWEIS = ("TEST – KEIN SIGNAL. Diese Mail prüft nur den E-Mail-Versand und zeigt das Format am Wert mit dem "
                 "höchsten Score des letzten Scans. Echte Alarme kommen nur, wenn alle Kriterien erfüllt sind.")
 

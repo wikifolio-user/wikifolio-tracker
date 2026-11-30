@@ -181,7 +181,8 @@ def mails_versenden(plan, werte, cfg, jetzt, smtp_klasse=None):
         else:
             ok, fehler = False, "E-Mail nicht eingerichtet (Secrets SMTP_USER/SMTP_PASSWORD fehlen)"
         eintraege.append({"zeit": jetzt.isoformat(timespec="seconds"), "art": p["art"], "betreff": p["betreff"],
-                          "schluessel": p["schluessel"], "signal_id": p.get("signal_id"), "ok": ok, "fehler": fehler,
+                          "schluessel": p["schluessel"], "signal_id": p.get("signal_id"),
+                          **({"signal_ids": p["signal_ids"]} if p.get("signal_ids") else {}), "ok": ok, "fehler": fehler,
                           "bild": bool(bild), "pdf": bool(pdf)})
     return eintraege
 
@@ -364,6 +365,7 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
             # Gesamt-Trigger: im Backtest bisher zu selten (n < 20) -> mit Evidenz-Gate keine Mail
             if not gate or (kg.get("n") or 0) >= TR.EVIDENZ_MIN_N and (kg.get("mittel") or 0) > 0:
                 plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Gesamt", jetzt))
+        neu_eb = []
         # Je Ebene (5/15/30/60 min, Tag): Mail beim Wechsel auf BUY/SHORT, wenn die Ebene in dieser Richtung
         # mindestens die eingestellte Evidenzstufe hat (ohne Gate: Tagesebene wie bisher per Waechter)
         for eb in TR.EBENEN:
@@ -377,7 +379,13 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
                 w = ((((mi.get("ebenen") or {}).get(eb) or {}).get("waechter") or {}).get(r) or {}).get("status")
                 ok = eb == "1d" and w == "zuverlässig"
             if ok and not _kuerzlich_gemeldet(mails_alt, f"trigger:{sym}:{eb}:{r}", jetzt, eb):
-                plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Tag" if eb == "1d" else eb, jetzt, eb))
+                neu_eb.append(eb)
+        # mehrere Ebenen im selben Lauf -> eine Sammelmail je Index (weniger Mails, alles auf einen Blick)
+        if len(neu_eb) == 1:
+            plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Tag" if neu_eb[0] == "1d" else neu_eb[0],
+                                      jetzt, neu_eb[0]))
+        elif neu_eb:
+            plan.append(_sammel_mail(sym, aus["indizes"][sym], mi, neu_eb, jetzt))
     verlauf = ((alt.get("verlauf") or []) + wechsel)[-1000:]
     aus["verlauf"] = verlauf
     sp.aktualisieren(PFADE["trigger"], lambda _: json.loads(json.dumps(aus, default=float)), {}, "Trigger")
@@ -388,7 +396,7 @@ def _kuerzlich_gemeldet(log, sid, jetzt, eb):
     """Sperre gegen Flattern: dieselbe Ebene/Richtung hoechstens einmal je Haltedauer (Tag: 5 Tage) melden."""
     sperre = {"5m": 1, "15m": 2, "30m": 4, "60m": 7, "1d": 120}.get(eb, 4)
     for e in reversed((log or {}).get("eintraege") or []):
-        if e.get("signal_id") == sid and e.get("ok"):
+        if (e.get("signal_id") == sid or sid in (e.get("signal_ids") or [])) and e.get("ok"):
             try:
                 t = datetime.datetime.fromisoformat(e["zeit"])
             except (KeyError, ValueError):
@@ -470,7 +478,7 @@ def _ebenen_mail(sym, d, mi, eb, jetzt):
                      f"{TR.HALTEDAUER[eb]}. Lage im Chart prüfen."),
              "kacheln": [("Kurs", M._de(kurs)), ("Haltedauer", TR.HALTEDAUER[eb].replace("ca. ", "")),
                          ("Treffer früher", _q(ev.get("quote"))), ("Ø je Trigger", _p(ev.get("mittel")))],
-             "guete": ("gruen" if ev.get("stufe") == "A" else "gelb",
+             "guete": ({"A": "gruen", "B": "gelb"}.get(ev.get("stufe"), "rot"),
                        (ev.get("text") or "Evidenz unbekannt") + f" – {stat}"),
              "warum": ", ".join(gruende) or None,
              "details": [("Ebene", name), ("Evidenz", f"{ev.get('text', '–')}: {stat}"),
@@ -481,6 +489,24 @@ def _ebenen_mail(sym, d, mi, eb, jetzt):
     return {"art": "einstieg", "schluessel": M.schluessel("trigger", sym, eb, z, e.get("zeit")),
             "betreff": betreff, "text": text, "html": M.karte_html(karte), "bild_von": (sym, None, r),
             "signal_id": f"trigger:{sym}:{eb}:{r}", "bericht": karte}
+
+
+def _sammel_mail(sym, d, mi, ebenen, jetzt):
+    """Eine Mail fuer mehrere gleichzeitig ausgeloeste Ebenen eines Index (je Ebene eine Karte)."""
+    import ti_trigger as TR
+    teile = [_ebenen_mail(sym, d, mi, eb, jetzt) for eb in ebenen]
+    kurz = " · ".join(f"{TR.EBENE_NAME[eb]} {(d['ebenen'].get(eb) or {}).get('zustand')} "
+                      f"({(((d.get('evidenz') or {}).get(eb) or {}).get('long' if (d['ebenen'].get(eb) or {}).get('zustand') == 'BUY' else 'short') or {}).get('stufe', '–')})"
+                      for eb in ebenen)
+    beste = min(teile, key=lambda p: "ABC".index(p["betreff"].rsplit("Evidenz ", 1)[-1][:1] or "C"))
+    return {"art": "einstieg", "schluessel": M.schluessel("trigger-sammel", *[p["schluessel"] for p in teile]),
+            "betreff": f"[Trigger] {d['name']}: {kurz}", "text": "\n\n――――――――\n\n".join(p["text"] for p in teile),
+            "html": "<br>".join(p["html"] if p is beste else
+                                p["html"].replace("<img src='cid:chart' style='max-width:100%' alt='Chart'>", "")
+                                for p in teile),
+            "bild_von": beste["bild_von"], "signal_id": None, "signal_ids": [p["signal_id"] for p in teile],
+            "bericht": dict(beste["bericht"], details=[z for p in teile for z in p["bericht"]["details"]
+                                                       if z[0] != "Dashboard"] + [("Dashboard", M.link(sym, "long"))])}
 
 
 def T_name(x):

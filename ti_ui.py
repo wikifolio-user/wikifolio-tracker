@@ -411,11 +411,13 @@ def _bereich_einstellungen(h, einst):
                          help="Ein (empfohlen): Einstiegs-, Frühwarn- und Trigger-Mails nur, wenn das Signal "
                               "historisch geprüft bzw. nach Kosten belegt im Plus ist. Aus: bisherige Regeln.")
         sp = st.columns(3)
-        ev_min = sp[0].selectbox("Mails ab Evidenzstufe", ["A", "B"], index=["A", "B"].index(e.get("evidenz_min", "B")
-                                                                                         if e.get("evidenz_min") in ("A", "B") else "B"),
+        stufen = {"A": "A – nur gesichert", "B": "B – früher im Schnitt im Plus", "C": "C – alle Signale"}
+        ev_min = sp[0].selectbox("Mails ab Evidenzstufe", list(stufen), format_func=stufen.get,
+                                 index=list(stufen).index(e.get("evidenz_min") if e.get("evidenz_min") in stufen else "C"),
                                  key=P + "e_evmin",
-                                 help="A = nach Kosten gesichert im Plus (wenige Mails). B = im Durchschnitt im Plus, "
-                                      "aber statistisch nicht gesichert (mehr Mails, z. B. Daytrading-Trigger).")
+                                 help="A = früher gesichert im Plus (wenige Mails). B = im Durchschnitt im Plus, nicht "
+                                      "gesichert. C = alle Trigger aller Ebenen, auch solche, die sich früher nicht "
+                                      "gelohnt haben (in der Mail rot gekennzeichnet).")
         k_int = sp[1].number_input("Kosten je Trade intraday (%)", 0.0, 1.0, float(e.get("kosten_intraday") or 0) * 100,
                                    step=0.01, format="%.2f", key=P + "e_kint",
                                    help="Spread + Gebühren + Slippage, hin und zurück. 0 = keine Kosten.")
@@ -766,9 +768,11 @@ def seite(h):
     ein = dict(A.EINSTELLUNGEN, **(einst or {}))
     mind = ein.get("evidenz_min", "B")
     st.markdown('<div class="ti-banner">🛡️ <b>Evidenz-Gate:</b> E-Mails gibt es nur für Signale ab <b>Evidenzstufe '
-                f'{_e(mind)}</b> ' + ("(historisch gesichert im Plus)" if mind == "A" else
-                                      "(in der Vergangenheit im Durchschnitt im Plus – B ist nicht statistisch gesichert)")
-                + '. Signale, die sich früher nicht gelohnt haben (C), erscheinen nur hier. Bewertet mit Kosten '
+                f'{_e(mind)}</b> ' + {"A": "(historisch gesichert im Plus)",
+                                      "B": "(früher im Durchschnitt im Plus – nicht statistisch gesichert)",
+                                      "C": "– also für alle Trigger aller Ebenen; jede Mail nennt die Evidenz (A gesichert, "
+                                           "B im Schnitt im Plus, C früher im Minus)"}.get(mind, "")
+                + '. Bewertet mit Kosten '
                 f'{_pct_kurz(ein.get("kosten_intraday"))} intraday / {_pct_kurz(ein.get("kosten_tag"))} Tag je Trade. '
                 f'Score-Modell {_e(modell.get("version"))}: '
                 + (("validiert für " + ", ".join(r for r, v in val.items() if v)) if any(val.values())
