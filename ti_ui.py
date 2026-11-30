@@ -29,7 +29,7 @@ PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/
          "asio_lz_log": "state/ti/asio_aenderungen.json", "asio_reg": "state/ti/asio_register.json",
          "asio_opt": "state/ti/asio_optimierung.json"}
 ZEITRAUM = {"6 Monate": 126, "1 Jahr": 252, "3 Jahre": 756, "5 Jahre": 1260, "Max": 0}
-BEREICHE = ["Signalübersicht", "Signal-Qualität", "Trigger", "Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+BEREICHE = ["Signalübersicht", "ASIO-Agent", "Signal-Qualität", "Trigger", "Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
             "Einstellungen"]
 STUFE_ICON = {"einstieg": "🟢", "fruehwarnung": "🟡", "beobachtung": "👁", "kein": "–"}
 
@@ -1018,6 +1018,122 @@ def _optimierung(h):
                          hide_index=True, width="stretch", key=P + "cc_log")
 
 
+AGENT_ICON = {"aktiv": "🟢 aktiv", "gestört": "🔴 gestört", "noch nicht nachgewiesen": "⚪ noch nicht nachgewiesen"}
+
+
+def _bereich_asio(h):
+    """ASIO Etappe 5: Signal-Intelligence-Dashboard - Agentenstatus, Kennzahlen, Warnungen, Optimierung, Selbsttest."""
+    import pandas as pd
+    import plotly.graph_objects as go
+    import ti_asio as ASIO
+    import ti_asio_bericht as B
+    import ti_asio_lebenszyklus as LZ
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+
+    def lesen(p, d):
+        return h["lesen"](p, d)[0]
+    rk = _rekonstruktion()
+    d = B.inhalt(lesen, jetzt, jetzt - datetime.timedelta(days=30), jetzt, rk)
+    n15, nw = B.naechste_laeufe(jetzt)
+    herz = ((lesen(B.TRIGGER, {}) or {}).get("asio") or {})
+    k = st.columns([2, 3, 3], vertical_alignment="center")
+    k[0].markdown(f"### {AGENT_ICON.get(d['status'], d['status'])}")
+    k[1].caption(f"Letzte Agentenaktivität: {_zeit(herz.get('zeit'))} · neu {herz.get('neu', '–')}, Prüfungen "
+                 f"{herz.get('pruefungen', '–')}  \nNächster Lauf (geplant): {_zeit(n15.isoformat())} · Wochenlauf "
+                 f"Champion/Challenger + Berichte: {_zeit(nw.isoformat())}")
+    k[2].caption("„aktiv“ erscheint nur, wenn ein Lauf nachweislich stattgefunden hat und alle Selbsttests bestehen. "
+                 "Details: Signalübersicht (je Signal) und Signal-Qualität (je Muster).")
+    g = d["gesamt"]
+    m = st.columns(6)
+    m[0].metric("Signale live gesamt", g["registriert"], help="seit Start der Protokollierung (ASIO-Log)")
+    m[1].metric("aktiv (offen)", g["offen"])
+    m[2].metric("abgeschlossen", g["abgeschlossen"])
+    m[3].metric("✅ erfolgreich", g["klassen"]["erfolgreich"])
+    m[4].metric("❌ fehlerhaft", g["klassen"]["fehlerhaft"])
+    m[5].metric("❔ nicht bewertbar", g["klassen"]["nicht bewertbar"])
+    m = st.columns(5)
+    m[0].metric("Trefferquote live", _q(g["quote"]))
+    m[1].metric("Ø je Signal live", _pct(g["mittel"], 3))
+    m[2].metric("Profit Factor live", "–" if g["pf"] is None else _de(g["pf"], 2))
+    m[3].metric("Ø Signalstärke", "–" if g["staerke"] is None else _de(g["staerke"], 3))
+    m[4].metric("historisch bewertet", f"{d['rekon_n']:,}".replace(",", "."), help="rekonstruierte + live Trigger")
+
+    # Warnungen
+    warn = []
+    for n, ok, t in d["test"]:
+        if ok is False:
+            warn.append(f"🔴 Selbsttest {n}: {t}")
+    for kk in ((d["lz"] or {}).get("vorschlaege") or {}):
+        warn.append(f"🔓 Freigabe nötig (Lebenszyklus): {_muster_text(LZ._teile(kk))}")
+    for kk in (d["reg"].get("kandidaten") or {}).values():
+        if kk["status"] == "freigabefähig":
+            warn.append(f"🧪 Challenger freigabefähig: {kk['text']}")
+    for z in d["ub"]["drift"]:
+        if z["drift"]["status"] == "verschlechtert":
+            warn.append(f"📉 Qualität verschlechtert: {_muster_text(z['gruppe'])}")
+    with st.container(border=True):
+        st.markdown("**Aktuelle Warnmeldungen**")
+        for w in warn or ["Keine."]:
+            st.caption(w)
+    sp = st.columns(2)
+    with sp[0].container(border=True):
+        st.markdown("**Stärkste Signaltechniken** (belegt im Plus)")
+        for z in d["ub"]["staerkste"][:5] or []:
+            st.caption(f"🟢 {_muster_text(z['gruppe'])}: Ø {_pct(z['mittel'], 3)}, n={z['n_eff']}")
+        if not d["ub"]["staerkste"]:
+            st.caption("Keine nach Korrektur für Mehrfachtests belegt.")
+        st.markdown("**Schwächste / wiederkehrende Fehlsignale**")
+        for z in (d["ub"]["schwaechste"] + d["ub"]["fehlsignale"])[:6]:
+            st.caption(f"🔴 {_muster_text(z['gruppe'])}: Ø {_pct(z['mittel'], 3)}, {_q(z.get('fehlquote'))} fehlerhaft, "
+                       f"n={z['n_eff']}")
+    with sp[1].container(border=True):
+        mu = (d["lz"] or {}).get("muster") or {}
+        st.markdown("**Gesperrte / eingeschränkte Muster**")
+        for kk, v in mu.items():
+            if v["status"] == "gesperrt" or v.get("nur_mit_trend"):
+                st.caption(("⛔ " if v["status"] == "gesperrt" else "↗ nur mit Trend: ") + _muster_text(LZ._teile(kk)))
+        if not any(v["status"] == "gesperrt" or v.get("nur_mit_trend") for v in mu.values()):
+            st.caption("Keine.")
+        reg = d["reg"]
+        st.markdown("**Champion / Challenger**")
+        st.caption(f"aktiv: {(reg.get('aktiv') or {}).get('text') or 'Standard'} · getestet "
+                   f"{len(reg.get('getestet') or [])} · freigabefähig "
+                   f"{sum(1 for x in (reg.get('kandidaten') or {}).values() if x['status'] == 'freigabefähig')} · "
+                   f"letzter Wochenlauf {_zeit(reg.get('letzter_lauf'))}")
+    jv = d["jahre"]
+    if jv:
+        fig = go.Figure()
+        fig.add_bar(x=[j["jahr"] for j in jv], y=[(j["mittel"] or 0) * 100 for j in jv], name="Ø je Signal (%)",
+                    marker_color=["#16a34a" if (j["mittel"] or 0) > 0 else "#dc2626" for j in jv])
+        fig.add_scatter(x=[j["jahr"] for j in jv], y=[(j["quote"] or 0) * 100 for j in jv], name="Trefferquote (%)",
+                        yaxis="y2", mode="lines+markers", line={"color": "#4f46e5"})
+        fig.update_layout(height=280, margin={"l": 10, "r": 10, "t": 30, "b": 10},
+                          title={"text": "Signalqualität im Zeitverlauf (alle Muster, unabhängige Fälle)",
+                                 "font": {"size": 13}}, yaxis={"title": "Ø %"},
+                          yaxis2={"title": "Treffer %", "overlaying": "y", "side": "right", "range": [0, 100]},
+                          legend={"orientation": "h", "y": -0.25})
+        st.plotly_chart(UI.chart_stil(fig, schrumpfen=False), width="stretch", key=P + "asio_jahre")
+    st.markdown("**Selbsttest**")
+    st.dataframe(pd.DataFrame([{"Prüfung": n, "Ergebnis": "✓ ok" if ok else "✗ Fehler" if ok is False else "· nicht prüfbar",
+                                "Details": t} for n, ok, t in d["test"]]), hide_index=True, width="stretch",
+                 key=P + "asio_test")
+    b = st.columns(2)
+    if b[0].button("Monatsbericht (laufender Monat) als PDF erzeugen", key=P + "asio_pdf_btn",
+                   icon=":material/picture_as_pdf:"):
+        von = jetzt.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        dd = B.inhalt(lesen, jetzt, von, jetzt, rk)
+        st.session_state[P + "asio_pdf"] = B.pdf_bericht(dd, f"ASIO-Bericht {von:%m/%Y} (bis heute)")
+    if st.session_state.get(P + "asio_pdf"):
+        b[1].download_button("PDF herunterladen", st.session_state[P + "asio_pdf"], "ASIO_Bericht.pdf",
+                             "application/pdf", key=P + "asio_pdf_dl", icon=":material/download:")
+    elif P + "asio_pdf" in st.session_state:
+        b[1].caption("PDF-Erzeugung ist in der App nicht verfügbar (matplotlib fehlt) – der Monatsbericht kommt als "
+                     "PDF per Mail aus dem Wochenlauf.")
+    st.caption("Wochenbericht jeden Sonntag per Mail, Monatsbericht als PDF im ersten Wochenlauf eines Monats. "
+               "Alle Zahlen beschreibend und simuliert, ohne Kosten. Keine Anlageberatung, keine Orders. "
+               f"ASIO-Log: {ASIO.PFAD}")
+
+
 def _bereich_qualitaet(h):
     """ASIO Etappe 2: Statistik je Signalmuster, Ursachen, Qualitaetsveraenderung, Kalibrierung."""
     import pandas as pd
@@ -1375,6 +1491,9 @@ def seite(h):
         return
     if bereich == "Signal-Qualität":
         _bereich_qualitaet(h)
+        return
+    if bereich == "ASIO-Agent":
+        _bereich_asio(h)
         return
     if not scan and bereich not in ("Einstellungen", "Agenten", "Performance"):
         st.info("Noch kein Scan vorhanden – „Scan jetzt starten“ lädt die Kurse und lässt alle Agenten laufen.")
