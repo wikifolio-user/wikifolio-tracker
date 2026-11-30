@@ -400,6 +400,20 @@ def main():
     for v, _, _, s in erg:
         logging.info(f"{v['id']}: {s}")
     logging.info(f"aktiv: {reg['aktiv']['id']} · getestet: {len(reg['getestet'])} von {len(raum())}")
+    # ASIO Etappe 5: Wochenbericht (jede Woche) und Monatsbericht als PDF (einmal je Monat)
+    import ti_asio_bericht as B
+
+    def sende_bericht(betreff, text, html, pdf, pdf_name):
+        if not cfg:
+            logging.info("Bericht nicht gesendet: E-Mail nicht eingerichtet")
+            return False
+        ok, fehler = M.senden(cfg, M.nachricht(cfg, betreff, text, html, None, pdf, pdf_name or "bericht.pdf"))
+        logging.info(f"{betreff}: " + ("gesendet" if ok else f"fehlgeschlagen ({fehler})"))
+        return ok
+    B.berichte_senden(sp, jetzt, sende_bericht)
+    test = B.selbsttest(sp.lesen, jetzt)
+    for n, ok, t in test:
+        logging.info(f"Selbsttest {n}: {'ok' if ok else 'FEHLER' if ok is False else 'nicht prüfbar'} – {t}")
     return 0
 
 

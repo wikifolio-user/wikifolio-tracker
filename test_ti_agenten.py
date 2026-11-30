@@ -396,10 +396,16 @@ class Oberflaeche(unittest.TestCase):
         at.button(key="ti_cc_zurueck").click().run()
         self.assertEqual(at.session_state["_speicher"][CC.REGISTER]["aktiv"]["id"], "champion")
         self.assertEqual(SIG.kette_pruefen(at.session_state["_speicher"][CC.OPT_LOG]), (True, None))
+        at.segmented_control(key="ti_bereich").set_value("ASIO-Agent").run()
+        self.assertFalse(at.exception)
+        at.button(key="ti_asio_pdf_btn").click().run()
+        self.assertFalse(at.exception)
+        self.assertTrue(at.session_state["ti_asio_pdf"][:5] == b"%PDF-")
+        at.segmented_control(key="ti_bereich").set_value("Signal-Qualität").run()
         at.selectbox(key="ti_q_art").set_value("hauptsignal").run()
         at.segmented_control(key="ti_q_idx").set_value("^GDAXI").run()
         self.assertFalse(at.exception)
-        for b in ("Signalübersicht", "Signal-Qualität", "Trigger", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+        for b in ("Signalübersicht", "ASIO-Agent", "Signal-Qualität", "Trigger", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
                   "Einstellungen"):
             at.segmented_control(key="ti_bereich").set_value(b).run()
             self.assertFalse(at.exception, b)
