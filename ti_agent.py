@@ -27,6 +27,7 @@ import ti_agenten as A
 import ti_asio as ASIO
 import ti_asio_lebenszyklus as LZ
 import ti_daten as TD
+import ti_extern as EXT
 import ti_kalibrierung as KAL
 import ti_mail as M
 import ti_score as S
@@ -350,6 +351,7 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
     plan, wechsel = [], []
     asio_kerzen, asio_neu = {}, []                        # ASIO: Kerzen fuer die Nachkontrolle, neue Signale
     lz_state, lz_warn = lebenszyklus_lauf(sp, jetzt)      # ASIO Etappe 3: Status je Muster (Sperren/Einschraenken)
+    ext_log = sp.lesen(EXT.PFAD, SIG.leer())             # eingetragene MOB-Marken (projekt30)
     if lz_warn:
         plan.append(lz_warn)
     vers = ASIO.versionen(einst, tm.get("stand"))
@@ -400,6 +402,11 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
                 plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Gesamt", jetzt))
         neu_eb, lz_grund = [], {}
         reg = ASIO.regime(kerzen.get(sym), kerzen.get("^VIX"))
+        try:                                                # externe Marken (projekt30) nahe am Kurs: Hinweis in Mails
+            aus["indizes"][sym]["extern_nahe"] = EXT.nahe(ext_log, sym, ebenen["15m"].get("kurs")
+                                                          or ebenen["1d"].get("kurs"), jetzt)
+        except Exception:
+            pass
         # Je Ebene (5/15/30/60 min, Tag): Mail beim Wechsel auf BUY/SHORT, wenn die Ebene in dieser Richtung
         # mindestens die eingestellte Evidenzstufe hat (ohne Gate: Tagesebene wie bisher per Waechter)
         for eb in TR.EBENEN:
@@ -448,6 +455,9 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
     verlauf = ((alt.get("verlauf") or []) + wechsel)[-1000:]
     aus["verlauf"] = verlauf
     aus["asio"] = asio_lauf(sp, asio_neu, asio_kerzen, jetzt)
+    em = extern_lauf(sp, {s_: asio_kerzen.get((s_, "15m")) or [] for s_ in auswahl}, aus, jetzt)
+    if em:
+        plan.append(em)
     sp.aktualisieren(PFADE["trigger"], lambda _: json.loads(json.dumps(aus, default=float)), {}, "Trigger")
     return aus, [p for p in plan if p]
 
@@ -497,6 +507,36 @@ def _muster_name(k):
     import ti_trigger as TR
     sym, eb, r = LZ._teile(k)
     return f"{I.INDIZES.get(sym, {}).get('name', sym)} · {TR.EBENE_NAME.get(eb, eb)} · {r.upper()}"
+
+
+def extern_lauf(sp, kerzen15, trigger_aus, jetzt):
+    """Eingetragene MOB-Marken pruefen (erreicht, gehalten/gebrochen) -> Mail-Plan bei neu erreichten Marken."""
+    erg = {}
+
+    def aendern(alt):
+        lg = alt if isinstance(alt, dict) and isinstance(alt.get("eintraege"), list) else SIG.leer()
+        neu = EXT.pruefen(lg, kerzen15, jetzt)
+        erg["neu"] = neu
+        if not neu:
+            return None
+        erg["log"] = SIG.anhaengen(lg, neu, jetzt.isoformat(timespec="seconds"))
+        return erg["log"]
+    try:
+        sp.aktualisieren(EXT.PFAD, aendern, SIG.leer(), "Externe Marken")
+    except Exception as ex:
+        log.warning(f"Externe Marken: {type(ex).__name__}: {ex}")
+        return None
+    if not erg.get("neu"):
+        return None
+    import ti_intraday as I
+    m = EXT.mail_erreicht(erg["neu"], erg["log"], (trigger_aus or {}).get("indizes"),
+                          lambda s_: I.INDIZES.get(s_, {}).get("name", s_))
+    if not m:
+        return None
+    betreff, text = m
+    ids = [k for a, k, _ in erg["neu"] if a == "erreicht"]
+    return {"art": "marke", "schluessel": M.schluessel("marke", *ids), "betreff": betreff, "text": text,
+            "html": None, "bild_von": None, "signal_id": None, "signal_ids": [f"marke:{k}" for k in ids]}
 
 
 def asio_lauf(sp, neue_signale, kerzen, jetzt):
@@ -600,12 +640,15 @@ def _ebenen_mail(sym, d, mi, eb, jetzt):
     stat = (f"{ev.get('n', 0)} frühere Trigger, {_q(ev.get('quote'))} positiv, Ø {_p(ev.get('mittel'))} je Trigger "
             f"(Kosten {_p(ev.get('kosten'))}, nicht überlappend)")
     hinweis = (d.get("lz_hinweis") or {}).get(eb)
+    nahe_m = d.get("extern_nahe") or []
     betreff = f"[Trigger {name}] {z} {d['name']} · Evidenz {ev.get('stufe', '–')}" + (f" · {hinweis}" if hinweis else "")
     kurs = e.get("kurs")
     text = (f"{name}-Trigger {z} für {d['name']} ({e.get('zeit') or jetzt.isoformat(timespec='minutes')}).\n"
             f"Kurs bei Auslösung: {M._de(kurs)}\nHaltedauer im Backtest: {TR.HALTEDAUER[eb]}\n"
             f"{ev.get('text', '')}: {stat}\nTragende Signale: {', '.join(gruende) or '–'}\n"
-            f"Dagegen: {', '.join(gegen) or '–'}\nAndere Ebenen: {andere}\nChart: {M.link(sym, r)}\n\n"
+            f"Dagegen: {', '.join(gegen) or '–'}\nAndere Ebenen: {andere}\n"
+            + (f"Nahe MOB-Marken (projekt30): {'; '.join(x['art_text'] + ' ' + M._de(x['wert'], 0) for x in nahe_m)}\n"
+               if nahe_m else "") + f"Chart: {M.link(sym, r)}\n\n"
             "Keine Anlageberatung. Es werden keine Orders ausgeführt.")
     karte = {"titel": f"{z} · {d['name']} · {name}", "richtung": r, "test": False, "link": M.link(sym, r),
              "untertitel": f"Trigger {name} · {sym} · Kerze {e.get('zeit') or '–'} · Kurs {M._de(kurs)}",
@@ -620,7 +663,10 @@ def _ebenen_mail(sym, d, mi, eb, jetzt):
              "details": [("Ebene", name), ("Evidenz", f"{ev.get('text', '–')}: {stat}"),
                          ("Untere 90-%-Grenze je Trigger", _p(ev.get("unten"))),
                          ("Tragende Signale", ", ".join(gruende) or "–"), ("Dagegen", ", ".join(gegen) or "–"),
-                         ("Andere Ebenen", andere), ("Dashboard", M.link(sym, r))],
+                         ("Andere Ebenen", andere)]
+                        + ([("Nahe MOB-Marken (projekt30)", "; ".join(f"{x['art_text']} {M._de(x['wert'], 0)}"
+                                                                      for x in nahe_m))] if nahe_m else [])
+                        + [("Dashboard", M.link(sym, r))],
              "dateiname": f"{sym.lstrip('^')}_{eb}_{jetzt.strftime('%Y-%m-%d_%H%M')}.pdf"}
     return {"art": "einstieg", "schluessel": M.schluessel("trigger", sym, eb, z, e.get("zeit")),
             "betreff": betreff, "text": text, "html": M.karte_html(karte), "bild_von": (sym, None, r),

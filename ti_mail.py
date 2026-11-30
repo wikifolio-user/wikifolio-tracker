@@ -25,7 +25,7 @@ SYSTEM_PAUSE_H = 6
 MAX_JE_LAUF = 10
 SENDE_PAUSE = 5                              # Sekunden zwischen Wiederholungen
 ARTEN = {"fruehwarnung": "Frühwarnung", "einstieg": "Einstiegsalarm", "invalidierung": "Invalidierungsalarm",
-         "ausstieg": "Ausstiegsalarm", "system": "Systemstörung", "test": "Test"}
+         "ausstieg": "Ausstiegsalarm", "system": "Systemstörung", "test": "Test", "marke": "MOB-Marke"}
 
 
 def konfiguration(env=None):
