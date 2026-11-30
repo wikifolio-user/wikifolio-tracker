@@ -352,7 +352,15 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
                 (eb, ebenen[eb]["zustand"], ((vorher.get("ebenen") or {}).get(eb) or {}).get("zustand"))
                 for eb in TR.EBENEN]:
             if jetzt_z != vorher_z and vorher_z is not None:
-                wechsel.append({"zeit": aus["zeit"], "index": sym, "ebene": art, "von": vorher_z, "zu": jetzt_z})
+                w_ = {"zeit": aus["zeit"], "index": sym, "ebene": art, "von": vorher_z, "zu": jetzt_z}
+                if art in ebenen and jetzt_z in ("BUY", "SHORT"):      # fuer die Signaluebersicht: wodurch, wo
+                    e_ = ebenen[art]
+                    rr = "long" if jetzt_z == "BUY" else "short"
+                    w_.update({"kerze": e_.get("zeit"), "kurs": e_.get("kurs"),
+                               "gruende": [[a_, float(b_)] for a_, b_ in (e_.get(f"{rr}_aktiv") or [])[:6] if b_ > 0],
+                               "gegen": [[a_, float(b_)] for a_, b_ in
+                                         (e_.get("short_aktiv" if rr == "long" else "long_aktiv") or [])[:4] if b_ > 0]})
+                wechsel.append(w_)
         gate = einst.get("evidenz_gate", True)
         mindest = einst.get("evidenz_min", "A")
         ev = {eb: {r: TR.evidenz(((mi.get("ebenen") or {}).get(eb) or {}).get("trigger"), eb, r,
