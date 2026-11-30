@@ -40,6 +40,15 @@ CSS = """<style>
 .ti-raster { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; margin:6px 0 10px; }
 @media (max-width: 760px) { .ti-raster { grid-template-columns:repeat(2, minmax(0,1fr)); } }
 .ti-kachel { background:rgba(255,255,255,.04); border-radius:14px; padding:10px 12px; min-width:0; }
+.ti-flex { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin:6px 0 12px; }
+@media (max-width: 760px) { .ti-flex { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+.ti-flex .ti-kachel { border:1px solid rgba(255,255,255,.08); }
+.ti-kachel .k { font-weight:700; font-size:.95rem; color:#fff; }
+.ti-kachel .z { font-size:1.05rem; font-weight:700; margin:2px 0 4px; }
+.ti-kachel .d { color:#A9ACB0; font-size:.78rem; line-height:1.35; overflow-wrap:anywhere; }
+[class*="st-key-ti_zwei"] [data-testid="stHorizontalBlock"] { flex-wrap:wrap !important; }
+[class*="st-key-ti_zwei"] [data-testid="stColumn"] { flex:1 1 300px !important; min-width:280px !important; }
+.ti-kachel.buy { border-color:rgba(74,222,128,.55); } .ti-kachel.short { border-color:rgba(248,113,113,.55); }
 .ti-kachel .t { color:#A9ACB0; font-size:.76rem; } .ti-kachel .w { color:#fff; font-size:1.2rem; font-weight:700; }
 .ti-karte { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); border-radius:14px;
     padding:10px 14px; margin-bottom:8px; }
@@ -609,6 +618,23 @@ KLASSE_ICON = {"erfolgreich": "✅ erfolgreich", "teilweise erfolgreich": "◐ t
                "fehlerhaft": "❌ fehlerhaft", "nicht bewertbar": "❔ nicht bewertbar", "offen": "⏳ offen"}
 
 
+def _kurzzeit(x):
+    """'2026-11-24T10:55' -> '24.11. 10:55', '2026-03-10' -> '10.03.2026' (kurz fuer Kacheln)."""
+    s = str(x or "")
+    if len(s) >= 16 and s[10] == "T":
+        return f"{s[8:10]}.{s[5:7]}. {s[11:16]}"
+    if len(s) >= 10 and s[4] == "-":
+        return f"{s[8:10]}.{s[5:7]}.{s[:4]}"
+    return s or "–"
+
+
+def _raster(kacheln):
+    """[(titel, wert, hinweis)] -> HTML-Raster (Handy: 2 je Zeile, breit: nebeneinander)."""
+    return ("<div class='ti-flex'>" + "".join(
+        f"<div class='ti-kachel'><div class='d'>{_e(t)}</div><div class='z'>{_e(w)}</div>"
+        + (f"<div class='d'>{_e(h_)}</div>" if h_ else "") + "</div>" for t, w, h_ in kacheln) + "</div>")
+
+
 def signal_liste(sym, mi, live, ein):
     """Alle Trigger eines Index ueber alle Ebenen: Backtest (Walk-Forward, mit Ergebnis) + live erkannte Wechsel
     seit Start des Hintergrunddienstes. -> Liste von dicts, neueste zuerst."""
@@ -663,11 +689,11 @@ def _bereich_signaluebersicht(h, einst):
     if ss.get(P + "trig_live"):
         live = dict(live or {}, indizes=ss[P + "trig_live"]["indizes"], zeit=ss[P + "trig_live"]["zeit"])
     auswahl = [s_ for s_ in (ein.get("indizes") or []) if s_ in I.INDIZES] or list(I.INDIZES)
-    kopf = st.columns([2, 2, 1], vertical_alignment="center")
-    sym = kopf[0].segmented_control("Index", auswahl, format_func=lambda s_: I.INDIZES[s_]["name"],
-                                    key=P + "ueb_sym", default=auswahl[0]) or auswahl[0]
-    kopf[1].caption(f"Stand: {_zeit((live or {}).get('zeit'))} · alle 15 Minuten aktualisiert")
-    if kopf[2].button("Jetzt berechnen", icon=":material/bolt:", key=P + "ueb_jetzt", width="stretch"):
+    sym = st.segmented_control("Index", auswahl, format_func=lambda s_: I.INDIZES[s_]["name"],
+                               key=P + "ueb_sym", default=auswahl[0]) or auswahl[0]
+    kopf = st.columns([3, 2], vertical_alignment="center")
+    kopf[0].caption(f"Stand: {_zeit((live or {}).get('zeit'))} · alle 15 Minuten")
+    if kopf[1].button("Jetzt berechnen", icon=":material/bolt:", key=P + "ueb_jetzt", width="stretch"):
         with st.spinner("Lade Kurse aller Ebenen …"):
             ss[P + "trig_live"] = _trigger_live(h, tm, auswahl)
         st.rerun()
@@ -677,27 +703,30 @@ def _bereich_signaluebersicht(h, einst):
 
     # 1) Jetzt: je Ebene eine Kachel
     st.markdown(f"#### Jetzt · {_e(I.INDIZES[sym]['name'])} · Gesamt: {TRIG_ICON.get(li.get('gesamt'), '–')}")
-    spalten = st.columns(len(TR.EBENEN))
-    for sp_, eb in zip(spalten, TR.EBENEN):
+    kacheln = []
+    for eb in TR.EBENEN:
         e = (li.get("ebenen") or {}).get(eb) or {}
         z = e.get("zustand", "–")
         r = "short" if z == "SHORT" else "long"
         akt = [_sig_name(a) for a, b in (e.get(f"{r}_aktiv") or [])[:3] if b > 0]
         letzt = next((x for x in liste if x["ebene"] == eb), None)
-        with sp_.container(border=True):
-            st.markdown(f"**{TR.EBENE_NAME[eb]}**  \n{TRIG_ICON.get(z, z)}")
-            st.caption(f"seit {e.get('seit', '–')}  \nEvidenz L/S: **{ev[eb]['long']['stufe']} / "
-                       f"{ev[eb]['short']['stufe']}**  \n"
-                       + (f"aktiv: {', '.join(akt)}  \n" if akt and z in ('BUY', 'SHORT') else "")
-                       + (f"letzter Trigger: {letzt['zeit'].replace('T', ' ')} "
-                          f"{'▲' if letzt['richtung'] == 'long' else '▼'}" if letzt else "noch kein Trigger"))
+        d = [f"seit {_kurzzeit(e.get('seit'))}", f"Evidenz L/S: <b>{ev[eb]['long']['stufe']} / "
+                                                  f"{ev[eb]['short']['stufe']}</b>"]
+        if akt and z in ("BUY", "SHORT"):
+            d.append("aktiv: " + _e(", ".join(akt)))
+        d.append(f"letzter Trigger: {_kurzzeit(letzt['zeit'])} {'▲' if letzt['richtung'] == 'long' else '▼'}"
+                 if letzt else "noch kein Trigger")
+        kacheln.append(f"<div class='ti-kachel {'buy' if z == 'BUY' else 'short' if z == 'SHORT' else ''}'>"
+                       f"<div class='k'>{_e(TR.EBENE_NAME[eb])}</div><div class='z'>{_e(TRIG_ICON.get(z, z))}</div>"
+                       f"<div class='d'>{'<br>'.join(d)}</div></div>")
+    st.markdown(f"<div class='ti-flex'>{''.join(kacheln)}</div>", unsafe_allow_html=True)
 
     # 2) Filter
-    f = st.columns([2, 2, 1, 1])
-    zr = f[0].segmented_control("Zeitraum", list(UEB_ZEITRAUM), key=P + "ueb_zr", default="1 Monat") or "1 Monat"
-    ebs = f[1].multiselect("Ebenen", TR.EBENEN, default=TR.EBENEN, format_func=TR.EBENE_NAME.get, key=P + "ueb_eb")
-    ri = f[2].selectbox("Richtung", ["beide", "long", "short"], key=P + "ueb_ri")
-    mind = f[3].selectbox("Evidenz ab", ["C", "B", "A"], key=P + "ueb_ev")
+    zr = st.segmented_control("Zeitraum", list(UEB_ZEITRAUM), key=P + "ueb_zr", default="1 Monat") or "1 Monat"
+    ebs = st.multiselect("Ebenen", TR.EBENEN, default=TR.EBENEN, format_func=TR.EBENE_NAME.get, key=P + "ueb_eb")
+    f = st.columns(2)
+    ri = f[0].selectbox("Richtung", ["beide", "long", "short"], key=P + "ueb_ri")
+    mind = f[1].selectbox("Evidenz ab", ["C", "B", "A"], key=P + "ueb_ev")
     tage = UEB_ZEITRAUM[zr]
     if tage:
         grenze = (datetime.datetime.now() - datetime.timedelta(days=tage)).strftime("%Y-%m-%d")
@@ -733,7 +762,7 @@ def _bereich_signaluebersicht(h, einst):
                       yaxis={"categoryorder": "array", "categoryarray": [TR.EBENE_NAME[e] for e in reversed(TR.EBENEN)]},
                       legend={"orientation": "h", "y": 1.18, "x": 1, "xanchor": "right"},
                       title={"text": "Was wurde wann ausgelöst?", "font": {"size": 14}, "x": 0, "y": 0.98})
-    st.plotly_chart(UI.chart_stil(fig, schrumpfen=False), width="stretch", key=P + "ueb_chart")
+    st.plotly_chart(UI.chart_stil(fig, schrumpfen=False), width="stretch", key=P + "ueb_chart", config={"displayModeBar": False})
     st.caption("Rand der Markierung = Evidenz der Ebene in dieser Richtung: grün A (gesichert), gelb B (früher im "
                "Schnitt im Plus), rot C (früher im Schnitt im Minus). Maus/Finger auf einen Punkt: Details.")
 
@@ -1036,27 +1065,23 @@ def _bereich_asio(h):
     d = B.inhalt(lesen, jetzt, jetzt - datetime.timedelta(days=30), jetzt, rk)
     n15, nw = B.naechste_laeufe(jetzt)
     herz = ((lesen(B.TRIGGER, {}) or {}).get("asio") or {})
-    k = st.columns([2, 3, 3], vertical_alignment="center")
-    k[0].markdown(f"### {AGENT_ICON.get(d['status'], d['status'])}")
-    k[1].caption(f"Letzte Agentenaktivität: {_zeit(herz.get('zeit'))} · neu {herz.get('neu', '–')}, Prüfungen "
-                 f"{herz.get('pruefungen', '–')}  \nNächster Lauf (geplant): {_zeit(n15.isoformat())} · Wochenlauf "
-                 f"Champion/Challenger + Berichte: {_zeit(nw.isoformat())}")
-    k[2].caption("„aktiv“ erscheint nur, wenn ein Lauf nachweislich stattgefunden hat und alle Selbsttests bestehen. "
-                 "Details: Signalübersicht (je Signal) und Signal-Qualität (je Muster).")
+    st.markdown(f"### {AGENT_ICON.get(d['status'], d['status'])}")
+    st.caption(f"Letzte Agentenaktivität: {_zeit(herz.get('zeit'))} · neu {herz.get('neu', '–')}, Prüfungen "
+               f"{herz.get('pruefungen', '–')}  \nNächster Lauf: {_zeit(n15.isoformat())} · Wochenlauf + Berichte: "
+               f"{_zeit(nw.isoformat())}  \n„aktiv“ erscheint nur, wenn ein Lauf nachweislich stattgefunden hat und "
+               "alle Selbsttests bestehen.")
     g = d["gesamt"]
-    m = st.columns(6)
-    m[0].metric("Signale live gesamt", g["registriert"], help="seit Start der Protokollierung (ASIO-Log)")
-    m[1].metric("aktiv (offen)", g["offen"])
-    m[2].metric("abgeschlossen", g["abgeschlossen"])
-    m[3].metric("✅ erfolgreich", g["klassen"]["erfolgreich"])
-    m[4].metric("❌ fehlerhaft", g["klassen"]["fehlerhaft"])
-    m[5].metric("❔ nicht bewertbar", g["klassen"]["nicht bewertbar"])
-    m = st.columns(5)
-    m[0].metric("Trefferquote live", _q(g["quote"]))
-    m[1].metric("Ø je Signal live", _pct(g["mittel"], 3))
-    m[2].metric("Profit Factor live", "–" if g["pf"] is None else _de(g["pf"], 2))
-    m[3].metric("Ø Signalstärke", "–" if g["staerke"] is None else _de(g["staerke"], 3))
-    m[4].metric("historisch bewertet", f"{d['rekon_n']:,}".replace(",", "."), help="rekonstruierte + live Trigger")
+    st.markdown(_raster([
+        ("Signale live gesamt", str(g["registriert"]), "seit Start der Protokollierung"),
+        ("aktiv (offen)", str(g["offen"]), None), ("abgeschlossen", str(g["abgeschlossen"]), None),
+        ("✅ erfolgreich", str(g["klassen"]["erfolgreich"]), None),
+        ("❌ fehlerhaft", str(g["klassen"]["fehlerhaft"]), None),
+        ("❔ nicht bewertbar", str(g["klassen"]["nicht bewertbar"]), None),
+        ("Trefferquote live", _q(g["quote"]), None), ("Ø je Signal live", _pct(g["mittel"], 3), None),
+        ("Profit Factor live", "–" if g["pf"] is None else _de(g["pf"], 2), None),
+        ("Ø Signalstärke", "–" if g["staerke"] is None else _de(g["staerke"], 3), None),
+        ("historisch bewertet", f"{d['rekon_n']:,}".replace(",", "."), "rekonstruiert + live")]),
+        unsafe_allow_html=True)
 
     # Warnungen
     warn = []
@@ -1075,7 +1100,7 @@ def _bereich_asio(h):
         st.markdown("**Aktuelle Warnmeldungen**")
         for w in warn or ["Keine."]:
             st.caption(w)
-    sp = st.columns(2)
+    sp = st.container(key=P + "zwei_asio").columns(2)
     with sp[0].container(border=True):
         st.markdown("**Stärkste Signaltechniken** (belegt im Plus)")
         for z in d["ub"]["staerkste"][:5] or []:
@@ -1112,7 +1137,7 @@ def _bereich_asio(h):
                                  "font": {"size": 13}}, yaxis={"title": "Ø %"},
                           yaxis2={"title": "Treffer %", "overlaying": "y", "side": "right", "range": [0, 100]},
                           legend={"orientation": "h", "y": -0.25})
-        st.plotly_chart(UI.chart_stil(fig, schrumpfen=False), width="stretch", key=P + "asio_jahre")
+        st.plotly_chart(UI.chart_stil(fig, schrumpfen=False), width="stretch", key=P + "asio_jahre", config={"displayModeBar": False})
     st.markdown("**Selbsttest**")
     st.dataframe(pd.DataFrame([{"Prüfung": n, "Ergebnis": "✓ ok" if ok else "✗ Fehler" if ok is False else "· nicht prüfbar",
                                 "Details": t} for n, ok, t in d["test"]]), hide_index=True, width="stretch",
@@ -1150,12 +1175,12 @@ def _bereich_qualitaet(h):
                "**unabhängigen** Fällen: Mehrere Trigger derselben Marktbewegung zählen einmal. Signifikanz mit "
                "Korrektur für viele gleichzeitige Tests (Benjamini-Hochberg). Ohne Kosten. Beschreibend – kein "
                "Wahrscheinlichkeitsversprechen.")
-    f = st.columns([2, 3, 1, 2])
-    idx = f[0].segmented_control("Index", ["alle"] + list(I.INDIZES), default="alle", key=P + "q_idx",
-                                 format_func=lambda s_: "Beide" if s_ == "alle" else I.INDIZES[s_]["name"]) or "alle"
-    ebs = f[1].multiselect("Ebenen", TR.EBENEN, default=TR.EBENEN, format_func=TR.EBENE_NAME.get, key=P + "q_eb")
-    ri = f[2].selectbox("Richtung", ["beide", "long", "short"], key=P + "q_ri")
-    art = f[3].selectbox("Muster nach", list(X.GRUPPIERUNG), format_func=X.GRUPPIERUNG.get, key=P + "q_art")
+    idx = st.segmented_control("Index", ["alle"] + list(I.INDIZES), default="alle", key=P + "q_idx",
+                               format_func=lambda s_: "Beide" if s_ == "alle" else I.INDIZES[s_]["name"]) or "alle"
+    ebs = st.multiselect("Ebenen", TR.EBENEN, default=TR.EBENEN, format_func=TR.EBENE_NAME.get, key=P + "q_eb")
+    f = st.columns(2)
+    ri = f[0].selectbox("Richtung", ["beide", "long", "short"], key=P + "q_ri")
+    art = f[1].selectbox("Muster nach", list(X.GRUPPIERUNG), format_func=X.GRUPPIERUNG.get, key=P + "q_art")
     faelle = [x for x in alle if (idx == "alle" or x["index"] == idx) and x["ebene"] in ebs
               and (ri == "beide" or x["richtung"] == ri)]
     if not faelle:
@@ -1165,14 +1190,15 @@ def _bereich_qualitaet(h):
     _optimierung(h)
     zeilen = X.gruppen(faelle, art)
     ub = X.ueberblick(faelle)
-    k = st.columns(4)
-    k[0].metric("Bewertete Trigger", f"{len(faelle):,}".replace(",", "."),
-                help=f"davon live: {sum(1 for x in faelle if x.get('quelle') == 'live')}")
-    k[1].metric("Muster belegt positiv (Tabelle)", sum(1 for z in zeilen if z["bewertung"] == "belegt positiv"))
-    k[2].metric("Muster belegt negativ (Tabelle)", sum(1 for z in zeilen if z["bewertung"] == "belegt negativ"))
-    k[3].metric("Qualität verschlechtert (Tabelle)", sum(1 for z in zeilen if (z.get("drift") or {}).get("status") == "verschlechtert"))
+    st.markdown(_raster([
+        ("Bewertete Trigger", f"{len(faelle):,}".replace(",", "."),
+         f"davon live {sum(1 for x in faelle if x.get('quelle') == 'live')}"),
+        ("Muster belegt positiv", str(sum(1 for z in zeilen if z["bewertung"] == "belegt positiv")), "in der Tabelle"),
+        ("Muster belegt negativ", str(sum(1 for z in zeilen if z["bewertung"] == "belegt negativ")), "in der Tabelle"),
+        ("Qualität verschlechtert", str(sum(1 for z in zeilen if (z.get("drift") or {}).get("status") ==
+                                            "verschlechtert")), "in der Tabelle")]), unsafe_allow_html=True)
 
-    sp = st.columns(2)
+    sp = st.container(key=P + "zwei_q").columns(2)
     with sp[0].container(border=True):
         st.markdown("**Stärkste Muster** (belegt im Plus)")
         if ub["staerkste"]:
@@ -1225,7 +1251,7 @@ def _bereich_qualitaet(h):
                                                                                        "font": {"size": 14}},
                           yaxis={"title": "Ø %"}, yaxis2={"title": "Treffer %", "overlaying": "y", "side": "right",
                                                           "range": [0, 100]}, legend={"orientation": "h", "y": -0.2})
-        st.plotly_chart(UI.chart_stil(fig, schrumpfen=False), width="stretch", key=P + "q_jahre")
+        st.plotly_chart(UI.chart_stil(fig, schrumpfen=False), width="stretch", key=P + "q_jahre", config={"displayModeBar": False})
     u = X.ursachen(teil)
     if u:
         st.markdown("**Ursachen von Fehlsignalen** (vor dem Signal bekannte Merkmale)")
