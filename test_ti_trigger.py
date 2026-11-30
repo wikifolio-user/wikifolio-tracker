@@ -172,3 +172,83 @@ class Trigger(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Evidenz(unittest.TestCase):
+    def _tr(self, werte, start="2000-01-03", tage=30, r="long"):
+        d = datetime.date.fromisoformat(start)
+        return [{"zeit": (d + datetime.timedelta(days=tage * i)).isoformat(), "richtung": r, "ergebnis": w}
+                for i, w in enumerate(werte)]
+
+    def test_stufen_nach_kosten(self):
+        gut = self._tr([0.03, 0.01, 0.02, -0.01, 0.025] * 6)
+        self.assertEqual(TR.evidenz(gut, "1d", "long")["stufe"], "A")
+        knapp = self._tr([0.0011, 0.0009] * 15)                       # brutto im Plus, nach 0,1 % Kosten nicht
+        self.assertEqual(TR.evidenz(knapp, "1d", "long")["stufe"], "C")
+        wenige = self._tr([0.03, 0.02, 0.01])
+        self.assertEqual(TR.evidenz(wenige, "1d", "long")["stufe"], "B")
+        self.assertEqual(TR.evidenz(gut, "1d", "short")["stufe"], "C")
+        # ueberlappende Trigger (alle 5 Tage) zaehlen auf Tagesebene nur einmal je 28 Tage
+        dicht = self._tr([0.02] * 60, tage=5)
+        self.assertLess(TR.evidenz(dicht, "1d", "long")["n"], 12)
+
+    def test_echtes_modell_dax_ndx(self):
+        import json
+        import os
+        pfad = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ti_modelle", "trigger_modell.json")
+        m = json.load(open(pfad, encoding="utf-8"))
+        ndx_s = TR.evidenz(m["indizes"]["^NDX"]["ebenen"]["1d"]["trigger"], "1d", "short")
+        self.assertEqual(ndx_s["stufe"], "C")                          # Audit: NDX Tag Short negativ
+        dax_l = TR.evidenz(m["indizes"]["^GDAXI"]["ebenen"]["1d"]["trigger"], "1d", "long")
+        self.assertEqual(dax_l["stufe"], "A")                          # Audit: einzige Kombination mit KI > 0
+
+
+class EbenenMail(unittest.TestCase):
+    def test_kosten_und_stufen(self):
+        tr = [{"zeit": f"2024-01-{d:02d}T10:00", "richtung": "long", "ergebnis": 0.0004} for d in range(1, 29)]
+        self.assertEqual(TR.evidenz(tr, "15m", "long", 0.0)["stufe"], "A")         # ohne Kosten im Plus
+        self.assertEqual(TR.evidenz(tr, "15m", "long", 0.0005)["stufe"], "C")      # mit 0,05 % nicht
+        self.assertTrue(TR.stufe_erlaubt("B", "B") and TR.stufe_erlaubt("A", "B"))
+        self.assertFalse(TR.stufe_erlaubt("C", "B") or TR.stufe_erlaubt("B", "A"))
+        self.assertEqual(TR.kosten_aus({"kosten_intraday": 0.0}, "5m"), 0.0)
+        self.assertIsNone(TR.kosten_aus({}, "1d"))
+
+    def test_ebenen_mail_und_flattersperre(self):
+        import datetime as dt
+        import ti_agent as AG
+        d = {"name": "DAX 40", "gesamt": "ABWARTEN", "gesamt_anzahl": 1,
+             "ebenen": {eb: {"zustand": "BUY" if eb == "30m" else "ABWARTEN", "zeit": "2026-11-30T10:30",
+                             "kurs": 19000.0, "long_aktiv": [["L_rsi", 0.2]], "short_aktiv": []} for eb in TR.EBENEN},
+             "evidenz": {"30m": {"long": {"stufe": "B", "n": 95, "mittel": 0.0012, "quote": 0.55, "unten": -0.0007,
+                                          "kosten": 0.0, "text": "Evidenz B"}}}}
+        p = AG._trigger_mail("^GDAXI", d, {}, "30m", dt.datetime(2026, 11, 30, 10, 45, tzinfo=dt.timezone.utc), "30m")
+        self.assertIn("[Trigger 30 Minuten] BUY DAX 40", p["betreff"])
+        self.assertIn("Evidenz B", p["betreff"])
+        self.assertIn("ca. 4 Stunden", p["text"])
+        self.assertEqual(p["signal_id"], "trigger:^GDAXI:30m:long")
+        jetzt = dt.datetime(2026, 11, 30, 12, 0, tzinfo=dt.timezone.utc)
+        log = {"eintraege": [{"zeit": "2026-11-30T10:45:00+00:00", "signal_id": p["signal_id"], "ok": True}]}
+        self.assertTrue(AG._kuerzlich_gemeldet(log, p["signal_id"], jetzt, "30m"))     # innerhalb 4 Std.
+        self.assertFalse(AG._kuerzlich_gemeldet(log, p["signal_id"], jetzt + dt.timedelta(hours=4), "30m"))
+
+
+class SammelMail(unittest.TestCase):
+    def test_mehrere_ebenen_eine_mail(self):
+        import datetime as dt
+        import ti_agent as AG
+        d = {"name": "Nasdaq 100", "gesamt": "ABWARTEN", "gesamt_anzahl": 2,
+             "ebenen": {eb: {"zustand": "BUY" if eb in ("15m", "30m") else "ABWARTEN", "zeit": "2026-11-30T15:00",
+                             "kurs": 21000.0, "long_aktiv": [["L_rsi", 0.2]], "short_aktiv": []} for eb in TR.EBENEN},
+             "evidenz": {"15m": {"long": {"stufe": "C", "n": 100, "mittel": -0.0002, "quote": 0.46, "unten": -0.001,
+                                          "kosten": 0.0, "text": "Evidenz C"}},
+                         "30m": {"long": {"stufe": "B", "n": 80, "mittel": 0.0019, "quote": 0.57, "unten": -0.0004,
+                                          "kosten": 0.0, "text": "Evidenz B"}}}}
+        p = AG._sammel_mail("^NDX", d, {}, ["15m", "30m"], dt.datetime(2026, 11, 30, 15, 10, tzinfo=dt.timezone.utc))
+        self.assertIn("15 Minuten BUY (C)", p["betreff"])
+        self.assertIn("30 Minuten BUY (B)", p["betreff"])
+        self.assertEqual(p["signal_ids"], ["trigger:^NDX:15m:long", "trigger:^NDX:30m:long"])
+        self.assertEqual(p["html"].count("cid:chart"), 1)                      # Chart nur einmal
+        self.assertIn("30 Minuten", p["bericht"]["titel"])                     # PDF zur besten Evidenz
+        log = {"eintraege": [{"zeit": "2026-11-30T15:10:00+00:00", "signal_ids": p["signal_ids"], "ok": True}]}
+        self.assertTrue(AG._kuerzlich_gemeldet(log, "trigger:^NDX:15m:long",
+                                               dt.datetime(2026, 11, 30, 16, 0, tzinfo=dt.timezone.utc), "15m"))

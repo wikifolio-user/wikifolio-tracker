@@ -85,9 +85,10 @@ def _signal_daten(art, e, r, zeit_iso, modell_validiert):
     h60 = (x.get("historie") or {}).get("60") or {}
     ris, aud = x.get("risiko") or {}, x.get("audit") or {}
     kombi = bool(x.get("kombis"))
-    betreff = (f"[{ARTEN[art]}] {r.upper()} {e['name']} ({e['symbol']}) · Score {x['score']}"
-               + (" · Kombi-Signal (historisch geprüft)" if kombi else
-                  "" if modell_validiert else " · Modell nicht validiert"))
+    ev = x.get("evidenz") or {"stufe": "A" if kombi else "C"}
+    stufe = ev.get("stufe", "C")
+    betreff = (f"[{ARTEN[art]}] {r.upper()} {e['name']} ({e['symbol']}) · Evidenz {stufe}"
+               + (" · Kombi-Signal (historisch geprüft)" if kombi else ""))
     warum = "; ".join(x.get("setup_texte") or []) or "–"
     quote_txt = (f"{round(h20['quote'] * 100)} % (95-%-KI {round(h20['ki'][0] * 100)}–{round(h20['ki'][1] * 100)} %, "
                  f"Basis {round(h20['basis_quote'] * 100)} %)" if h20.get("quote") is not None and x.get("hist_validiert")
@@ -96,6 +97,7 @@ def _signal_daten(art, e, r, zeit_iso, modell_validiert):
         ("Wertpapier", f"{e['name']} ({e['symbol']}{', ' + e['isin'] if e.get('isin') else ''})"),
         ("Kurs / Zeit", f"{_de(tech.get('kurs'))} – Tagesschluss {tech.get('datum')} · Scan {zeit_iso}"),
         ("Richtung", r.upper()),
+        ("Evidenz", (ev.get("text") or f"Evidenz {stufe}") + (": " + "; ".join(ev["gruende"]) if ev.get("gruende") else "")),
         ("Opportunity Score", f"{x['score']} – {x['klasse']} (Bewertung, keine Erfolgswahrscheinlichkeit"
                               + ("" if modell_validiert else "; Score-Modell im Testzeitraum NICHT validiert") + ")"),
         ("Marktphase", tech.get("marktphase") or "–"),
@@ -133,13 +135,12 @@ def _signal_daten(art, e, r, zeit_iso, modell_validiert):
     kacheln = [("Einstieg ab", _de(mk.get("trigger"))), ("Stop", _de(mk.get("stop"))),
                ("Ziel 1", _de(ziele[0]) if ziele else "–"),
                ("CRV", f"{_de(mk.get('crv_haupt'), 1)}:1" if mk.get("crv_haupt") else "–")]
-    if kombi:
-        guete = ("gruen", "Kombi-Signal – in der Vergangenheit geprüft (Lern- und Testzeitraum)")
-    elif modell_validiert:
-        guete = ("gruen", f"Score {x['score']} – Modell im Testzeitraum validiert")
-    else:
-        guete = ("gelb", f"Score {x['score']} ({x['klasse']}) – nur Bewertung, Modell NICHT validiert")
-    kurz = (f"{ARTEN[art]}: {r.upper()} {e['name']} – Score {x['score']}, CRV {_de(mk.get('crv_haupt'), 1)}:1, "
+    guete = ({"A": "gruen", "B": "gelb", "C": "grau"}[stufe],
+             {"A": "Evidenz A – historisch geprüft" + (" (Kombi-Signal, Lern- und Testzeitraum getrennt bestanden)"
+                                                       if kombi else ""),
+              "B": "Evidenz B – Hinweis: in der Vergangenheit im Plus, aber nicht streng validiert",
+              "C": "Evidenz C – unbelegt: kein historischer Nachweis, nur technische Lage"}[stufe])
+    kurz = (f"{ARTEN[art]}: {r.upper()} {e['name']} – Evidenz {stufe}, CRV {_de(mk.get('crv_haupt'), 1)}:1, "
             f"Trigger {_de(mk.get('trigger'))}, Stop {_de(mk.get('stop'))}. Warum: {warum}")
     return {"betreff": betreff, "zeilen": zeilen, "kurz": kurz, "tun": tun, "kacheln": kacheln, "guete": guete,
             "warum": warum, "richtung": r, "titel": f"{r.upper()} · {e['name']}", "symbol": e["symbol"],
@@ -148,7 +149,8 @@ def _signal_daten(art, e, r, zeit_iso, modell_validiert):
 
 
 FARBE = {"long": "#15803d", "short": "#b91c1c", None: "#475569"}
-GUETE = {"gruen": ("#dcfce7", "#14532d"), "gelb": ("#fef3c7", "#78350f"), "grau": ("#e2e8f0", "#1e293b")}
+GUETE = {"gruen": ("#dcfce7", "#14532d"), "gelb": ("#fef3c7", "#78350f"), "grau": ("#e2e8f0", "#1e293b"),
+         "rot": ("#fee2e2", "#7f1d1d")}
 TEST_HINWEIS = ("TEST – KEIN SIGNAL. Diese Mail prüft nur den E-Mail-Versand und zeigt das Format am Wert mit dem "
                 "höchsten Score des letzten Scans. Echte Alarme kommen nur, wenn alle Kriterien erfüllt sind.")
 

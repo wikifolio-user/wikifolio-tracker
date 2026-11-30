@@ -251,6 +251,7 @@ class Hintergrundlauf(unittest.TestCase):
         sp = FakeSpeicher()
         sp.d[AG.PFADE["einst"]] = {"score": 0, "crv": 0.0, "bestaetigungen": 0, "fruehwarnung_score": 1,
                                    "beobachtung_score": 0, "min_crv_veto": 0.0, "hist_validiert": False,
+                                   "evidenz_gate": False,
                                    "max_risiko_pct": {k: 1 for k in ("aktie", "index", "krypto", "rohstoff", "devisen")}}
         jetzt = self._jetzt()
         st = AG.lauf(sp, _fake_get(), jetzt, os.path.join(self.tmp, "k.json"), FakeSMTP, ENV)
@@ -259,10 +260,26 @@ class Hintergrundlauf(unittest.TestCase):
         n1 = len(FakeSMTP.gesendet)
         self.assertEqual(SIG.kette_pruefen(sp.d[SIG.PFAD]), (True, None))
         self.assertTrue(os.path.exists(os.path.join(self.tmp, "k.json")))
-        self.assertTrue(all("Score" in m["Subject"] or m["Subject"].startswith("[Trigger]") for m in FakeSMTP.gesendet))
+        self.assertTrue(all("Evidenz" in m["Subject"] or m["Subject"].startswith("[Trigger]") for m in FakeSMTP.gesendet))
         st2 = AG.lauf(sp, _fake_get(), jetzt, os.path.join(self.tmp, "k.json"), FakeSMTP, ENV)
         self.assertEqual(len(FakeSMTP.gesendet), n1, "gleicher Stand darf keine weitere Mail auslösen")
         self.assertEqual(st2["mails"]["geplant"], 0)
+
+    def test_evidenz_gate_sperrt_unbelegte_mails(self):
+        AG.KAL.laden = lambda v: _modell(True)
+        sp = FakeSpeicher()
+        sp.d[AG.PFADE["einst"]] = {"score": 0, "crv": 0.0, "bestaetigungen": 0, "fruehwarnung_score": 1,
+                                   "beobachtung_score": 0, "min_crv_veto": 0.0, "hist_validiert": False,
+                                   "evidenz_min": "A",
+                                   "max_risiko_pct": {k: 1 for k in ("aktie", "index", "krypto", "rohstoff", "devisen")}}
+        AG.lauf(sp, _fake_get(), self._jetzt(), os.path.join(self.tmp, "k.json"), FakeSMTP, ENV)
+        werte = sp.d[AG.PFADE["scan"]]["werte"]
+        for e in werte:
+            for r in ("long", "short"):
+                if e[r]["entscheidung"].get("email"):
+                    self.assertEqual(e[r]["evidenz"]["stufe"], "A")
+        self.assertFalse(any(m["Subject"].startswith(("[Einstiegsalarm]", "[Frühwarnung]")) and "Evidenz A" not in
+                             m["Subject"] for m in FakeSMTP.gesendet))
 
     def test_nicht_validiertes_modell_keine_signalmails(self):
         AG.KAL.laden = lambda v: _modell(False)

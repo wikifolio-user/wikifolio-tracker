@@ -39,7 +39,12 @@ EINSTELLUNGEN = {"score": 85, "crv": 3.0, "bestaetigungen": 2, "fruehwarnung_sco
                  # Universum: "indizes" = nur ausgewaehlte Indizes bekommen Signale (alle vier werden fuer Vergleiche
                  # und relative Staerke geladen), "alle" = Dashboard-Werte, Indizes und Standardliste
                  "universum": "indizes", "indizes": ["^NDX", "^GDAXI"], "mail_fruehwarnung": True, "mail_einstieg": True,
-                 "mail_invalidierung": True, "mail_ausstieg": True}
+                 "mail_invalidierung": True, "mail_ausstieg": True,
+                 # Evidenz-Gate: Einstiegs-/Fruehwarn-Mails nur bei Evidenzstufe A (historisch geprueft)
+                 "evidenz_gate": True,
+                 # Mails ab dieser Evidenzstufe (A = gesichert, B = im Durchschnitt im Plus, nicht gesichert);
+                 # Handelskosten je Trade fuer die Bewertung (0 = keine Kosten)
+                 "evidenz_min": "C", "kosten_tag": 0.0, "kosten_intraday": 0.0}
 STUFEN = {"kein": "Kein relevantes Signal", "beobachtung": "Beobachtung (Watchlist)", "fruehwarnung": "Frühwarnung",
           "einstieg": "Einstiegsalarm"}
 
@@ -217,7 +222,18 @@ def auditor(w, i, richtung, bew, mk, hist, modell, jetzt):
 
 
 # ---------------------------------------------------------------------------------------------------- 7 Chief
-def chief(bew, ris, aud, einst, liquide, daten_ok, kombis=None):
+def chief(bew, ris, aud, einst, liquide, daten_ok, kombis=None, evidenz=None):
+    ent = _chief(bew, ris, aud, einst, liquide, daten_ok, kombis)
+    ev = evidenz or S.evidenz(bew.get("setups"), kombis, bew.get("hist_validiert"))
+    mindest = einst.get("evidenz_min", "A")
+    if ent.get("email") and einst.get("evidenz_gate", True) and \
+            "ABC".index(ev["stufe"]) > "ABC".index(mindest if mindest in ("A", "B", "C") else "A"):
+        ent = dict(ent, email=False, grund=(ent.get("grund") or "") + f" · keine Mail: {ev['text']} "
+                                                                     f"(Mails ab Evidenzstufe {mindest})")
+    return ent
+
+
+def _chief(bew, ris, aud, einst, liquide, daten_ok, kombis=None):
     """-> {"stufe", "email": bool, "grund"}. kombis: heute feuernde, im Testzeitraum validierte Kombi-Signale
     (ti_kombi) - sie sind historisch geprueft und loesen einen Einstiegsalarm aus, sofern kein Veto und Daten ok."""
     sc = bew["score"]
@@ -330,13 +346,14 @@ def lauf(werte, jetzt, modell, db_alt=None, nachrichten=None, stimmung=None, ein
             aud = sup.ausfuehren("auditor", auditor, w, i, r, bew, mk, hist, modell, jetzt) or {
                 "ok": False, "kritisch": ["Auditor-Fehler"], "einwaende": []}
             kt = [k for k in (sup.ausfuehren("historie", KOMBI.treffer, ind, w["s"], i) or []) if k["richtung"] == r]
-            ch = sup.ausfuehren("chief", chief, bew, ris, aud, einst, liq, daten_ok, kt) or {"stufe": "kein",
-                                                                                             "email": False}
+            ev = S.evidenz(bew["setups"], kt, bew["hist_validiert"])
+            ch = sup.ausfuehren("chief", chief, bew, ris, aud, einst, liq, daten_ok, kt, ev) or {"stufe": "kein",
+                                                                                                 "email": False}
             eintrag[r] = {"score": bew["score"], "klasse": S.klasse(bew["score"]), "setups": bew["setups"],
                           "setup_texte": [T.TEXT[s_] for s_, _ in bew["setups"]],
                           "bestaetigungen": bew["bestaetigungen"], "widerspruch": bool(bew.get("widerspruch")),
                           "marken": _marken_json(mk), "historie": _hist_json(hist), "risiko": ris, "audit": aud,
-                          "entscheidung": ch, "hist_validiert": bew["hist_validiert"],
+                          "entscheidung": ch, "hist_validiert": bew["hist_validiert"], "evidenz": ev,
                           "kombis": [{"text": k["text"], "teile": k["teile"], "lern": k["lern"], "test": k["test"],
                                       "je_wert": (k.get("je_wert") or {}).get(w["u"]["symbol"])} for k in kt]}
         ergebnisse.append(eintrag)
