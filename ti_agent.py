@@ -152,6 +152,11 @@ def mails_planen(scan, db, werte, log_alt, einst, modell, jetzt):
     return [p for p in plan if not M.gesendet(log_alt, p["schluessel"])][:M.MAX_JE_LAUF]
 
 
+def _vix(sym, kerzen):
+    """VIX-Kerzen fuer Index-Charts (Angst-Wende / Sorglosigkeits-Ende), sonst None."""
+    return (kerzen or {}).get("^VIX") if sym and sym.startswith("^") and sym != "^VIX" else None
+
+
 def mails_versenden(plan, werte, cfg, jetzt, smtp_klasse=None):
     kerzen = {w["u"]["symbol"]: w["e"].get("kerzen") or [] for w in werte}
     eintraege = []
@@ -161,12 +166,12 @@ def mails_versenden(plan, werte, cfg, jetzt, smtp_klasse=None):
             sym, x, r = p["bild_von"]
             try:
                 bild = M.chart_png(kerzen.get(sym), x, r, f"{sym} · {r.upper()}"
-                                   + (f" · Score {x['score']}" if x else ""))
+                                   + (f" · Score {x['score']}" if x else ""), _vix(sym, kerzen))
             except Exception as ex:
                 log.warning(f"Chart-Bild {sym}: {type(ex).__name__}")
         if p.get("bericht"):
             try:
-                pdf = M.pdf_bericht(p["bericht"], kerzen.get(sym) if sym else None, x)
+                pdf = M.pdf_bericht(p["bericht"], kerzen.get(sym) if sym else None, x, _vix(sym, kerzen))
             except Exception as ex:
                 log.warning(f"PDF {sym}: {type(ex).__name__}")
         if cfg:
@@ -252,18 +257,20 @@ def testmail(sp, jetzt, smtp_klasse=None, env=None, kerzen=None):
         b = "[Test] Trading Intelligence"
     else:
         b, t, h, wahl = M.test_mail(sp.lesen(PFADE["scan"], {}), zeit)
-        bild, pdf, name = None, None, "test.pdf"
+        bild, pdf, name, vx = None, None, "test.pdf", None
         if wahl:
             e, r = wahl
             k = (kerzen or {}).get(e["symbol"]) or (_cache_lesen(CACHE).get(e["symbol"]) or {}).get("kerzen")
             try:
-                bild = M.chart_png(k, e[r], r, f"TEST · {e['symbol']} · {r.upper()}") if k else None
+                vx = _vix(e["symbol"], kerzen) or (_cache_lesen(CACHE).get("^VIX") or {}).get("kerzen") \
+                    if e["symbol"].startswith("^") else None
+                bild = M.chart_png(k, e[r], r, f"TEST · {e['symbol']} · {r.upper()}", vx) if k else None
             except Exception:
                 bild = None
             try:
                 ber = M.signal_bericht("test", e, r, zeit, False)
                 name = "TEST_" + ber["dateiname"]
-                pdf = M.pdf_bericht(ber, k, e[r])
+                pdf = M.pdf_bericht(ber, k, e[r], vx if k else None)
             except Exception as ex:
                 log.warning(f"Test-PDF: {type(ex).__name__}")
         ok, fehler = M.senden(cfg, M.nachricht(cfg, b, t, h, bild, pdf, name), smtp_klasse)
