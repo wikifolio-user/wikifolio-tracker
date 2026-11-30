@@ -26,7 +26,7 @@ PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/
          "einst": "state/ti/einstellungen.json", "symbole": "state/ti/symbole.json", "mails": "state/ti/mails.json",
          "trigger": "state/ti/trigger.json", "trigger_modell": "state/ti/trigger_modell.json"}
 ZEITRAUM = {"6 Monate": 126, "1 Jahr": 252, "3 Jahre": 756, "5 Jahre": 1260, "Max": 0}
-BEREICHE = ["Trigger", "Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+BEREICHE = ["Signalübersicht", "Trigger", "Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
             "Einstellungen"]
 STUFE_ICON = {"einstieg": "🟢", "fruehwarnung": "🟡", "beobachtung": "👁", "kein": "–"}
 
@@ -579,6 +579,157 @@ def _bereich_trigger(h, einst):
                "Orders.")
 
 
+UEB_ZEITRAUM = {"1 Woche": 7, "1 Monat": 31, "3 Monate": 92, "1 Jahr": 366, "Alles": 0}
+EV_FARBE = {"A": "#15803d", "B": "#ca8a04", "C": "#b91c1c"}
+
+
+def signal_liste(sym, mi, live, ein):
+    """Alle Trigger eines Index ueber alle Ebenen: Backtest (Walk-Forward, mit Ergebnis) + live erkannte Wechsel
+    seit Start des Hintergrunddienstes. -> Liste von dicts, neueste zuerst."""
+    import ti_intraday as I
+    import ti_trigger as TR
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo(I.INDIZES[sym]["tz"])
+    aus, gesehen = [], set()
+    ev = {eb: {r: TR.evidenz(((mi.get("ebenen") or {}).get(eb) or {}).get("trigger"), eb, r, TR.kosten_aus(ein, eb))
+               for r in ("long", "short")} for eb in TR.EBENEN}
+    for eb in TR.EBENEN:
+        m = (mi.get("ebenen") or {}).get(eb) or {}
+        for t in m.get("trigger") or []:
+            zeit = str(t["zeit"])[:16]
+            gesehen.add((eb, zeit, t["richtung"]))
+            aus.append({"zeit": zeit, "ebene": eb, "richtung": t["richtung"], "kurs": t.get("kurs"),
+                        "gruende": t.get("gruende") or [], "gegen": t.get("gegen") or [],
+                        "ergebnis": t.get("ergebnis"), "mfe": t.get("mfe"), "mae": t.get("mae"),
+                        "evidenz": ev[eb][t["richtung"]]["stufe"], "quelle": "Backtest"})
+    for v in (live or {}).get("verlauf") or []:
+        if v.get("index") != sym or v.get("ebene") not in TR.EBENEN or v.get("zu") not in ("BUY", "SHORT"):
+            continue
+        r = "long" if v["zu"] == "BUY" else "short"
+        zeit = v.get("kerze")
+        if not zeit:
+            try:
+                zeit = datetime.datetime.fromisoformat(v["zeit"]).astimezone(tz).strftime("%Y-%m-%dT%H:%M")
+            except (KeyError, ValueError):
+                continue
+        zeit = str(zeit)[:16] if v["ebene"] != "1d" else str(zeit)[:10]
+        if (v["ebene"], zeit, r) in gesehen:
+            continue
+        aus.append({"zeit": zeit, "ebene": v["ebene"], "richtung": r, "kurs": v.get("kurs"),
+                    "gruende": v.get("gruende") or [], "gegen": v.get("gegen") or [], "ergebnis": None, "mfe": None,
+                    "mae": None, "evidenz": ev[v["ebene"]][r]["stufe"], "quelle": "live"})
+    aus.sort(key=lambda x: x["zeit"], reverse=True)
+    return aus, ev
+
+
+def _bereich_signaluebersicht(h, einst):
+    """Alle Signale aller Ebenen auf einen Blick: Stand jetzt je Ebene, Zeitstrahl (was wann wodurch ausgeloest
+    wurde) und Liste mit spaeterem Ergebnis."""
+    import pandas as pd
+    import plotly.graph_objects as go
+    import ti_intraday as I
+    import ti_trigger as TR
+    ss = st.session_state
+    ein = dict(A.EINSTELLUNGEN, **(einst or {}))
+    tm, _ = _lesen(h, "trigger_modell", None)
+    tm = tm or TR.paket_modell() or {}
+    live, _ = _lesen(h, "trigger", {})
+    if ss.get(P + "trig_live"):
+        live = dict(live or {}, indizes=ss[P + "trig_live"]["indizes"], zeit=ss[P + "trig_live"]["zeit"])
+    auswahl = [s_ for s_ in (ein.get("indizes") or []) if s_ in I.INDIZES] or list(I.INDIZES)
+    kopf = st.columns([2, 2, 1], vertical_alignment="center")
+    sym = kopf[0].segmented_control("Index", auswahl, format_func=lambda s_: I.INDIZES[s_]["name"],
+                                    key=P + "ueb_sym", default=auswahl[0]) or auswahl[0]
+    kopf[1].caption(f"Stand: {_zeit((live or {}).get('zeit'))} · alle 15 Minuten aktualisiert")
+    if kopf[2].button("Jetzt berechnen", icon=":material/bolt:", key=P + "ueb_jetzt", width="stretch"):
+        with st.spinner("Lade Kurse aller Ebenen …"):
+            ss[P + "trig_live"] = _trigger_live(h, tm, auswahl)
+        st.rerun()
+    mi = (tm.get("indizes") or {}).get(sym) or {}
+    li = ((live or {}).get("indizes") or {}).get(sym) or {}
+    liste, ev = signal_liste(sym, mi, live, ein)
+
+    # 1) Jetzt: je Ebene eine Kachel
+    st.markdown(f"#### Jetzt · {_e(I.INDIZES[sym]['name'])} · Gesamt: {TRIG_ICON.get(li.get('gesamt'), '–')}")
+    spalten = st.columns(len(TR.EBENEN))
+    for sp_, eb in zip(spalten, TR.EBENEN):
+        e = (li.get("ebenen") or {}).get(eb) or {}
+        z = e.get("zustand", "–")
+        r = "short" if z == "SHORT" else "long"
+        akt = [_sig_name(a) for a, b in (e.get(f"{r}_aktiv") or [])[:3] if b > 0]
+        letzt = next((x for x in liste if x["ebene"] == eb), None)
+        with sp_.container(border=True):
+            st.markdown(f"**{TR.EBENE_NAME[eb]}**  \n{TRIG_ICON.get(z, z)}")
+            st.caption(f"seit {e.get('seit', '–')}  \nEvidenz L/S: **{ev[eb]['long']['stufe']} / "
+                       f"{ev[eb]['short']['stufe']}**  \n"
+                       + (f"aktiv: {', '.join(akt)}  \n" if akt and z in ('BUY', 'SHORT') else "")
+                       + (f"letzter Trigger: {letzt['zeit'].replace('T', ' ')} "
+                          f"{'▲' if letzt['richtung'] == 'long' else '▼'}" if letzt else "noch kein Trigger"))
+
+    # 2) Filter
+    f = st.columns([2, 2, 1, 1])
+    zr = f[0].segmented_control("Zeitraum", list(UEB_ZEITRAUM), key=P + "ueb_zr", default="1 Monat") or "1 Monat"
+    ebs = f[1].multiselect("Ebenen", TR.EBENEN, default=TR.EBENEN, format_func=TR.EBENE_NAME.get, key=P + "ueb_eb")
+    ri = f[2].selectbox("Richtung", ["beide", "long", "short"], key=P + "ueb_ri")
+    mind = f[3].selectbox("Evidenz ab", ["C", "B", "A"], key=P + "ueb_ev")
+    tage = UEB_ZEITRAUM[zr]
+    if tage:
+        grenze = (datetime.datetime.now() - datetime.timedelta(days=tage)).strftime("%Y-%m-%d")
+        liste = [x for x in liste if x["zeit"] >= grenze]
+    liste = [x for x in liste if x["ebene"] in ebs and (ri == "beide" or x["richtung"] == ri)
+             and TR.stufe_erlaubt(x["evidenz"], mind)]
+    if not liste:
+        st.info("Keine Trigger mit diesen Filtern im Zeitraum. Hinweis: Die Intraday-Historie stammt aus dem "
+                "Backtest-Modell (Stand " + _zeit(tm.get("stand")) + ") und den live erkannten Wechseln seit Start "
+                "des Hintergrunddienstes.")
+        return
+
+    # 3) Zeitstrahl: Ebenen untereinander, Long ▲ gruen / Short ▼ rot, Farbe des Rands = Evidenz
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=[liste[-1]["zeit"].replace("T", " ")] * len(TR.EBENEN),   # alle Ebenen als Zeilen
+                             y=[TR.EBENE_NAME[e] for e in TR.EBENEN], mode="markers", marker={"opacity": 0},
+                             showlegend=False, hoverinfo="skip"))
+    for r, sym_m, farbe in (("long", "triangle-up", "#16a34a"), ("short", "triangle-down", "#dc2626")):
+        pkt = [x for x in liste if x["richtung"] == r]
+        if not pkt:
+            continue
+        fig.add_trace(go.Scatter(
+            x=[x["zeit"].replace("T", " ") for x in pkt], y=[TR.EBENE_NAME[x["ebene"]] for x in pkt], mode="markers",
+            name="Long ▲" if r == "long" else "Short ▼",
+            marker={"symbol": sym_m, "size": 13, "color": farbe,
+                    "line": {"width": 2, "color": [EV_FARBE[x["evidenz"]] for x in pkt]}},
+            customdata=[[_de(x["kurs"]), ", ".join(_sig_name(a) for a, _ in x["gruende"][:4]) or "–",
+                         _pct(x["ergebnis"], 2) if x["ergebnis"] is not None else "offen", x["evidenz"], x["quelle"]]
+                        for x in pkt],
+            hovertemplate="%{x} · %{y}<br>Kurs %{customdata[0]}<br>durch: %{customdata[1]}<br>Ergebnis danach: "
+                          "%{customdata[2]}<br>Evidenz %{customdata[3]} · %{customdata[4]}<extra></extra>"))
+    fig.update_layout(height=320, margin={"l": 10, "r": 10, "t": 30, "b": 10},
+                      yaxis={"categoryorder": "array", "categoryarray": [TR.EBENE_NAME[e] for e in reversed(TR.EBENEN)]},
+                      legend={"orientation": "h", "y": 1.18, "x": 1, "xanchor": "right"},
+                      title={"text": "Was wurde wann ausgelöst?", "font": {"size": 14}, "x": 0, "y": 0.98})
+    st.plotly_chart(UI.chart_stil(fig, schrumpfen=False), width="stretch", key=P + "ueb_chart")
+    st.caption("Rand der Markierung = Evidenz der Ebene in dieser Richtung: grün A (gesichert), gelb B (früher im "
+               "Schnitt im Plus), rot C (früher im Schnitt im Minus). Maus/Finger auf einen Punkt: Details.")
+
+    # 4) Liste
+    hz = {eb: TR.HALTEDAUER[eb].replace("ca. ", "") for eb in TR.EBENEN}
+    df = pd.DataFrame([{"Zeit": x["zeit"].replace("T", " "), "Ebene": TR.EBENE_NAME[x["ebene"]],
+                        "Richtung": TRIG_ICON["BUY" if x["richtung"] == "long" else "SHORT"], "Kurs": _de(x["kurs"]),
+                        "ausgelöst durch": ", ".join(f"{_sig_name(a)} ({b:+.2f})" for a, b in x["gruende"]) or "–",
+                        "dagegen": ", ".join(_sig_name(a) for a, _ in x["gegen"]) or "–",
+                        "Ergebnis danach": (f"{_pct(x['ergebnis'], 2)} ({hz[x['ebene']]})"
+                                            if x["ergebnis"] is not None else "offen / live"),
+                        "bester / schlechtester Zwischenstand": (f"{_pct(x['mfe'], 2)} / {_pct(x['mae'], 2)}"
+                                                                 if x["mfe"] is not None else "–"),
+                        "Evidenz": x["evidenz"], "Quelle": x["quelle"]} for x in liste])
+    st.dataframe(df, hide_index=True, width="stretch", key=P + "ueb_liste", height=min(560, 40 + 35 * len(df)))
+    n = len([x for x in liste if x["ergebnis"] is not None])
+    pos = len([x for x in liste if (x["ergebnis"] or 0) > 0])
+    st.caption(f"{len(liste)} Trigger im Zeitraum · davon {n} mit bekanntem Ergebnis, {pos} im Plus. Ergebnis = "
+               "Kursveränderung in Signalrichtung bis zum Ende der Haltedauer (ohne Kosten). Backtest = Walk-Forward "
+               "nur mit damals bekannten Daten; live = vom Hintergrunddienst erkannt. Keine Anlageberatung.")
+
+
 def _kz_text(k, basis=True):
     if not k or not k.get("n"):
         return "–"
@@ -809,10 +960,14 @@ def seite(h):
                 _detail(e, wahl[1])
             _chart(h, wahl[0], e[wahl[1]] if e else None, wahl[1])
     if ss.get(P + "bereich") not in BEREICHE:
-        ss[P + "bereich"] = "Trigger"
-    bereich = st.segmented_control("Bereich", BEREICHE, key=P + "bereich", label_visibility="collapsed") or "Trigger"
+        ss[P + "bereich"] = "Signalübersicht"
+    bereich = st.segmented_control("Bereich", BEREICHE, key=P + "bereich",
+                                   label_visibility="collapsed") or "Signalübersicht"
     if bereich == "Trigger":
         _bereich_trigger(h, einst)
+        return
+    if bereich == "Signalübersicht":
+        _bereich_signaluebersicht(h, einst)
         return
     if not scan and bereich not in ("Einstellungen", "Agenten", "Performance"):
         st.info("Noch kein Scan vorhanden – „Scan jetzt starten“ lädt die Kurse und lässt alle Agenten laufen.")

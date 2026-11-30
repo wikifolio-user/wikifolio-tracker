@@ -252,3 +252,23 @@ class SammelMail(unittest.TestCase):
         log = {"eintraege": [{"zeit": "2026-11-30T15:10:00+00:00", "signal_ids": p["signal_ids"], "ok": True}]}
         self.assertTrue(AG._kuerzlich_gemeldet(log, "trigger:^NDX:15m:long",
                                                dt.datetime(2026, 11, 30, 16, 0, tzinfo=dt.timezone.utc), "15m"))
+
+
+class Uebersicht(unittest.TestCase):
+    def test_signal_liste_backtest_und_live(self):
+        import ti_ui as U
+        mi = {"ebenen": {"30m": {"trigger": [{"zeit": "2026-11-20T10:00", "richtung": "long", "kurs": 100.0,
+                                              "gruende": [["L_rsi", 0.2]], "gegen": [], "ergebnis": 0.004,
+                                              "mfe": 0.006, "mae": -0.001}]}}}
+        live = {"verlauf": [
+            {"zeit": "2026-11-28T15:00:00+00:00", "index": "^GDAXI", "ebene": "15m", "von": "ABWARTEN", "zu": "SHORT",
+             "kerze": "2026-11-28T15:45", "kurs": 101.0, "gruende": [["S_rsi", 0.3]], "gegen": []},
+            {"zeit": "2026-11-28T15:00:00+00:00", "index": "^NDX", "ebene": "15m", "von": "ABWARTEN", "zu": "BUY"},
+            {"zeit": "2026-11-28T15:00:00+00:00", "index": "^GDAXI", "ebene": "5m", "von": "BUY", "zu": "ABWARTEN"},
+            {"zeit": "2026-11-20T09:15:00+00:00", "index": "^GDAXI", "ebene": "30m", "von": "ABWARTEN", "zu": "BUY",
+             "kerze": "2026-11-20T10:00"}]}                             # schon im Backtest -> nicht doppelt
+        liste, ev = U.signal_liste("^GDAXI", mi, live, {"kosten_intraday": 0.0, "kosten_tag": 0.0})
+        self.assertEqual([(x["ebene"], x["richtung"], x["quelle"]) for x in liste],
+                         [("15m", "short", "live"), ("30m", "long", "Backtest")])
+        self.assertEqual(liste[1]["ergebnis"], 0.004)
+        self.assertIn(liste[0]["evidenz"], "ABC")

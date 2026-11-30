@@ -337,7 +337,15 @@ class Oberflaeche(unittest.TestCase):
     def test_scan_bereiche_chart_einstellungen(self):
         at = AppTest.from_function(_app, default_timeout=240).run()
         self.assertFalse(at.exception)
-        self.assertEqual(at.session_state["ti_bereich"], "Trigger")          # Trigger zuerst
+        self.assertEqual(at.session_state["ti_bereich"], "Signalübersicht")  # Signalübersicht zuerst
+        self.assertTrue(any("Was wurde wann" in str(c.proto) for c in at.get("plotly_chart"))
+                        or any("Keine Trigger" in x.value for x in at.info))
+        for zr in ("1 Woche", "Alles"):
+            at.segmented_control(key="ti_ueb_zr").set_value(zr).run()
+            self.assertFalse(at.exception, zr)
+        at.selectbox(key="ti_ueb_ri").set_value("short").run()
+        at.selectbox(key="ti_ueb_ev").set_value("A").run()
+        self.assertFalse(at.exception)
         at.segmented_control(key="ti_bereich").set_value("Übersicht").run()
         self.assertTrue(any("Noch kein Scan" in x.value for x in at.info))
         at.button(key="ti_scan_btn").click().run()
@@ -346,7 +354,7 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("state/ti/scan.json", sp)
         self.assertEqual(SIG.kette_pruefen(sp["state/ti/signale.json"]), (True, None))
         self.assertEqual(sorted(e["symbol"] for e in sp["state/ti/scan.json"]["werte"]), ["^GDAXI", "^NDX"])
-        for b in ("Trigger", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+        for b in ("Signalübersicht", "Trigger", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
                   "Einstellungen"):
             at.segmented_control(key="ti_bereich").set_value(b).run()
             self.assertFalse(at.exception, b)
