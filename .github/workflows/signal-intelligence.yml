@@ -1,0 +1,60 @@
+name: Signal Intelligence (ASIO, wöchentlich)
+
+# ASIO Etappe 4 - Champion/Challenger: testet je Lauf bis zu 2 neue Varianten der Signaltechnik gegen den aktiven
+# Champion (gleiche Daten, Walk-Forward, Holdout ab 2025) und prueft live uebernommene Varianten (automatische
+# Ruecknahme bei signifikant negativer Leistung). Uebernommen wird eine Variante NUR per Freigabe in der App.
+# Schreibt nur state/ti/asio_* auf den State-Branch. Fuehrt NIE Orders aus. Andere Workflows bleiben unveraendert.
+on:
+  schedule:
+    - cron: "41 2 * * 0"          # sonntags 02:41 UTC (Maerkte geschlossen)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: signal-intelligence
+  cancel-in-progress: false
+
+jobs:
+  challenger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Repo auschecken
+        uses: actions/checkout@v4
+
+      - name: Python einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: HistData-Zwischenspeicher laden
+        uses: actions/cache/restore@v4
+        with:
+          path: ti_cache
+          key: asio-histdata-${{ github.run_id }}
+          restore-keys: |
+            asio-histdata-
+            ti-kerzen-
+
+      - name: Abhängigkeiten installieren
+        run: pip install requests==2.34.2 numpy==2.5.3 tzdata==2026.5 matplotlib==3.10.8
+
+      - name: Champion/Challenger
+        env:
+          STATE_REPO: ${{ vars.STATE_REPO }}
+          GH_STATE_TOKEN: ${{ vars.STATE_REPO && secrets.STATE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          SMTP_HOST: smtp.gmail.com
+          SMTP_PORT: "465"
+        run: python ti_asio_challenger.py
+
+      - name: HistData-Zwischenspeicher sichern
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ti_cache
+          key: asio-histdata-${{ github.run_id }}

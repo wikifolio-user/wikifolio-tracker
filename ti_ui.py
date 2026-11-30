@@ -26,7 +26,8 @@ PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/
          "einst": "state/ti/einstellungen.json", "symbole": "state/ti/symbole.json", "mails": "state/ti/mails.json",
          "trigger": "state/ti/trigger.json", "trigger_modell": "state/ti/trigger_modell.json",
          "asio": "state/ti/asio_log.json", "asio_lz": "state/ti/asio_status.json",
-         "asio_lz_log": "state/ti/asio_aenderungen.json"}
+         "asio_lz_log": "state/ti/asio_aenderungen.json", "asio_reg": "state/ti/asio_register.json",
+         "asio_opt": "state/ti/asio_optimierung.json"}
 ZEITRAUM = {"6 Monate": 126, "1 Jahr": 252, "3 Jahre": 756, "5 Jahre": 1260, "Max": 0}
 BEREICHE = ["Signalübersicht", "Signal-Qualität", "Trigger", "Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
             "Einstellungen"]
@@ -925,6 +926,98 @@ def _lebenszyklus(h):
                          hide_index=True, width="stretch", key=P + "lz_log")
 
 
+def _cc_aktion(h, fn, vid=None):
+    """Champion/Challenger: Uebernahme/Ablehnung/Ruecknahme - Register aendern, Optimierungslog fortschreiben.
+    Vor einer Uebernahme wird das bisherige Modell als Wiederherstellungspunkt gesichert."""
+    import ti_asio_challenger as CC
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    erg = {}
+
+    def reg_neu(alt):
+        neu, eintr = (fn(alt or CC.leeres_register(), vid, jetzt, "Nutzer (App)") if vid is not None
+                      else fn(alt or CC.leeres_register(), jetzt, "Nutzer (App)"))
+        erg["e"], erg["reg"], erg["alt"] = eintr, neu, alt or CC.leeres_register()
+        return neu if eintr else None
+    if fn is CC.uebernehmen:                              # Wiederherstellungspunkt: aktuelles Modell sichern
+        reg, _ = _lesen(h, "asio_reg", None)
+        akt = (reg or CC.leeres_register())["aktiv"]
+        tm, _ = _lesen(h, "trigger_modell", None)
+        if tm:
+            h["aktualisiere"](f"{CC.MODELL_ORDNER}/sicherung_{akt['id']}.json", lambda _: tm, {},
+                              f"ti: ASIO-Sicherung {akt['id']} [skip ci]")
+    ok, _ = h["aktualisiere"](PFADE["asio_reg"], reg_neu, CC.leeres_register(), "ti: ASIO-Register (Nutzer) [skip ci]")
+    if ok and erg.get("e"):
+        ok, _ = h["aktualisiere"](PFADE["asio_opt"], lambda l_: SIG.anhaengen(
+            l_ if isinstance(l_, dict) and isinstance(l_.get("eintraege"), list) else SIG.leer(), erg["e"],
+            jetzt.isoformat(timespec="seconds")), SIG.leer(), "ti: ASIO-Optimierungslog (Nutzer) [skip ci]")
+    return ok and bool(erg.get("e"))
+
+
+def _optimierung(h):
+    """ASIO Etappe 4: aktiver Champion, getestete Challenger mit Freigaberegeln, Uebernahme/Ruecknahme, Log."""
+    import pandas as pd
+    import ti_asio_challenger as CC
+    reg, _ = _lesen(h, "asio_reg", None)
+    reg = reg or CC.leeres_register()
+    st.markdown("#### Optimierung: Champion / Challenger (ASIO)")
+    akt = reg["aktiv"]
+    st.caption(f"Aktiv: **{_e(akt.get('text') or akt['id'])}**" + (f" seit {_zeit(akt.get('seit'))}" if akt.get("seit")
+                                                                    else "")
+               + f" · getestet {len(reg.get('getestet') or [])} von {len(CC.raum())} Varianten des Optimierungsraums "
+               f"{reg.get('version')} · letzter Lauf {_zeit(reg.get('letzter_lauf'))} (wöchentlich, sonntags) · "
+               "Holdout ab 2025, Freigaberegeln 1–10. Übernahme nur durch dich; eine übernommene Variante wird "
+               "live überwacht und bei signifikant negativer Leistung automatisch zurückgenommen.")
+    if reg.get("historie"):
+        if st.button(f"Zurück zu „{reg['historie'][-1].get('text') or reg['historie'][-1]['id']}“ (Rollback)",
+                     key=P + "cc_zurueck", icon=":material/undo:"):
+            _cc_aktion(h, CC.zurueck)
+            st.rerun()
+    ka = reg.get("kandidaten") or {}
+    for vid, k in ka.items():
+        if k["status"] != "freigabefähig":
+            continue
+        with st.container(border=True):
+            kz = k.get("kurz") or {}
+            st.markdown(f"🧪 **Freigabefähig: {_e(k['text'])}**  \n{_e(k.get('zweck'))} · Holdout Ø je Signal "
+                        f"{_pct(kz.get('holdout_challenger'), 3)} statt {_pct(kz.get('holdout_champion'), 3)} "
+                        f"({kz.get('n_challenger')} vs. {kz.get('n_champion')} unabhängige Fälle, p = "
+                        f"{(kz.get('p') or 1):.3f}). Alle Freigaberegeln 1–9 erfüllt.")
+            b = st.columns([1, 1, 4])
+            if b[0].button("Übernehmen", key=P + f"cc_ok_{vid}", type="primary"):
+                _cc_aktion(h, CC.uebernehmen, vid)
+                st.rerun()
+            if b[1].button("Ablehnen", key=P + f"cc_nein_{vid}"):
+                _cc_aktion(h, CC.ablehnen, vid)
+                st.rerun()
+    if ka:
+        icon = {"freigabefähig": "🧪 freigabefähig", "verworfen": "✗ verworfen", "übernommen": "✅ übernommen",
+                "abgelehnt": "⏹ abgelehnt", "zurückgenommen": "↩ zurückgenommen"}
+        st.dataframe(pd.DataFrame([{"Variante": k["text"], "Zweck": k.get("zweck"),
+                                    "Status": icon.get(k["status"], k["status"]), "getestet": _zeit(k.get("zeit")),
+                                    "Holdout Ø Challenger / Champion":
+                                        f"{_pct((k.get('kurz') or {}).get('holdout_challenger'), 3)} / "
+                                        f"{_pct((k.get('kurz') or {}).get('holdout_champion'), 3)}",
+                                    "Regeln erfüllt": " ".join(("✓" if b_ else "✗" if b_ is False else "·") + str(n)
+                                                               for n, _, b_, _ in k.get("regeln") or []),
+                                    "Begründung": " · ".join(f"{n} {name}: {t}" for n, name, b_, t in
+                                                             k.get("regeln") or [] if b_ is False) or "–"}
+                                   for k in ka.values()]), hide_index=True, width="stretch", key=P + "cc_tab")
+    else:
+        st.caption("Noch kein Challenger getestet – der wöchentliche Lauf (Workflow „Signal Intelligence“) startet "
+                   "sonntags oder manuell unter Actions.")
+    olog, _ = _lesen(h, "asio_opt", {})
+    ein = list(reversed((olog or {}).get("eintraege") or []))
+    if ein:
+        ok, nr = SIG.kette_pruefen(olog)
+        with st.expander(f"Optimierungslog ({len(ein)} Einträge, " + ("unverändert" if ok else f"⚠️ ab {nr} verändert")
+                         + ")"):
+            st.dataframe(pd.DataFrame([{"Zeit": _zeit(e["daten"].get("zeit") or e.get("zeit")), "Art": e["art"],
+                                        "Variante": e["signal_id"], "Ergebnis": e["daten"].get("status")
+                                        or e["daten"].get("grund") or e["daten"].get("von") or "",
+                                        "durch": e["daten"].get("wer") or "ASIO"} for e in ein[:300]]),
+                         hide_index=True, width="stretch", key=P + "cc_log")
+
+
 def _bereich_qualitaet(h):
     """ASIO Etappe 2: Statistik je Signalmuster, Ursachen, Qualitaetsveraenderung, Kalibrierung."""
     import pandas as pd
@@ -953,6 +1046,7 @@ def _bereich_qualitaet(h):
         st.info("Keine Fälle mit diesen Filtern.")
         return
     _lebenszyklus(h)
+    _optimierung(h)
     zeilen = X.gruppen(faelle, art)
     ub = X.ueberblick(faelle)
     k = st.columns(4)

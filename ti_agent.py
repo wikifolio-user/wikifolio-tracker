@@ -290,9 +290,18 @@ def trigger_modell_laden(sp, jetzt, get, werte, einst, voll=None):
     import antizyklisch as AZ
     import ti_intraday as I
     import ti_trigger as TR
+    import ti_asio_challenger as CC
     tm = sp.lesen(PFADE["trigger_modell"], None)
     if not tm:
         tm = TR.paket_modell()
+    # ASIO Champion/Challenger: aktive Variante aus dem Register (Uebernahme/Ruecknahme wirkt sofort)
+    akt = (sp.lesen(CC.REGISTER, None) or {}).get("aktiv") or {}
+    if akt.get("modell_pfad") and (tm or {}).get("variante") != akt.get("id"):
+        m = sp.lesen(akt["modell_pfad"], None)
+        if m and m.get("indizes"):
+            tm = dict(m, variante=akt["id"])
+            sp.aktualisieren(PFADE["trigger_modell"], lambda _: tm, {}, f"Trigger-Modell: Variante {akt['id']}")
+            log.info(f"ASIO: Variante {akt['id']} aktiv")
     faellig = not tm or (tm.get("stand") or "")[:7] < jetzt.strftime("%Y-%m")
     if voll is None:
         voll = faellig and not einst.get("gewichte_einfrieren")
@@ -310,10 +319,13 @@ def trigger_modell_laden(sp, jetzt, get, werte, einst, voll=None):
         if not st_.get("vollstaendig"):
             log.info(f"HistData {sym}: noch {st_.get('fehlend')} Dateien - Modell wird spaeter neu berechnet")
             return tm, False
-    for sym in I.INDIZES:
-        k = TR.kerzen_je_ebene(sym, minuten_je[sym], kerzen.get(sym) or [], get, jetzt)
-        erg[sym], konf[sym] = TR.alles(sym, k, kerzen.get("^VIX"), fv)
-    neu = TR.modell(erg, konf, jetzt.isoformat(timespec="seconds"))
+    with TR.parameter(akt.get("params")):              # monatliche Neuberechnung mit den Parametern der aktiven Variante
+        for sym in I.INDIZES:
+            k = TR.kerzen_je_ebene(sym, minuten_je[sym], kerzen.get(sym) or [], get, jetzt)
+            erg[sym], konf[sym] = TR.alles(sym, k, kerzen.get("^VIX"), fv)
+        neu = TR.modell(erg, konf, jetzt.isoformat(timespec="seconds"))
+    if akt.get("id") and akt["id"] != "champion":
+        neu["variante"] = akt["id"]
     sp.aktualisieren(PFADE["trigger_modell"], lambda _: json.loads(json.dumps(neu, default=float)), {}, "Trigger-Modell")
     protokoll = {"zeit": jetzt.isoformat(timespec="seconds"), "alt": (tm or {}).get("stand"), "neu": neu["stand"]}
     sp.aktualisieren("state/ti/trigger_modell_protokoll.json",
@@ -341,6 +353,9 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
     if lz_warn:
         plan.append(lz_warn)
     vers = ASIO.versionen(einst, tm.get("stand"))
+    import ti_asio_challenger as CC
+    akt_var = (sp.lesen(CC.REGISTER, None) or {}).get("aktiv") or {}
+    vers["variante"] = akt_var.get("id") or "champion"
     auswahl = [s_ for s_ in (einst.get("indizes") or list(I.INDIZES)) if s_ in I.INDIZES]
     for sym in auswahl:
         mi = ((tm.get("indizes") or {}).get(sym)) or {}
@@ -397,7 +412,9 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
             else:
                 w = ((((mi.get("ebenen") or {}).get(eb) or {}).get("waechter") or {}).get(r) or {}).get("status")
                 ok = eb == "1d" and w == "zuverlässig"
-            if ok:
+            if ok and akt_var.get("filter") == "nur_mit_trend" and (r == "long") != (reg.get("trend") == "über SMA 200"):
+                ok, lz_grund[eb] = False, f"Variante {akt_var.get('id')}: nur Signale mit dem Trend"
+            elif ok:
                 ok, lz_grund[eb], hinweis = LZ.erlaubt(lz_state, sym, eb, r, reg.get("trend"))
                 if hinweis:
                     aus["indizes"][sym].setdefault("lz_hinweis", {})[eb] = hinweis
