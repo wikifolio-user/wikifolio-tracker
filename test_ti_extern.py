@@ -131,6 +131,50 @@ class KanalAgent(unittest.TestCase):
         self.assertIsNone(AG.kanal_agent(sp, lambda url, timeout=None: _A(rss2), JETZT))
 
 
+class MobBezug(unittest.TestCase):
+    def test_bestaetigt_gegen_ohne(self):
+        u = EXT.marke_daten("^GDAXI", 24000, "unterstuetzung", "2026-12-07", jetzt=JETZT)
+        w = EXT.marke_daten("^GDAXI", 24300, "widerstand", "2026-12-07", jetzt=JETZT)
+        log = _log(u, w)
+        b = EXT.mob_bezug(log, "^GDAXI", "long", 24050, JETZT)
+        self.assertEqual((b["bezug"], b["wert"]), ("bestätigt", 24000))
+        self.assertIn("Unterstützung 24.000", b["grund"])
+        g = EXT.mob_bezug(log, "^GDAXI", "long", 24250, JETZT)
+        self.assertEqual((g["bezug"], g["wert"]), ("gegen", 24300))           # BUY direkt unter Widerstand
+        self.assertEqual(EXT.mob_bezug(log, "^GDAXI", "short", 24280, JETZT)["bezug"], "bestätigt")
+        self.assertIsNone(EXT.mob_bezug(log, "^GDAXI", "long", 25000, JETZT))
+        self.assertIsNone(EXT.mob_bezug(log, "^NDX", "long", 24050, JETZT))
+
+    def test_kuerzlich_erreicht(self):
+        u = EXT.marke_daten("^GDAXI", 24000, "unterstuetzung", "2026-12-07", jetzt=JETZT)
+        log = SIG.anhaengen(_log(u), [("erreicht", "M0", {"zeit": JETZT.isoformat(), "kerze": "2026-11-30T10:15",
+                                                          "kurs": 24000})])
+        spaeter = JETZT + datetime.timedelta(hours=1)
+        self.assertEqual(EXT.mob_bezug(log, "^GDAXI", "long", 24300, spaeter)["bezug"], "bestätigt")  # 1,25 % weg
+        self.assertIsNone(EXT.mob_bezug(log, "^GDAXI", "long", 24300, JETZT + datetime.timedelta(hours=3)))
+
+    def test_mail_und_auswertung(self):
+        import datetime as dt
+        import ti_agent as AG
+        import ti_asio_analyse as X
+        import ti_trigger as TR
+        d = {"name": "DAX 40", "gesamt": "ABWARTEN", "gesamt_anzahl": 1,
+             "ebenen": {eb: {"zustand": "BUY" if eb == "15m" else "ABWARTEN", "zeit": "2026-11-30T10:30",
+                             "kurs": 24050.0, "long_aktiv": [["L_rsi", 0.2]], "short_aktiv": []} for eb in TR.EBENEN},
+             "evidenz": {"15m": {"long": {"stufe": "B", "n": 100, "mittel": 0.001, "quote": 0.5, "unten": -0.001,
+                                          "kosten": 0.0, "text": "Evidenz B"}}},
+             "mob": {"15m": {"bezug": "bestätigt", "grund": "Unterstützung 24.000 (-0,21 %)", "wert": 24000}}}
+        p = AG._trigger_mail("^GDAXI", d, {}, "15m", dt.datetime(2026, 11, 30, 10, 45, tzinfo=dt.timezone.utc), "15m")
+        self.assertTrue(p["betreff"].startswith("⭐ MOB-bestätigt"))
+        self.assertIn("BESTÄTIGT durch Unterstützung 24.000", p["text"])
+        d["mob"]["15m"]["bezug"] = "gegen"
+        p = AG._trigger_mail("^GDAXI", d, {}, "15m", dt.datetime(2026, 11, 30, 10, 45, tzinfo=dt.timezone.utc), "15m")
+        self.assertIn("⚠️ gegen MOB-Marke", p["betreff"])
+        f = {"index": "^GDAXI", "ebene": "15m", "richtung": "long", "kerze": "2026-11-30T10:30", "mob": "bestätigt"}
+        self.assertEqual(X.schluessel(f, "mob"), [("^GDAXI", "15m", "long", "MOB-bestätigt")])
+        self.assertEqual(X.schluessel(dict(f, mob=None), "mob")[0][3], "ohne MOB-Bezug")
+
+
 class Dienst(unittest.TestCase):
     def test_extern_lauf_mail_einmal(self):
         import ti_agent as AG

@@ -302,3 +302,46 @@ def bilanz_je_video(log):
         z["n"] += 1
         z[s["bewertung"]["ergebnis"]] = z.get(s["bewertung"]["ergebnis"], 0) + 1
     return aus
+
+
+# ---------------------------------------------------------------------------------------------------- MOB-Bezug
+PASSEND = {"long": {"unterstuetzung", "long"}, "short": {"widerstand", "short"}}
+MOB_ABSTAND = 0.005                                   # 0,5 % um den Kurs
+MOB_ERREICHT_STD = 2                                  # oder Marke in den letzten 2 Stunden erreicht
+
+
+def mob_bezug(log, index, richtung, kurs, jetzt):
+    """Bezug eines BUY/SHORT-Triggers zu aktiven MOB-Marken -> dict oder None:
+    {"bezug": "bestätigt"|"gegen", "id", "wert", "art_text", "abstand", "grund"}.
+    bestaetigt: Marke passt zur Richtung (BUY an Unterstuetzung/Long-Marke, SHORT an Widerstand/Short-Marke) und
+    liegt hoechstens 0,5 % vom Kurs entfernt oder wurde in den letzten 2 Stunden erreicht.
+    gegen: entgegengesetzte Marke in derselben Naehe (z. B. BUY direkt unter einem Widerstand)."""
+    if not kurs:
+        return None
+    gegen_arten = PASSEND["short" if richtung == "long" else "long"]
+    kand = []
+    for k, v in aktiv(log, jetzt, index).items():
+        m = v["marke"]
+        if m["art"] == "ziel":
+            continue
+        abstand = m["wert"] / kurs - 1
+        nah = abs(abstand) <= MOB_ABSTAND
+        er = v.get("erreicht")
+        if er and not nah:
+            try:
+                t = datetime.datetime.fromisoformat(er["zeit"])
+                nah = (jetzt - t).total_seconds() <= MOB_ERREICHT_STD * 3600
+            except (KeyError, ValueError):
+                pass
+        if not nah:
+            continue
+        art = "bestätigt" if m["art"] in PASSEND[richtung] else "gegen" if m["art"] in gegen_arten else None
+        if art:
+            kand.append((0 if art == "bestätigt" else 1, abs(abstand), k, m, abstand, art, bool(er)))
+    if not kand:
+        return None
+    _, _, k, m, abstand, art, er = min(kand)
+    grund = (f"{m['art_text']} {_de(m['wert'], 0)} (" + f"{abstand * 100:+.2f} %".replace(".", ",") + ")"
+             + (" – kürzlich erreicht" if er else "") + f" · Quelle {QUELLEN.get(m['quelle'], {}).get('name', '')}")
+    return {"bezug": art, "id": k, "wert": m["wert"], "art_text": m["art_text"], "abstand": round(abstand, 5),
+            "grund": grund}

@@ -679,7 +679,7 @@ def signal_liste(sym, mi, live, ein):
             continue
         aus.append({"zeit": zeit, "ebene": v["ebene"], "richtung": r, "kurs": v.get("kurs"),
                     "gruende": v.get("gruende") or [], "gegen": v.get("gegen") or [], "ergebnis": None, "mfe": None,
-                    "mae": None, "evidenz": ev[v["ebene"]][r]["stufe"], "quelle": "live"})
+                    "mae": None, "evidenz": ev[v["ebene"]][r]["stufe"], "quelle": "live", "mob": v.get("mob")})
     aus.sort(key=lambda x: x["zeit"], reverse=True)
     return aus, ev
 
@@ -790,7 +790,10 @@ def _bereich_signaluebersicht(h, einst):
                                                                  if x["mfe"] is not None else "–"),
                         "Bewertung (Regeln v1)": KLASSE_ICON.get(kl.get((x["ebene"], x["zeit"][:16], x["richtung"])),
                                                                  "–"),
-                        "Evidenz": x["evidenz"], "Quelle": x["quelle"]} for x in liste])
+                        "Evidenz": x["evidenz"],
+                        "projekt30": ("⭐ bestätigt: " if (x.get("mob") or {}).get("bezug") == "bestätigt" else
+                                      "⚠️ gegen: " if x.get("mob") else "") + ((x.get("mob") or {}).get("grund") or "–"),
+                        "Quelle": x["quelle"]} for x in liste])
     st.dataframe(df, hide_index=True, width="stretch", key=P + "ueb_liste", height=min(560, 40 + 35 * len(df)))
     n = len([x for x in liste if x["ergebnis"] is not None])
     pos = len([x for x in liste if (x["ergebnis"] or 0) > 0])
