@@ -21,10 +21,17 @@ class Register(unittest.TestCase):
         # Valentini: nur Sekundaerquelle -> keine A-Regel
         self.assertEqual(IR.regeln("Fabio Valentini", "A"), [])
 
+    def test_henrik(self):
+        ht = IR.regeln(IR.HT)
+        self.assertTrue(ht)
+        self.assertFalse([r["id"] for r in ht if r["kategorie"] in ("A", "B")])  # nur Sekundaerquellen
+        self.assertEqual([v[0] for v in IR.HT_VARIANTEN], [f"HT-0{i}" for i in range(1, 6)])
+        self.assertEqual(next(r for r in ht if r["id"] == "HTR-11")["kategorie"], "D")
+
     def test_machbarkeit(self):
         self.assertEqual(IR.machbarkeit({"quellen": 3, "regeln": 3, "automatisierbar": 3, "daten": 0}), (9, "hoch"))
         self.assertEqual(IR.rangfolge()[0]["name"], "Linda Bradford Raschke")
-        self.assertEqual(len(IR.TRADER), 9)
+        self.assertEqual(len(IR.TRADER), 12)
 
     def test_pruefen_findet_fehler(self):
         alt = list(IR.REGELN)
@@ -54,6 +61,9 @@ class Oberflaeche(unittest.TestCase):
         at.selectbox(key="idx_trader").set_value("Al Brooks").run()
         self.assertFalse(at.exception)
         self.assertIn("AB-01", " ".join(x.value for x in at.markdown))
+        at.selectbox(key="idx_trader").set_value("Henrik Thomas").run()
+        self.assertFalse(at.exception)
+        self.assertIn("HTR-05", " ".join(x.value for x in at.markdown))
 
 
 if __name__ == "__main__":

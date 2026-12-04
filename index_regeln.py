@@ -6,7 +6,7 @@ fremden Untertitel gelesen; Bezahlinhalte werden nicht umgangen - deren Inhalt i
 Zitate sind kurze woertliche Auszuege (Belegstellen, " … " trennt Fragmente aus mehrspaltigem PDF-Satz)."""
 from momentum_regeln import BEREICHE, KATEGORIEN, _r
 
-VERSION = "index-phase0 (2026-12-04)"
+VERSION = "index-phase0 + Henrik Thomas (2026-12-04)"
 
 # ------------------------------------------------------------------------------------------------ Trader + Machbarkeit
 # Bewertung 0-3: quellen (frei lesbare Regeltexte), regeln (Konkretheit), automatisierbar, daten (kostenlos testbar)
@@ -54,6 +54,20 @@ TRADER = [
      "quellen": 2, "regeln": 2, "automatisierbar": 2, "daten": 3, "copy": "nicht umsetzbar",
      "fazit": "Freies Glossar mit präzisen Definitionen (High 2/Low 2, Signal Bar, Wedge) und sein Chart-Setup (5-min, 20-EMA). "
               "Kurs kostenpflichtig; viel Kontext-Diskretion.", "naechster_schritt": "High-2/Low-2 als zweite Einzelstrategie (Phase 1)."},
+    {"id": "J", "name": "Henrik Thomas", "maerkte": "ES/S&P 500 (Beispiel), intraday-swing; Profil: Swing, Aktien, Optionen",
+     "quellen": 1, "regeln": 2, "automatisierbar": 2, "daten": 1, "copy": "nicht umsetzbar",
+     "fazit": "TradeTheTraders / World Class Edge (Junior Trader laut Teamseite). Setup „zweiter Test einer Business Zone“ ist nur "
+              "über zwei Sekundär-Zusammenfassungen (copyorders) lesbar; das Originalvideo ist nicht ausgewertet. CVD/Value Area "
+              "brauchen Volumen- bzw. Tickdaten.",
+     "naechster_schritt": "Originalaussagen über „Erfassen“ bestätigen; danach Variante HT-01 (ohne Delta) auf CFD-Basis testen."},
+    {"id": "K", "name": "Tom Vorwald", "maerkte": "unbekannt (nur Videotitel erfasst)",
+     "quellen": 0, "regeln": 0, "automatisierbar": 0, "daten": 1, "copy": "nicht umsetzbar",
+     "fazit": "Eigener YouTube-Kanal; Video qlfGTyoZ9Kk („Dieser 20-Jährige riskiert nur 0,3 % pro Trade“) nicht angesehen. "
+              "Getrennt von Henrik Thomas geführt.", "naechster_schritt": "Nur über deine Erfassung aus dem Video."},
+    {"id": "L", "name": "Patrick Nill", "maerkte": "unbekannt (nur Videotitel erfasst)",
+     "quellen": 0, "regeln": 0, "automatisierbar": 0, "daten": 1, "copy": "nicht umsetzbar",
+     "fazit": "TTT-Video „Trading-Weltmeister Patrick Nill zeigt seine 200 % Strategie“ (2026-01-14) nicht angesehen; "
+              "Weltmeister-Titel nicht gegen Wettbewerbslisten geprüft.", "naechster_schritt": "Nur über deine Erfassung aus dem Video."},
 ]
 
 # ------------------------------------------------------------------------------------------------ Quellenregister
@@ -123,9 +137,36 @@ QUELLEN = [
      "zugriff": "gelesen", "inhalt": "Ranglisten 2021–2026 (Futures, Quartals-Day-Trading).", "status": "ausgewertet"},
     {"id": "I-X", "trader": "diverse", "art": "primär", "titel": "X/Twitter (Mancini, Hougaard u. a.)", "datum": "laufend",
      "url": "https://x.com/AdamMancini4", "zugriff": "nicht zugänglich", "inhalt": "Anmeldung nötig.", "status": "offen"},
+    {"id": "I-HT-TEAM", "trader": "Henrik Thomas", "art": "primär (Anbieterseite)", "titel": "TradeTheTraders – Team",
+     "datum": "Stand 2026-12-04", "url": "https://tradethetraders.com/team", "zugriff": "gelesen",
+     "inhalt": "Profil: Swing Trader / Junior Trader, >2 J. bei TTT, >9 J. an den Märkten; Swing, langfristige Aktien, Optionen; "
+               "Discord-Support, Live-Marktplanung und Live-Trading-Webinare für WCE. Keine Regeln.", "status": "ausgewertet"},
+    {"id": "I-HT-CO-PROP", "trader": "Henrik Thomas", "art": "sekundär (Interview-Zusammenfassung)",
+     "titel": "copyorders: How to pass a prop firm challenge", "datum": "ohne Datum",
+     "url": "https://copyorders.com/research/how-to-pass-a-prop-firm-challenge/", "zugriff": "gelesen",
+     "inhalt": "Zusammenfassung eines Interviews mit vier Tradern (u. a. Henrik Thomas): Business Zones = Value Area High/Low, "
+               "zweiter Ausbruch, CVD, 1-min Equal Highs, Ziel nächste Zone. Quelle des Interviews nicht verlinkt.", "status": "ausgewertet"},
+    {"id": "I-HT-CO-FOUR", "trader": "Henrik Thomas", "art": "sekundär (Interview-Zusammenfassung)",
+     "titel": "copyorders: What four funded traders use to clear a test", "datum": "ohne Datum",
+     "url": "https://copyorders.com/research/what-four-funded-traders-use-to-clear-a-test/", "zugriff": "gelesen",
+     "inhalt": "Zweite Fassung desselben Interviews (gleicher Herausgeber → keine unabhängige Bestätigung).", "status": "ausgewertet"},
+    {"id": "I-HT-TTT-PROP", "trader": "Henrik Thomas", "art": "primär (Video)",
+     "titel": "TTT: So bestehst du JEDE Prop Challenge – KLAU dir diese EXAKTE Strategie!", "datum": "2026-03-22",
+     "url": "https://www.youtube.com/watch?v=9sKfRt6lDVw", "zugriff": "nur Titel (RSS)",
+     "inhalt": "Vermutlich das zusammengefasste Interview (vier Trader, Prop Challenge) – Zuordnung NICHT bestätigt; nicht angesehen.",
+     "status": "offen"},
+    {"id": "I-VORWALD-03", "trader": "Tom Vorwald", "art": "primär (Video)",
+     "titel": "Dieser 20-Jährige riskiert nur 0,3 % pro Trade (Komplette Strategie)", "datum": "unbekannt",
+     "url": "https://youtu.be/qlfGTyoZ9Kk", "zugriff": "nur Titel (oEmbed)",
+     "inhalt": "Kanal @TomVorwald (nicht TTT). Ob es um Henrik Thomas geht und worauf sich 0,3 % beziehen, ist nicht geprüft.",
+     "status": "offen"},
+    {"id": "I-NILL-TTT", "trader": "Patrick Nill", "art": "primär (Video)",
+     "titel": "Erstmalig: Trading-Weltmeister Patrick Nill zeigt seine 200 % Strategie!", "datum": "2026-01-14",
+     "url": "https://www.youtube.com/watch?v=rERZtTAY7hY", "zugriff": "nur Titel (RSS)", "inhalt": "Nicht angesehen.", "status": "offen"},
 ]
 
 LR = "Linda Bradford Raschke"
+HT = "Henrik Thomas"
 AB = "Al Brooks"
 REGELN = [
     _r("LR-01", LR, "Holy Grail", "Auswahl", "Trendstärke: 14-Perioden-ADX zuerst über 30 und steigend.", "A", "I-RASCHKE-AIQ",
@@ -188,6 +229,40 @@ REGELN = [
     _r("TH-01", "Tom Hougaard", "alle", "Ablauf", "Live-Calls kostenlos in vier Telegram-Kanälen (Day, Swing, Research, TradeFromChart).",
        "A", "I-TOM-LIVE", "I run four (4) Telegram channels. They are all free.", "teilweise", {},
        "Grundlage für Copy-Trading-Test (Modus A), Regeln selbst nicht schriftlich."),
+    # Henrik Thomas: alles aus Sekundaerquellen (C) bzw. eigene Annahmen (D) – bis Originalaussagen erfasst sind
+    _r("HTR-01", HT, "Business Zone Long", "Chart", "Business Zones = Value Area High und Low aus dem Market Profile (im Beispiel: "
+       "zwei Zonen vom Vortag); Profil-Theorie muss man dafür nicht beherrschen.", "C", "I-HT-CO-PROP",
+       "he draws business zones, which are value-area highs and lows from the market profile", "teilweise", {"va_prozent": 70},
+       "70 % Value Area ist Standard, nicht von ihm genannt; Volumen-Profil braucht Volumendaten (CFD nur Tick-Volumen)."),
+    _r("HTR-02", HT, "Business Zone Long", "Markt", "Intraday-Swing auf dem S&P 500 (Beispiel); Trade muss laufen dürfen – deshalb "
+       "nutzt er ihn in Prüfungen (Evaluation), nicht auf Funded- oder Eigenkapital-Konten.", "C", "I-HT-CO-PROP",
+       "An evaluation has the time. Funded accounts and his own capital he would rather not tie up in the hold.", "ja", {}),
+    _r("HTR-03", HT, "Business Zone Long", "Einstieg", "Struktur + erster Ausbruch: Markt fällt, konsolidiert unter einer Zone, dreht, "
+       "schiebt kurz darüber und findet keine Akzeptanz (fällt zurück) – erst dann wird es interessant.", "C", "I-HT-CO-PROP",
+       "pushed briefly above it, and did not find acceptance. That is where he gets interested.", "teilweise", {},
+       "„Akzeptanz“ ist nicht definiert → Varianten (D), z. B. keine 2 Schlusskurse über der Zone."),
+    _r("HTR-04", HT, "Business Zone Long", "Einstieg", "Kaufdruck: kumuliertes Delta (CVD) des Tages zeigt zunehmend aggressive Käufer "
+       "als stützendes Signal für Long.", "C", "I-HT-CO-PROP",
+       "Cumulative delta for the day showed buyers getting more aggressive as the session went on", "teilweise", {},
+       "Braucht Tickdaten mit Aggressor-Seite (bzw. request.footprint() in TradingView, Bezahlplan)."),
+    _r("HTR-05", HT, "Business Zone Long", "Einstieg", "Einstieg erst beim ZWEITEN Ausbruch über die Zone, nicht beim ersten.", "C",
+       "I-HT-CO-PROP", "Price goes above, comes back under, and the second time it goes above is the trade.", "ja", {}),
+    _r("HTR-06", HT, "Business Zone Long", "Einstieg", "Feinentry im 1-Minuten-Chart: zweiter Schub bricht Equal Highs (dort sauberer "
+       "als im 5-Minuten-Chart).", "C", "I-HT-CO-PROP",
+       "On the one-minute chart that second push was a breakout through equal highs, cleaner than on the five-minute.", "teilweise",
+       {"zeiteinheit_min": 1}, "„Equal Highs“ braucht Toleranz (D, z. B. 2 Ticks)."),
+    _r("HTR-07", HT, "Business Zone Long", "Ausstieg", "Ziel ist die nächste Business Zone (Halten von Zone zu Zone).", "C",
+       "I-HT-CO-PROP", "the target is the next business zone", "ja", {}),
+    _r("HTR-08", HT, "alle", "Risiko", "Risikohöhe ist laut Aussage Sache des Traders – keine feste Prozentzahl im gelesenen Text.", "C",
+       "I-HT-CO-PROP", "Risk size, he says, is the trader's choice.", "ja", {}),
+    _r("HTR-09", HT, "alle", "Risiko", "0,3 % Risiko je Trade (Testparameter, Vergleich mit 0,25 % aus dem Gesamtrahmen).", "D",
+       "I-VORWALD-03", None, "ja", {"risiko": 0.003},
+       "ANNAHME – 0,3 % steht nur im Videotitel; ob Henrik gemeint ist und ob Konto-, Challenge- oder Drawdown-Basis, ist offen."),
+    _r("HTR-10", HT, "Business Zone Long", "Ausstieg", "Stop unter dem Tief des Rücklaufs zwischen erstem und zweitem Ausbruch.", "D",
+       None, None, "ja", {}, "ANNAHME – Stop-Platzierung steht in keiner gelesenen Quelle."),
+    _r("HTR-11", HT, "Business Zone Short", "Einstieg", "Short spiegelbildlich (erster Bruch unter VAL ohne Akzeptanz, CVD fallend, "
+       "zweiter Bruch, 1-min Equal Lows, Ziel nächste Zone darunter).", "D", None, None, "teilweise", {},
+       "EXPERIMENTELL – nur das Long-Beispiel ist beschrieben."),
 ]
 
 WETTBEWERB = [
@@ -261,6 +336,40 @@ ETAPPEN = [
     ("4", "Order Flow + Futures-genaue Tests (nur mit Bezahldaten), Hybrid erst nach Einzelvalidierung, Ausbildung", "offen"),
 ]
 
+# ------------------------------------------------------------------------------------------------ Henrik Thomas: Ablauf + Varianten
+# Ablauf laut deiner (sekundaeren) Interview-Zusammenfassung, abgeglichen mit copyorders: (Schritt, Regel, Stand)
+HT_ABLAUF = [
+    ("1 Business Zones markieren (VAH/VAL)", "HTR-01", "in 2. Sekundärquelle enthalten"),
+    ("2 Struktur: Abverkauf, Konsolidierung unter der Zone", "HTR-03", "in 2. Sekundärquelle enthalten (nur als Beispiel)"),
+    ("3 Erster Ausbruch über die Zone", "HTR-03", "in 2. Sekundärquelle enthalten"),
+    ("4 Keine Akzeptanz / Rückfall unter die Zone", "HTR-03", "enthalten, aber nicht definiert"),
+    ("5 CVD zeigt Kaufdruck", "HTR-04", "in 2. Sekundärquelle enthalten"),
+    ("6 Zweiter Ausbruch = Trade", "HTR-05", "in 2. Sekundärquelle enthalten"),
+    ("7 Einstieg über 1-min-Struktur (Equal Highs)", "HTR-06", "in 2. Sekundärquelle enthalten"),
+    ("8 Ziel: nächste Business Zone", "HTR-07", "in 2. Sekundärquelle enthalten"),
+    ("Stop", "HTR-10", "nirgends genannt → Annahme"),
+    ("Short-Setup", "HTR-11", "nirgends beschrieben → experimentell"),
+]
+HT_HINWEIS = ("Alle acht Schritte stehen auch bei copyorders – das ist aber ebenfalls eine Zusammenfassung (ohne Link zum Video). "
+              "Eine Bestätigung durch Originalaussagen von Henrik Thomas fehlt; deshalb bleibt alles Kategorie C/D.")
+
+# (ID, Name, Abweichung, Daten, testbar mit kostenlosen Daten)
+HT_VARIANTEN = [
+    ("HT-01", "Basis ohne Delta", "VAH/VAL Vortag, Rückfall, 2. Ausbruch, 1-min Equal Highs, Ziel nächste Zone, Stop HTR-10",
+     "1-min-Kurse + Volumen", "teilweise (CFD-Tickvolumen als Näherung)"),
+    ("HT-02", "Basis + CVD-Filter", "HT-01 nur wenn CVD seit Sessionbeginn steigt (HTR-04)", "Tickdaten mit Aggressor",
+     "nein"),
+    ("HT-03", "5-min-Bestätigung", "Einstieg auf 5-min-Struktur statt 1-min", "5-min-Kurse + Volumen", "teilweise"),
+    ("HT-04", "Mehrtages-Zonen", "Value Area aus mehreren Tagen (Composite) statt nur Vortag", "1-min-Kurse + Volumen", "teilweise"),
+    ("HT-05", "Short spiegelbildlich", "HTR-11 – experimentell, getrennt ausgewertet", "wie HT-01/02", "teilweise"),
+]
+HT_TESTPLAN = [
+    "Märkte: zuerst NQ und ES, danach FDAX und YM nur experimentell (getrennt ausgewiesen).",
+    "Risiko je Trade: 0,25 % (Gesamtrahmen) gegen 0,3 % (HTR-09) – Basis Kontostand der Simulation; 0,3 %-Bezug im Original offen.",
+    "Zielkennzahlen nur aus echten Testläufen; bis dahin keine Trefferquoten oder Renditen.",
+    "Pine v6: request.footprint() liefert Footprint/Delta nur mit TradingView-Bezahlplan – im kostenlosen Plan nicht nutzbar.",
+]
+
 
 # ------------------------------------------------------------------------------------------------ Hilfen
 def regeln(trader=None, kategorie=None):
@@ -298,6 +407,10 @@ def pruefen():
                 fehler.append(f"{r['id']}: A braucht gelesene Primärquelle + Zitat")
         if r["kategorie"] == "D" and not r["hinweis"]:
             fehler.append(f"{r['id']}: D braucht Hinweis")
+    alle = {r["id"] for r in REGELN}
+    for schritt, rid, _ in HT_ABLAUF:
+        if rid not in alle:
+            fehler.append(f"Ablauf {schritt}: Regel {rid} fehlt")
     for t in TRADER:
         for k in ("quellen", "regeln", "automatisierbar", "daten"):
             if not 0 <= t[k] <= 3:
