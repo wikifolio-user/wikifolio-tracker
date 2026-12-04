@@ -1389,11 +1389,13 @@ ANSICHT_TI = "🛰️ Trading Intelligence"   # ti_ui.py - Signal-Agenten (Analy
 ANSICHT_AZ = "📉 Antizyklische Einstiege"   # antizyklisch_ui.py - SMA 200, Fear & Greed, VIX, fuer alle
 ANSICHT_PRR = "🔢 Pyramidenrechner"   # pyramidenrechner_ui.py - Stueckzahl-Pyramide planen, fuer alle (Szenarien je Benutzer)
 ANSICHT_TA = "📐 Trading-Analyse"     # trading_analyse_ui.py - Chart-Analyse, Backtest, Positionsgroesse, fuer alle
+ANSICHT_MOM = "🚀 Momentum-Systeme"   # momentum_ui.py - Qullamaggie/Martin Luk Forschung, nur Admin
 APP_URL = "https://zzvuvqwe6.streamlit.app"     # fuer Permanentlinks, falls die Adresse nicht ermittelbar ist
 # Permanentlinks: ?ansicht=<kuerzel> oeffnet direkt die Ansicht
 ANSICHT_LINKS = {"zins": ANSICHT_ZINS, "abfindung": ANSICHT_ABFINDUNG, "rente": ANSICHT_ATZ,
                  "durchschnittskurs": ANSICHT_DK, "pyramidenrechner": ANSICHT_PRR, "antizyklisch": ANSICHT_AZ,
-                 "trading": ANSICHT_TI, "trading-analyse": ANSICHT_TA}
+                 "trading": ANSICHT_TI, "trading-analyse": ANSICHT_TA,
+                 "momentum": ANSICHT_MOM}
 PFAD_MUSTERDEPOT = "state/musterdepot.json"
 ANSICHTEN = [
     ANSICHT_DEPOT,
@@ -1434,6 +1436,7 @@ ANSICHTEN = [
     ANSICHT_AZ,                 # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_TI,                 # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_TA,                 # hinten anhaengen (Kachel-Keys haengen am Index)
+    ANSICHT_MOM,                # hinten anhaengen (Kachel-Keys haengen am Index)
 ]
 ANSICHT_KURZ = {
     ANSICHT_DEPOT: "🏠 Depot",
@@ -1474,6 +1477,7 @@ ANSICHT_KURZ = {
     ANSICHT_AZ: "📉 Antizyklisch",
     ANSICHT_TI: "🛰️ Trading",
     ANSICHT_TA: "📐 Analyse",
+    ANSICHT_MOM: "🚀 Momentum",
 }
 # Anzeigenamen in Menue und Kopfleiste (die internen Schluessel bleiben gleich)
 NAV_NAMEN = {
@@ -1514,6 +1518,7 @@ NAV_NAMEN = {
     ANSICHT_AZ: "📉 Antizyklische Einstiege",
     ANSICHT_TI: "🛰️ Trading Intelligence",
     ANSICHT_TA: "📐 Trading-Analyse",
+    ANSICHT_MOM: "🚀 Momentum-Systeme",
     ANSICHT_BENUTZER: "👥 Benutzer",
 }
 # Ausfuehrlicher Titel in der Kopfleiste (dort ist mehr Platz als auf der Kachel)
@@ -1542,7 +1547,7 @@ NAV_ZEILEN = [
     ("Planung & Analyse", ["🔮 Zukunfts-Prognose", "📊 Szenario-Simulator (5 Jahre)", "💼 Portfolio-Werkzeuge",
                            "🔎 Investment-Scanner", "🏆 Watchlist Top 50", ANSICHT_BEWERTUNG]),
     ("Märkte", [ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_AZ, ANSICHT_TA]),             # Marktstimmung und Index-Werkzeuge
-    ("Trading Intelligence", [ANSICHT_TI]),     # eigener Bereich: Signal-Agenten (nur Admin)
+    ("Trading Intelligence", [ANSICHT_TI, ANSICHT_MOM]),     # eigener Bereich: Signal-Agenten (nur Admin)
     ("Geschäftsideen", [ANSICHT_EKS, ANSICHT_YT]),      # eigene Gruppe - weitere Werkzeuge fuer Geschaeftsideen hier anhaengen
     ("Rechner", [ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_ATZ, ANSICHT_KO, ANSICHT_ETP, ANSICHT_DK, ANSICHT_PRR]),
     ("Gesundheit", [ANSICHT_GESUNDHEIT]),
@@ -1554,7 +1559,7 @@ LEICHTE_ANSICHTEN = {ANSICHT_ANALYSE_DEPOT, "💼 Portfolio-Planer", ANSICHT_BUI
                      "📝 Trader-Log (Trades & Kommentare)",
                      ANSICHT_BENUTZER, ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR,
                      ANSICHT_GESUNDHEIT, ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT,
-                     ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI, ANSICHT_TA}
+                     ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI, ANSICHT_TA, ANSICHT_MOM}
 
 # Ansichten mit breiten Tabellen: duerfen auf grossen Monitoren breiter werden als UI.INHALT_MAX
 BREITE_ANSICHTEN = {"🏆 Watchlist Top 50", ANSICHT_WIKI, ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2, ANSICHT_BENUTZER}
@@ -1564,7 +1569,7 @@ OHNE_KURSE = {"🏆 Watchlist Top 50", ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_
               "📝 Trader-Log (Trades & Kommentare)", ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2,
               ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR, ANSICHT_GESUNDHEIT,
               ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT, ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI,
-              ANSICHT_TA}
+              ANSICHT_TA, ANSICHT_MOM}
 
 NAV_CSS = UI.CSS_NAV
 
@@ -2021,7 +2026,7 @@ def _sichtbar(ansicht):
         return True
     if ansicht in (ANSICHT_BENUTZER, ANSICHT_GESUNDHEIT):     # Gesundheitsdaten: nur angemeldeter Admin
         return bool(n) and n.get("rolle") == "admin"
-    if ansicht == ANSICHT_TI:            # Trading Intelligence: nur angemeldeter Admin
+    if ansicht in (ANSICHT_TI, ANSICHT_MOM):     # Trading Intelligence, Momentum-Systeme: nur angemeldeter Admin
         return bool(n) and n.get("rolle") == "admin"
     if ansicht == ANSICHT_YT:            # Faceless YouTube: nur angemeldeter Admin
         return bool(n) and n.get("rolle") == "admin"
@@ -3047,6 +3052,15 @@ def render_dashboard():
         except Exception as e:
             st.error(f"⚠️ Fehler in Trading Intelligence: {e}")
             notify_app_error("Tab-TradingIntelligence", e)
+        lade_fertig()
+
+    if gewaehlte_ansicht == ANSICHT_MOM:
+        try:
+            import momentum_ui
+            momentum_ui.seite({"lesen": gh_read_cached_status, "aktualisiere": gh_aktualisiere, "speichern": GH_STATE_READY})
+        except Exception as e:
+            st.error(f"⚠️ Fehler in Momentum-Systeme: {e}")
+            notify_app_error("Tab-Momentum", e)
         lade_fertig()
 
     if gewaehlte_ansicht == ANSICHT_AZ:
