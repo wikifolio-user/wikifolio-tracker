@@ -11,4 +11,5 @@ beautifulsoup4==4.15.0
 reportlab==5.0.1
 matplotlib==3.10.8   # ASIO-Monatsbericht als PDF in der App (wie im Workflow)
 openpyxl==3.1.5
+xlrd==2.0.2          # Shiller-Datei ie_data.xls (Trading Intelligence, Marktbewertung)
 yfinance==1.7.0      # Investoren-Checks: Bilanzdaten je Aktie (kostenlos, Yahoo Finance)
