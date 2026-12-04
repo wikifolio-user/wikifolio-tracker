@@ -31,6 +31,7 @@ from test_durchschnittskurs import Oberflaeche as DurchschnittskursOberflaeche  
 from test_pyramidenrechner import Oberflaeche as PyramidenrechnerOberflaeche  # noqa: E402,F401
 from test_antizyklisch import Oberflaeche as AntizyklischOberflaeche  # noqa: E402,F401
 from test_trading_analyse import Oberflaeche as TradingAnalyseOberflaeche  # noqa: E402,F401
+from test_momentum_regeln import Oberflaeche as MomentumOberflaeche  # noqa: E402,F401
 from test_ti_agenten import Oberflaeche as TradingIntelligenceOberflaeche  # noqa: E402,F401
 from test_pyramide_backtest import BacktestOberflaeche as PyramidenBacktestOberflaeche  # noqa: E402,F401
 from test_pyramide_aktien import AktienOberflaeche as PyramidenAktienOberflaeche  # noqa: E402,F401
