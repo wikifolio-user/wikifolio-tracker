@@ -407,6 +407,20 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
                                                           or ebenen["1d"].get("kurs"), jetzt)
         except Exception:
             pass
+        # projekt30: Bezug jedes neuen Triggers zu MOB-Marken (bestaetigt / gegen) - fuer Mail, Uebersicht und ASIO
+        mob = {}
+        for eb in TR.EBENEN:
+            z = ebenen[eb]["zustand"]
+            if z in ("BUY", "SHORT") and z != ((vorher.get("ebenen") or {}).get(eb) or {}).get("zustand"):
+                try:
+                    mob[eb] = EXT.mob_bezug(ext_log, sym, "long" if z == "BUY" else "short",
+                                            ebenen[eb].get("kurs"), jetzt)
+                except Exception:
+                    mob[eb] = None
+        aus["indizes"][sym]["mob"] = {eb: m_ for eb, m_ in mob.items() if m_}
+        for w_ in wechsel:
+            if w_.get("index") == sym and mob.get(w_.get("ebene")):
+                w_["mob"] = mob[w_["ebene"]]
         # Je Ebene (5/15/30/60 min, Tag): Mail beim Wechsel auf BUY/SHORT, wenn die Ebene in dieser Richtung
         # mindestens die eingestellte Evidenzstufe hat (ohne Gate: Tagesebene wie bisher per Waechter)
         for eb in TR.EBENEN:
@@ -443,9 +457,10 @@ def trigger_lauf(sp, get, jetzt, werte, einst, mails_alt):
             else:
                 status, grund = "gefiltert", "Flattersperre oder Regel ohne Gate"
             k_ = TR.kosten_aus(einst, eb)
-            asio_neu.append((ASIO.signal_id(sym, eb, ebenen[eb]["zeit"], r), ASIO.signal_daten(
-                sym, I.INDIZES[sym]["name"], eb, ebenen[eb], r, ev[eb][r], status, grund, einst, vers, reg, jetzt,
-                0.0 if k_ is None else k_)))
+            sd = ASIO.signal_daten(sym, I.INDIZES[sym]["name"], eb, ebenen[eb], r, ev[eb][r], status, grund, einst,
+                                   vers, reg, jetzt, 0.0 if k_ is None else k_)
+            sd["mob"] = mob.get(eb)                     # Bezug zu projekt30-Marken (fuer die Auswertung in ASIO)
+            asio_neu.append((ASIO.signal_id(sym, eb, ebenen[eb]["zeit"], r), sd))
         # mehrere Ebenen im selben Lauf -> eine Sammelmail je Index (weniger Mails, alles auf einen Blick)
         if len(neu_eb) == 1:
             plan.append(_trigger_mail(sym, aus["indizes"][sym], mi, "Tag" if neu_eb[0] == "1d" else neu_eb[0],
@@ -674,12 +689,18 @@ def _ebenen_mail(sym, d, mi, eb, jetzt):
             f"(Kosten {_p(ev.get('kosten'))}, nicht überlappend)")
     hinweis = (d.get("lz_hinweis") or {}).get(eb)
     nahe_m = d.get("extern_nahe") or []
-    betreff = f"[Trigger {name}] {z} {d['name']} · Evidenz {ev.get('stufe', '–')}" + (f" · {hinweis}" if hinweis else "")
+    mb = (d.get("mob") or {}).get(eb)
+    betreff = (("⭐ MOB-bestätigt · " if (mb or {}).get("bezug") == "bestätigt" else "")
+               + f"[Trigger {name}] {z} {d['name']} · Evidenz {ev.get('stufe', '–')}"
+               + (" · ⚠️ gegen MOB-Marke" if (mb or {}).get("bezug") == "gegen" else "")
+               + (f" · {hinweis}" if hinweis else ""))
     kurs = e.get("kurs")
     text = (f"{name}-Trigger {z} für {d['name']} ({e.get('zeit') or jetzt.isoformat(timespec='minutes')}).\n"
             f"Kurs bei Auslösung: {M._de(kurs)}\nHaltedauer im Backtest: {TR.HALTEDAUER[eb]}\n"
             f"{ev.get('text', '')}: {stat}\nTragende Signale: {', '.join(gruende) or '–'}\n"
             f"Dagegen: {', '.join(gegen) or '–'}\nAndere Ebenen: {andere}\n"
+            + (f"projekt30: {'BESTÄTIGT durch' if mb['bezug'] == 'bestätigt' else 'ACHTUNG – gegen'} {mb['grund']}\n"
+               if mb else "")
             + (f"Nahe MOB-Marken (projekt30): {'; '.join(x['art_text'] + ' ' + M._de(x['wert'], 0) for x in nahe_m)}\n"
                if nahe_m else "") + f"Chart: {M.link(sym, r)}\n\n"
             "Keine Anlageberatung. Es werden keine Orders ausgeführt.")
@@ -697,6 +718,8 @@ def _ebenen_mail(sym, d, mi, eb, jetzt):
                          ("Untere 90-%-Grenze je Trigger", _p(ev.get("unten"))),
                          ("Tragende Signale", ", ".join(gruende) or "–"), ("Dagegen", ", ".join(gegen) or "–"),
                          ("Andere Ebenen", andere)]
+                        + ([("projekt30-Bezug", ("bestätigt durch " if mb["bezug"] == "bestätigt" else "gegen ")
+                             + mb["grund"])] if mb else [])
                         + ([("Nahe MOB-Marken (projekt30)", "; ".join(f"{x['art_text']} {M._de(x['wert'], 0)}"
                                                                       for x in nahe_m))] if nahe_m else [])
                         + [("Dashboard", M.link(sym, r))],
@@ -715,7 +738,9 @@ def _sammel_mail(sym, d, mi, ebenen, jetzt):
                       for eb in ebenen)
     beste = min(teile, key=lambda p: "ABC".index(p["betreff"].rsplit("Evidenz ", 1)[-1][:1] or "C"))
     return {"art": "einstieg", "schluessel": M.schluessel("trigger-sammel", *[p["schluessel"] for p in teile]),
-            "betreff": f"[Trigger] {d['name']}: {kurz}", "text": "\n\n――――――――\n\n".join(p["text"] for p in teile),
+            "betreff": ("⭐ MOB-bestätigt · " if any(((d.get("mob") or {}).get(eb) or {}).get("bezug") == "bestätigt"
+                                                    for eb in ebenen) else "") + f"[Trigger] {d['name']}: {kurz}",
+            "text": "\n\n――――――――\n\n".join(p["text"] for p in teile),
             "html": "<br>".join(p["html"] if p is beste else
                                 p["html"].replace("<img src='cid:chart' style='max-width:100%' alt='Chart'>", "")
                                 for p in teile),

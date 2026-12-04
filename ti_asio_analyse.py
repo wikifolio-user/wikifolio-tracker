@@ -75,7 +75,8 @@ def faelle_sammeln(rekon, log=None):
                     "kurs": d.get("kurs"), "gruende": [a for a, _ in d.get("gruende") or []][:4],
                     "staerke": d.get("staerke"), **{f"p{p}": v.get("netto") for p, v in pr.items()},
                     "netto": e.get("netto"), "mfe": e.get("mfe"), "mae": e.get("mae"), "klasse": e.get("klasse"),
-                    "trend": reg.get("trend"), "vix": reg.get("vix"), "status": d.get("status"), "quelle": "live"})
+                    "trend": reg.get("trend"), "vix": reg.get("vix"), "status": d.get("status"), "quelle": "live",
+                    "mob": (d.get("mob") or {}).get("bezug")})
     return aus
 
 
@@ -163,6 +164,7 @@ GRUPPIERUNG = {
     "vix": "+ Volatilität (VIX)",
     "tageszeit": "+ Tageszeit (intraday)",
     "staerke": "+ Stärke (Drittel)",
+    "mob": "+ projekt30-Bezug (MOB-Marke)",
 }
 
 
@@ -208,6 +210,8 @@ def schluessel(f, art, drittel=None):
         return [basis + (_vix_klasse(f.get("vix")),)]
     if art == "tageszeit":
         return [basis + (_tageszeit(f),)]
+    if art == "mob":
+        return [basis + ({"bestätigt": "MOB-bestätigt", "gegen": "gegen MOB-Marke"}.get(f.get("mob"), "ohne MOB-Bezug"),)]
     if art == "staerke":
         a, b = (drittel or {}).get(basis, (None, None))
         s = f.get("staerke")
