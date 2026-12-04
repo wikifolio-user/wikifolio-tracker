@@ -28,9 +28,9 @@ PFADE = {"scan": "state/ti/scan.json", "signale": SIG.PFAD, "status": "state/ti/
          "asio": "state/ti/asio_log.json", "asio_lz": "state/ti/asio_status.json",
          "asio_lz_log": "state/ti/asio_aenderungen.json", "asio_reg": "state/ti/asio_register.json",
          "asio_opt": "state/ti/asio_optimierung.json", "extern": "state/ti/extern_marken.json",
-         "extern_kanal": "state/ti/extern_videos.json"}
+         "extern_kanal": "state/ti/extern_videos.json", "bewertung": "state/ti/bewertung.json"}
 ZEITRAUM = {"6 Monate": 126, "1 Jahr": 252, "3 Jahre": 756, "5 Jahre": 1260, "Max": 0}
-BEREICHE = ["Signalübersicht", "ASIO-Agent", "Signal-Qualität", "Trigger", "Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
+BEREICHE = ["Signalübersicht", "ASIO-Agent", "Signal-Qualität", "Trigger", "Marktbewertung", "Übersicht", "Super-Chancen", "Indizes", "Historie", "Scanner", "Long", "Short", "Watchlist", "Signale", "Performance", "Agenten", "E-Mails",
             "Einstellungen"]
 STUFE_ICON = {"einstieg": "🟢", "fruehwarnung": "🟡", "beobachtung": "👁", "kein": "–"}
 
@@ -1567,6 +1567,178 @@ def _bereich_indizes(scan):
             st.caption(f"**{KURZ.get(sid, sid)}** – {T.TEXT[sid]}")
 
 
+# ---------------------------------------------------------------------------------------------------- Marktbewertung
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _bew_buffett_holen(_get, tag):
+    import ti_bewertung as BW
+    try:
+        return BW.buffett_abrufen(_get, datetime.datetime.now(datetime.timezone.utc)), None
+    except Exception as ex:
+        return None, f"{type(ex).__name__}: {ex}"[:200]
+
+
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def _bew_cape_holen(_get, tag):
+    import ti_bewertung as BW
+    return BW.cape_abrufen(_get, datetime.datetime.now(datetime.timezone.utc))
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _bew_index(_get, tag):
+    import ti_bewertung as BW
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    e = TD.kerzen_abrufen(BW.INDEX, _get, jetzt, ab=jetzt.date() - datetime.timedelta(days=500), versuche=1, pause=0)
+    return (e or {}).get("kerzen") or []
+
+
+def _bew_speichern(h, teil, daten):
+    if not h.get("speichern"):
+        return False
+    try:
+        ok, _ = h["aktualisiere"](PFADE["bewertung"], lambda alt: dict(alt or {}, **{teil: daten}), {},
+                                  "ti: Marktbewertung [skip ci]")
+    except Exception:
+        return False
+    return bool(ok)
+
+
+def _bew_kachel(titel, k, einheit, n=1):
+    if not k:
+        return (f'<div class="ti-kachel"><div class="t">{_e(titel)}</div><div class="w">–</div>'
+                '<div class="d">keine Daten</div></div>')
+    wert = _de(k["wert"], n) + einheit
+    stand = (f"geschätzt {_e(k['datum'])} · offiziell {_de(k['offiziell'], n)}{einheit} ({_e(k['offiziell_datum'])})"
+             if k["geschaetzt"] else f"Stand {_e(k['datum'])}")
+    return (f'<div class="ti-kachel" style="border:1px solid {k["farbe"]}"><div class="t">{_e(titel)}</div>'
+            f'<div class="w">{wert}{" ≈" if k["geschaetzt"] else ""}</div>'
+            f'<div class="z" style="color:{k["farbe"]}">{_e(k["zone"])}</div>'
+            f'<div class="d">{_de(k["perzentil"], 0)}. Perzentil seit {_e(str(k["seit"])[:4])} · Ø {_de(k["mittel"], n)}{einheit}'
+            f' · Median {_de(k["median"], n)}{einheit} · Hoch {_de(k["max"], n)}{einheit} ({_e(str(k["max_datum"])[:7])})'
+            f'<br>{stand}</div></div>')
+
+
+def _bew_chart(reihe, k, titel, einheit, key):
+    import plotly.graph_objects as go
+    if not reihe:
+        return
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=[d for d, _ in reihe], y=[w for _, w in reihe], mode="lines", name=titel,
+                             line=dict(color="#60a5fa", width=1.6),
+                             hovertemplate="%{x}: %{y:.1f}" + einheit + "<extra></extra>"))
+    fig.add_hline(y=k["mittel"], line=dict(color="#A9ACB0", dash="dot", width=1),
+                  annotation_text=f"Ø {k['mittel']:.1f}{einheit}".replace(".", ","), annotation_position="top left")
+    if k["geschaetzt"]:
+        fig.add_trace(go.Scatter(x=[k["datum"]], y=[k["wert"]], mode="markers", name="geschätzt heute",
+                                 marker=dict(color=k["farbe"], size=9, symbol="diamond"),
+                                 hovertemplate="geschätzt %{x}: %{y:.1f}" + einheit + "<extra></extra>"))
+    fig.update_layout(height=300, margin=dict(l=10, r=10, t=30, b=10), showlegend=False,
+                      title=dict(text=titel, font=dict(size=13)))
+    st.plotly_chart(UI.chart_stil(fig, schrumpfen=False), width="stretch", key=P + key,
+                    config={"displayModeBar": False})
+
+
+def _bereich_bewertung(h):
+    """Shiller-KGV (CAPE) und Buffett-Barometer fuer den US-Markt - Langfrist-Kontext, kein Trigger."""
+    import ti_bewertung as BW
+    ss = st.session_state
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    tag = jetzt.date().isoformat()
+    daten, _ = _lesen(h, "bewertung", {})
+    daten = dict(daten or {})
+    if BW.braucht_abruf(daten.get("buffett"), jetzt, BW.MAX_ALTER_BUFFETT):
+        neu, fehler = _bew_buffett_holen(h["get"], tag)
+        if neu:
+            daten["buffett"] = neu
+            if not ss.get(P + "bew_buf_gespeichert") == tag:
+                ss[P + "bew_buf_gespeichert"] = tag
+                _bew_speichern(h, "buffett", neu)
+        elif fehler:
+            st.caption(f"⚠️ FRED nicht erreichbar ({_e(fehler)}) – " + ("zeige letzten gespeicherten Stand."
+                                                                       if daten.get("buffett") else "keine Daten."))
+    cape_fehler = None
+    if BW.braucht_abruf(daten.get("cape"), jetzt, BW.MAX_ALTER_CAPE):
+        neu, cape_fehler = _bew_cape_holen(h["get"], tag)
+        if neu:
+            daten["cape"] = neu
+            if not ss.get(P + "bew_cape_gespeichert") == tag:
+                ss[P + "bew_cape_gespeichert"] = tag
+                _bew_speichern(h, "cape", neu)
+    try:
+        kerzen = _bew_index(h["get"], jetzt.strftime("%Y-%m-%d %H"))
+    except Exception:
+        kerzen = []
+    buf, cape = daten.get("buffett") or {}, daten.get("cape") or {}
+    k_buf = BW.kennzahl(buf.get("reihe"), BW.buffett_schaetzen(buf, kerzen))
+    k_cape = BW.kennzahl(cape.get("cape"), BW.cape_schaetzen(cape, kerzen))
+    st.markdown('<div class="ti-flex">' + _bew_kachel("Shiller-KGV (CAPE) · S&P 500", k_cape, "")
+                + _bew_kachel("Buffett-Barometer · US-Aktien / BIP", k_buf, " %", 0) + "</div>",
+                unsafe_allow_html=True)
+    st.caption("Einordnung nach Perzentil der eigenen Historie: unter 20 historisch günstig · 20–60 durchschnittlich · "
+               "60–85 erhöht · 85–95 hoch · ab 95 extrem hoch. ≈ = zwischen zwei Datenständen über den S&P 500 "
+               "fortgeschrieben (Gewinne bzw. BIP unverändert angenommen).")
+    st.markdown('<div class="ti-banner">ℹ️ Bewertungskennzahlen taugen nicht für das Timing der nächsten Wochen oder '
+                'Monate – Märkte können lange teuer bleiben oder noch teurer werden. Aussagekräftig sind sie für die '
+                'Renditeerwartung der nächsten ~10 Jahre. Deshalb lösen sie keine Trigger und keine Mails aus. '
+                'Keine Anlageberatung.</div>', unsafe_allow_html=True)
+    with st.container(key=P + "zwei_bew"):
+        sp = st.columns(2)
+        with sp[0]:
+            if k_cape:
+                _bew_chart(cape["cape"], k_cape, "Shiller-KGV (CAPE) seit " + cape["cape"][0][0][:4], "", "bew_cape")
+                st.caption(f"Quelle: Robert Shiller, ie_data ({_e(cape.get('quelle'))}, abgerufen "
+                           f"{_zeit(cape.get('abruf'))}).")
+        with sp[1]:
+            if k_buf:
+                _bew_chart(buf["reihe"], k_buf, "Buffett-Barometer seit " + buf["reihe"][0][0][:4], " %", "bew_buf")
+                st.caption(f"Quelle: {_e(buf.get('quelle'))} (US-Notenbank, Quartalswerte mit ca. 2–3 Monaten "
+                           f"Verzug; abgerufen {_zeit(buf.get('abruf'))}).")
+    if cape_fehler or not k_cape:
+        st.warning("Shiller-Daten konnten nicht automatisch geladen werden"
+                   + (f" ({_e(cape_fehler)})" if cape_fehler else "") + ". "
+                   + ("Angezeigt wird der zuletzt gespeicherte Stand. " if k_cape else "")
+                   + "Du kannst die Datei ie_data.xls von shillerdata.com hier hochladen.")
+    with st.expander("Shiller-Datei hochladen (ie_data.xls)", expanded=not k_cape):
+        st.caption("Download auf shillerdata.com („U.S. Stock Markets 1871–Present and CAPE Ratio“). Die Datei wird "
+                   "nur ausgelesen (Monat, S&P-Kurs, CAPE, reale Gesamtrendite) und als Zahlenreihe gespeichert.")
+        f = st.file_uploader("ie_data.xls", type=["xls", "xlsx", "csv"], key=P + "bew_upload",
+                             label_visibility="collapsed")
+        if f is not None and ss.get(P + "bew_upload_name") != (f.name, f.size):
+            try:
+                neu = BW.cape_aus_datei(f.getvalue(), f.name)
+            except ImportError:
+                st.error("Zum Lesen von .xls fehlt das Paket xlrd – bitte als .xlsx speichern und erneut hochladen.")
+            except Exception as ex:
+                st.error(f"Datei nicht lesbar: {_e(str(ex)[:200])}")
+            else:
+                neu.update(quelle="hochgeladen: " + f.name[:60], abruf=jetzt.isoformat(timespec="seconds"))
+                ss[P + "bew_upload_name"] = (f.name, f.size)
+                if _bew_speichern(h, "cape", neu):
+                    st.success(f"{len(neu['cape'])} Monatswerte gespeichert (bis {neu['cape'][-1][0]}).")
+                    st.rerun()
+                else:
+                    st.error("Speichern im State-Repo nicht möglich.")
+    tab = BW.rendite_nach_cape(cape) if cape else []
+    if tab:
+        import pandas as pd
+        st.markdown("**Was folgte historisch? Reale Gesamtrendite p.a. über 10 Jahre je CAPE-Fünftel**")
+        akt = k_cape["wert"] if k_cape else None
+        st.dataframe(pd.DataFrame([{
+            "CAPE von–bis": f"{_de(z['von'], 1)} – {_de(z['bis'], 1)}",
+            "Monate": z["n"], "Ø real p.a.": _pct(z["mittel"]), "schlechteste": _pct(z["min"]),
+            "beste": _pct(z["max"]),
+            "heute": "◀ heute" if akt is not None and (z["von"] <= akt <= z["bis"] or (z is tab[-1] and akt > z["bis"]))
+            else ""} for z in tab]), hide_index=True, width="stretch", key=P + "bew_rendite")
+        st.caption("Real = nach Inflation, inkl. reinvestierter Dividenden (Shillers „Real Total Return Price“), "
+                   "überlappende 10-Jahres-Zeiträume seit 1881. Die Spanne zeigt, wie unsicher der Zusammenhang im "
+                   "Einzelfall ist; kein Versprechen für die Zukunft.")
+    with st.expander("Was messen die beiden Kennzahlen?"):
+        st.caption("**Shiller-KGV (CAPE):** S&P-500-Kurs geteilt durch den Durchschnitt der inflationsbereinigten "
+                   "Gewinne der letzten 10 Jahre – glättet Konjunkturzyklen. **Buffett-Barometer:** Börsenwert der "
+                   "US-Unternehmen im Verhältnis zur jährlichen Wirtschaftsleistung (BIP). Beide sind heute auch "
+                   "strukturell höher als früher (globale Gewinne der US-Konzerne, niedrigere Zinsen, andere "
+                   "Bilanzierung) – deshalb die Einordnung relativ zur Historie statt fester „fairer“ Werte.")
+
+
 # ---------------------------------------------------------------------------------------------------- Seite
 def seite(h):
     ss = st.session_state
@@ -1643,6 +1815,9 @@ def seite(h):
         return
     if bereich == "ASIO-Agent":
         _bereich_asio(h)
+        return
+    if bereich == "Marktbewertung":
+        _bereich_bewertung(h)
         return
     if not scan and bereich not in ("Einstellungen", "Agenten", "Performance"):
         st.info("Noch kein Scan vorhanden – „Scan jetzt starten“ lädt die Kurse und lässt alle Agenten laufen.")
