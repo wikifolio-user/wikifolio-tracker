@@ -35,7 +35,22 @@ def _regeln():
     liste = IR.regeln(wahl)
     if not liste:
         st.info("Für diesen Trader gibt es noch keine Regel aus einer auswertbaren Quelle.")
+    if wahl == IR.HT:
+        _henrik()
     st.markdown("".join(MU._regel_html(r, IR.QUELLEN) for r in liste), unsafe_allow_html=True)
+
+
+def _henrik():
+    import pandas as pd
+    st.warning(IR.HT_HINWEIS)
+    with st.expander("Ablauf Long-Setup (Business Zone, zweiter Ausbruch)", expanded=True):
+        for schritt, rid, stand in IR.HT_ABLAUF:
+            st.markdown(f"- **{_e(schritt)}** · {_e(rid)} — _{_e(stand)}_")
+    with st.expander("Testvarianten HT-01 … HT-05"):
+        st.dataframe(pd.DataFrame([{"ID": a, "Variante": b, "Regeln": c, "Daten": d, "Kostenlos testbar": e}
+                                   for a, b, c, d, e in IR.HT_VARIANTEN]), hide_index=True, width="stretch", key=P + "ht_var")
+        for x in IR.HT_TESTPLAN:
+            st.caption("• " + x)
 
 
 def _wettbewerb():
