@@ -33,8 +33,8 @@ def _e(x):
     return html.escape(str(x if x is not None else ""))
 
 
-def _regel_html(r):
-    q = next((x for x in MR.QUELLEN if x["id"] == r["quelle"]), None)
+def _regel_html(r, quellen=None):
+    q = next((x for x in (quellen or MR.QUELLEN) if x["id"] == r["quelle"]), None)
     quelle = (f'<a href="{_e(q["url"])}" target="_blank">{_e(q["id"])}</a>' if q else "keine Quelle")
     param = ", ".join(f"{k}={v}" for k, v in r["parameter"].items())
     return (f'<div class="mom-regel"><div class="kopf"><span class="mom-kat" style="background:{KAT_FARBE[r["kategorie"]]}">'
@@ -74,12 +74,12 @@ def _quellen():
                "Anmeldung nicht erreichbar. Relevante Zeitstempel folgen, sobald Video-Inhalte (z. B. über deine Erfassung) vorliegen.")
 
 
-def _erfassen(h):
+def _erfassen(h, trader_liste=None):
     st.caption("Hier trägst du Aussagen aus Videos/Interviews/X ein (z. B. beim Ansehen der TraderLion-Interviews mit Martin Luk). "
                "Einträge werden nur angehängt und mit Zeit gespeichert; ich ordne sie danach als Regel mit Kategorie ein.")
     with st.form(P + "erf_form", clear_on_submit=True):
         sp = st.columns(2)
-        trader = sp[0].selectbox("Trader", [MR.ML, MR.QM], key=P + "erf_trader")
+        trader = sp[0].selectbox("Trader", trader_liste or [MR.ML, MR.QM], key=P + "erf_trader")
         url = sp[1].text_input("Quelle (URL)", key=P + "erf_url")
         sp2 = st.columns(2)
         zeit = sp2[0].text_input("Zeitstempel im Video (z. B. 12:34)", key=P + "erf_zeit")
