@@ -73,7 +73,10 @@ class Shiller(unittest.TestCase):
             BW.cape_aus_zeilen([["a", "b"], [1, 2]])
 
     def test_datei_xlsx(self):
-        import openpyxl
+        try:
+            import openpyxl
+        except ImportError:                       # CI-Unit-Job ohne openpyxl; der UI-Job installiert requirements.txt
+            self.skipTest("openpyxl nicht installiert")
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.title = "Data"
