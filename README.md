@@ -24,6 +24,9 @@ Speicher der Sitzung, Fehler werden nicht nach Discord gemeldet (Tracebacks kön
 5. **📊 Board-Übersicht** (`bilanz_board.py`, erster Tab): Gesamturteil (Ampel), 6 Kern-KPIs mit Vorjahresvergleich
    und Verlauf, Wertkorridor (Football-Field je Verfahren mit Kaufpreis-Linie), Bilanzstruktur, Umsatz/EBIT/Marge,
    Ampel-Matrix je Jahr und Top-3-Stärken/-Risiken. Ampel-Grenzen sind offen dokumentierte Faustregeln.
+   **Board-Bericht als PDF** (`bilanz_pdf.py`, reportlab, lokal): A4 quer, Deckblatt „Vertraulich“, Executive
+   Summary, Finanzentwicklung, Bilanz und Kennzahlen-Ampel, Wertkorridor mit Annahmen, Checkliste, Prüfhinweise
+   und Methodik, Anhang mit allen Zahlen; Seitenzahlen und Hinweis in der Fußzeile.
 6. **💬 Fragen** (`bilanz_bot.py`): Frage-Bot **ohne KI** – erkennt Stichwörter (Kennzahlen, Positionen,
    Bewertungsverfahren, Risiken/Stärken, Prüfhinweise, Entwicklung, Jahre wie „Umsatz 2022 und 2024“) und
    antwortet nur aus den berechneten Zahlen der Sitzung, mit Erklärung, Formel und Faustregel. Keine Kaufempfehlung.

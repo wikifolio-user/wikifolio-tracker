@@ -251,7 +251,7 @@ class Datenschutz(unittest.TestCase):
     def test_kein_netzwerkcode(self):
         """Die Seite darf keine Daten nach aussen schicken: kein HTTP-Client, keine KI-Anbieter."""
         for datei in ("bilanz.py", "bilanz_import.py", "firmenwert.py", "bilanz_ui.py", "bilanz_bot.py",
-                      "bilanz_board.py"):
+                      "bilanz_board.py", "bilanz_pdf.py"):
             text = Path(datei).read_text(encoding="utf-8")
             for muster in (r"\bimport requests\b", r"\burllib\b", r"\bhttpx\b", r"https?://", r"\bsocket\b",
                            r"anthropic|openai|mistral|gemini|groq"):
