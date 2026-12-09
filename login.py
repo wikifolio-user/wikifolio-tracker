@@ -772,6 +772,12 @@ def _schalter_key(prefix, a):
     return f"{prefix}__{a}"
 
 
+def _spalte(i, anzahl):
+    """2 Spalten, von oben nach unten gefuellt (erst links, dann rechts) - so bleibt eine sortierte Liste auch
+    am Handy (Spalten untereinander) in ihrer Reihenfolge."""
+    return 0 if i < (anzahl + 1) // 2 else 1
+
+
 def _rechte_schalter(st, prefix, ansichten, namen, erlaubt, on_change=None, args=()):
     """Je Ansicht ein Schalter (2 Spalten). -> Liste der eingeschalteten Ansichten."""
     cols = st.columns(2)
@@ -780,7 +786,7 @@ def _rechte_schalter(st, prefix, ansichten, namen, erlaubt, on_change=None, args
         if k not in st.session_state:
             st.session_state[k] = a in erlaubt
         kw = {"on_change": on_change, "args": args} if on_change else {}
-        cols[i % 2].toggle(namen.get(a, a), key=k, **kw)
+        cols[_spalte(i, len(ansichten))].toggle(namen.get(a, a), key=k, **kw)
     return [a for a in ansichten if st.session_state.get(_schalter_key(prefix, a))]
 
 
@@ -896,7 +902,7 @@ def render_verwaltung(st, gh_read, gh_write, ansichten, namen, gh_aktualisiere=N
                         unsafe_allow_html=True)
             with st.container(key="rechte_neu"):
                 cols = st.columns(2)
-                wahl = {a: cols[i % 2].toggle(namen.get(a, a), value=True, key=f"neu_sicht_{i}")
+                wahl = {a: cols[_spalte(i, len(ansichten))].toggle(namen.get(a, a), value=True, key=f"neu_sicht_{i}")
                         for i, a in enumerate(ansichten)}
             if st.form_submit_button("Anlegen", width="stretch"):
                 sicht = [a for a, an in wahl.items() if an]

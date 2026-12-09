@@ -437,6 +437,13 @@ class EindeutigeSchluessel(Verwaltung):
         benannt = [k for k in keys if k]
         self.assertEqual(len(benannt), len(set(benannt)), benannt)
 
+class SchalterSpalten(unittest.TestCase):
+    """Benutzerverwaltung: Schalter in 2 Spalten von oben nach unten (sortierte Liste bleibt lesbar)."""
+    def test_erst_links_dann_rechts(self):
+        self.assertEqual([L._spalte(i, 5) for i in range(5)], [0, 0, 0, 1, 1])
+        self.assertEqual([L._spalte(i, 4) for i in range(4)], [0, 0, 1, 1])
+
+
 if __name__ == "__main__":
     unittest.main()
 

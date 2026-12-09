@@ -96,6 +96,17 @@ class Freigaben(unittest.TestCase):
         self.assertEqual(self._ticker(beide), (True, True))
         self.assertEqual(self._menue(an), {"📑 Bilanzauswertung", "📖 Begriffe"})      # kein eigener Menuepunkt
 
+    def test_menue_je_gruppe_alphabetisch(self):
+        at = self._app(None)                                  # ohne Auswahl: alles ausser Admin-Ansichten
+        labels = [b.label for b in at.button]
+        rechner = [x for x in labels if any(w in x for w in ("Abfindung", "Zinseszins", "Altersteilzeit",
+                                                              "Knock-out", "Hebelrechner", "Durchschnittskurs",
+                                                              "Pyramidenrechner"))]
+        self.assertEqual(len(rechner), 7, rechner)
+        import ui_stil as UI
+        schluessel = [UI.ohne_emoji(x).casefold() for x in rechner]
+        self.assertEqual(schluessel, sorted(schluessel))
+
     def test_admin_ansichten_nicht_freigebbar(self):
         at = self._app(["❤️ Gesundheit", "🛰️ Trading Intelligence", "📑 Bilanzauswertung"])
         self.assertEqual(self._menue(at), {"📑 Bilanzauswertung", "📖 Begriffe"})
