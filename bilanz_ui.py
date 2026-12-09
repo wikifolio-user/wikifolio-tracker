@@ -32,6 +32,12 @@ CSS = """<style>
 .bil-karte .d { color:#C9CDD2; font-size:.8rem; }
 .bil-schutz { border-radius:12px; padding:8px 12px; margin:4px 0 10px; border:1px solid rgba(74,222,128,.45);
     background:rgba(74,222,128,.07); color:#D7F5E1; font-size:.85rem; }
+.bil-zusammen { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 8px; font-size:.82rem; }
+.bil-zusammen span { padding:3px 10px; border-radius:999px; background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.10); color:#C9CDD2; white-space:nowrap; }
+.bil-zusammen .ok { border-color:rgba(74,222,128,.45); color:#BBF7D0; }
+.bil-zusammen .warn { border-color:rgba(251,191,36,.55); color:#FDE68A; }
+.bil-zusammen .aus { color:#A9ACB0; }
 </style>"""
 STUFE_ICON = {"gut": "🟢", "neutral": "🟡", "kritisch": "🔴"}
 DIAGRAMM_POS = ["bilanzsumme", "eigenkapital", "verbindlichkeiten", "anlagevermoegen", "umlaufvermoegen",
@@ -105,14 +111,23 @@ def _vorschau(datei_id, e, gj):
     if df.empty:
         st.warning("Keine Zeilen erkannt.")
         return None, 0
-    spalten = {"Zeile in der Datei": st.column_config.TextColumn(disabled=True, width="medium", pinned=True),
+    n_sicher = int((df["Sicherheit"] == "✔ sicher").sum())
+    n_pruefen = int((df["Sicherheit"] == "⚠️ prüfen").sum())
+    n_ignoriert = len(df) - n_sicher - n_pruefen
+    st.markdown(f'<div class="bil-zusammen"><span>{len(df)}&nbsp;Zeilen</span>'
+                f'<span class="ok">✔&nbsp;{n_sicher}&nbsp;sicher</span>'
+                + (f'<span class="warn">⚠️&nbsp;{n_pruefen}&nbsp;prüfen</span>' if n_pruefen else "")
+                + (f'<span class="aus">{n_ignoriert}&nbsp;nicht zugeordnet</span>' if n_ignoriert else "")
+                + '</div>', unsafe_allow_html=True)
+    spalten = {"Zeile in der Datei": st.column_config.TextColumn(disabled=True, width="large", pinned=True),
                "Zuordnung": st.column_config.SelectboxColumn(options=[IGNORIEREN] + list(namen.values()),
-                                                             required=True, width="medium"),
-               "Sicherheit": st.column_config.TextColumn(disabled=True)}
-    for p in perioden:
-        spalten[f"{p}"] = st.column_config.NumberColumn(format="%.0f")
+                                                             required=True, width="medium",
+                                                             help="Antippen, um die Position zu ändern"),
+               "Sicherheit": st.column_config.TextColumn(disabled=True, width="small")}
+    for p in perioden:          # Betraege mit Tausendertrennzeichen (Sprache des Browsers), ohne Nachkommastellen
+        spalten[f"{p}"] = st.column_config.NumberColumn(f"{p} (€)", format="localized", step=1, width="small")
     neu = st.data_editor(df, hide_index=True, width="stretch", column_config=spalten, key=f"{P}ed_{datei_id}",
-                         num_rows="fixed")
+                         num_rows="fixed", height=min(35 * (len(df) + 1) + 3, 1100))   # ganze Liste, kein Innen-Scrollen
     unsicher = int((df["Sicherheit"] == "⚠️ prüfen").sum())
     zeilen = []
     for _, r in neu.iterrows():
