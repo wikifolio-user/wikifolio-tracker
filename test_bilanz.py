@@ -110,6 +110,7 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("Board-Übersicht", t)                      # Board-Tab mit Urteil, KPIs und Matrix
         self.assertIn("Gesamtbild:", t)
         self.assertIn("brd-matrix", t)
+        self.assertFalse(any("PDF-Bericht konnte nicht" in w.value for w in at.warning))
         # Frage-Bot (lokal, ohne KI)
         at.chat_input(key="bil_chat_ein").set_value("Wie hoch ist die Eigenkapitalquote?").run()
         self.assertFalse(at.exception)

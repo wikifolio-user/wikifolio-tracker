@@ -19,6 +19,7 @@ import streamlit as st
 import bilanz_board as BRD
 import bilanz_bot as BOT
 import bilanz_import as I
+import bilanz_pdf as PDF
 import firmenwert as F
 import ui_stil as UI
 
@@ -441,6 +442,10 @@ def _bewertung(jahre, wj):
             antworten[key] = st.radio(frage, list(F.STUFEN), index=3, horizontal=True, key=P + "q_" + key, help=erkl)
     bew = F.bewerten(jahre, wj, mult_min, max(mult_min, mult_max), bereinigung, kapzins, stille, antworten,
                      preis or None)
+    # fuer das Board-PDF: Eingaben und Checkliste mitgeben (nur in dieser Sitzung)
+    bew["annahmen"] = {"mult_min": mult_min, "mult_max": max(mult_min, mult_max), "bereinigung": bereinigung,
+                       "kapzins": kapzins, "stille_reserven": stille}
+    bew["quali_antworten"] = antworten
     if "fehler" in bew:
         st.warning(bew["fehler"])
         return bew
@@ -610,7 +615,23 @@ def _kpi_wert(x, einheit):
     return _kurz(x) if einheit == "€" else _wert(x, einheit)
 
 
-def _board(firma, branche, jahre, wj, kennz, kom, bew):
+def _pdf_erstellen(firma, branche, jahre, wj, kennz, kom, bew, hinweise, tr):
+    try:
+        return PDF.bericht(firma, branche, jahre, wj, kennz, kom, bew, hinweise, tr,
+                           quali=(bew or {}).get("quali_antworten"), annahmen=(bew or {}).get("annahmen"))
+    except Exception:                      # kein Traceback anzeigen/melden: koennte Firmendaten enthalten
+        return None
+
+
+def _pdf_knopf(pdf, firma, jahr, key):
+    if not pdf:
+        st.warning("Der PDF-Bericht konnte nicht erstellt werden.")
+        return
+    st.download_button("Board-Bericht als PDF", pdf, file_name=PDF.dateiname(firma, jahr),
+                       mime="application/pdf", key=key, icon=":material/picture_as_pdf:", type="primary")
+
+
+def _board(firma, branche, jahre, wj, kennz, kom, bew, pdf=None):
     st.markdown(BOARD_CSS, unsafe_allow_html=True)
     stufe, titel, satz = BRD.urteil(jahre, wj, kom)
     n = BRD.ampel_zaehler(kom)
@@ -658,6 +679,10 @@ def _board(firma, branche, jahre, wj, kennz, kom, bew):
                     unsafe_allow_html=True)
     st.caption("Ampel nach festen Faustregeln aus der Kreditpraxis (keine Norm, keine KI). Entscheidungshilfe – "
                "ersetzt keine Due Diligence.")
+    _pdf_knopf(pdf, firma, jahre[-1], P + "dl_pdf_board")
+    st.caption("🔒 Das PDF wird lokal in der App erstellt (ohne KI) und nicht gespeichert. 9 Seiten A4 quer: "
+               "Deckblatt, Executive Summary, Finanzentwicklung, Bilanz, Unternehmenswert, Checkliste, "
+               "Prüfhinweise, Anhang.")
 
 
 def _zwei_spalten():
@@ -949,8 +974,9 @@ def seite(h=None):
     with tabs[3]:
         bew = _bewertung(jahre, wj)
     kom = F.kommentar(jahre, wj, kennz, tr, bew)
+    pdf = _pdf_erstellen(firma.strip(), branche.strip(), jahre, wj, kennz, kom, bew, hinweise, tr)
     with board_box:
-        _board(firma.strip(), branche.strip(), jahre, wj, kennz, kom, bew)
+        _board(firma.strip(), branche.strip(), jahre, wj, kennz, kom, bew, pdf)
     with tabs[4]:
         st.caption("Einordnung nach festen Faustregeln aus der Kreditpraxis (keine Norm, kein KI-Text).")
         for stufe, text in kom:
@@ -959,6 +985,7 @@ def seite(h=None):
         st.download_button("Bericht herunterladen (.md)", _bericht(stamm, jahre, kennz, kom, bew, hinweise),
                            file_name=f"Firmenbewertung_{jahre[-1]}.md", mime="text/markdown", key=P + "dl_bericht",
                            icon=":material/download:")
+        _pdf_knopf(pdf, firma.strip(), jahre[-1], P + "dl_pdf_einordnung")
     with tabs[5]:
         _fragen({"jahre": jahre, "wj": wj, "kennz": kennz, "tr": tr, "bew": bew, "kom": kom, "hinweise": hinweise,
                  "firma": firma.strip()}, aktuell)
