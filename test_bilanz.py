@@ -1,10 +1,9 @@
-"""Tests Bilanzauswertung: Einlesen (deutsche Zahlen, Synonyme), Kennzahlen, Pruefhinweise, Zahlen-Check des
-KI-Textes, Anbieter-Aufrufe (ohne Netz) und die Oberflaeche."""
+"""Tests Bilanzauswertung: Einlesen (deutsche Zahlen, Synonyme), Kennzahlen, Pruefhinweise und die Oberflaeche
+(Beispieldaten -> Vorschau -> Bestaetigung -> Auswertung)."""
 import io
 import unittest
 
 import bilanz as B
-import bilanz_ki as K
 
 try:
     from streamlit.testing.v1 import AppTest
@@ -87,88 +86,27 @@ class ZahlenCheck(unittest.TestCase):
         self.assertEqual(B.zahlen_im_text_pruefen(t, d), ["61,7"])
 
 
-class _Antwort:
-    def __init__(self, daten, status=200):
-        self.status_code, self._d, self.text = status, daten, str(daten)
-
-    def json(self):
-        return self._d
-
-
-class Anbieter(unittest.TestCase):
-    def setUp(self):
-        self.aufrufe = []
-
-    def _post(self, antwort):
-        def post(url, **kw):
-            self.aufrufe.append((url, kw))
-            return antwort
-        return post
-
-    def test_prompts(self):
-        s, u = K.prompts(_daten())
-        self.assertIn("Rechne nicht selbst", s)
-        self.assertIn('"eigenkapitalquote_pct"', u)
-
-    def test_anthropic(self):
-        t = K.aufrufen("Anthropic (Claude)", "m", "S", "U", "k",
-                       post=self._post(_Antwort({"content": [{"type": "text", "text": "ok"}]})))
-        self.assertEqual(t, "ok")
-        url, kw = self.aufrufe[0]
-        self.assertIn("anthropic.com", url)
-        self.assertEqual(kw["json"]["system"], "S")
-        self.assertEqual(kw["headers"]["x-api-key"], "k")
-
-    def test_gemini(self):
-        t = K.aufrufen("Gemini", "m", "S", "U", "k",
-                       post=self._post(_Antwort({"candidates": [{"content": {"parts": [{"text": "g"}]}}]})))
-        self.assertEqual(t, "g")
-        self.assertEqual(self.aufrufe[0][1]["json"]["systemInstruction"]["parts"][0]["text"], "S")
-
-    def test_openai_kompatibel(self):
-        for name, host in (("OpenAI", "openai.com"), ("Mistral (EU)", "mistral.ai"), ("Groq", "groq.com")):
-            t = K.aufrufen(name, "m", "S", "U", "k",
-                           post=self._post(_Antwort({"choices": [{"message": {"content": name}}]})))
-            self.assertEqual(t, name)
-            self.assertIn(host, self.aufrufe[-1][0])
-
-    def test_fehler(self):
-        with self.assertRaises(K.KIFehler):
-            K.aufrufen("Groq", "m", "S", "U", "k", post=self._post(_Antwort({"error": "x"}, 401)))
-        with self.assertRaises(K.KIFehler):
-            K.aufrufen("Groq", "m", "S", "U", None, post=self._post(_Antwort({})))
-        with self.assertRaises(K.KIFehler):
-            K.aufrufen("Groq", "", "S", "U", "k", post=self._post(_Antwort({})))
-
-    def test_key_holen(self):
-        self.assertEqual(K.key_holen("Gemini", {"GEMINI_API_KEY": " abc "}), "abc")
-
-
 def _app():
     import bilanz_ui
-
-    class _Antw:
-        status_code, text = 200, ""
-
-        def json(self):
-            return {"choices": [{"message": {"content": "### 1. Zusammenfassung\nEK-Quote 24,8 %. Erfunden 61,7 %."}}]}
-    bilanz_ui.seite({"secrets": {"GROQ_API_KEY": "x"}, "post": lambda url, **kw: _Antw()})
+    bilanz_ui.seite()
 
 
 @unittest.skipUnless(OBERFLAECHE, "Streamlit nicht installiert - laeuft im CI-Schritt der Oberflaeche (test_ui_rauch)")
 class Oberflaeche(unittest.TestCase):
-    def test_beispiel_und_ki(self):
+    def test_beispiel_vorschau_und_auswertung(self):
         at = AppTest.from_function(_app, default_timeout=60).run()
         self.assertFalse(at.exception)
         at.button(key="bil_beispiel").click().run()
         self.assertFalse(at.exception)
         t = " ".join(x.value for x in at.markdown)
-        self.assertIn("Eigenkapitalquote", t)
-        self.assertEqual(at.selectbox(key="bil_anbieter").value, "Groq")
-        at.checkbox(key="bil_zustimmung").check().run()
-        at.button(key="bil_start").click().run()
+        self.assertIn("Erkennung prüfen", t)
+        self.assertNotIn("Eigenkapitalquote 2024", t)          # erst nach Bestaetigung wird gerechnet
+        at.button(key="bil_ok").click().run()
         self.assertFalse(at.exception)
-        self.assertTrue(any("61,7" in w.value for w in at.warning))
+        t = " ".join(x.value for x in at.markdown)
+        self.assertIn("Eigenkapitalquote 2024", t)
+        self.assertIn("Wertspanne Eigenkapital", t)
+        self.assertIn("Liquidität 2. Grades", t)
 
 
 if __name__ == "__main__":

@@ -3,22 +3,26 @@
 Streamlit-App (Depot, Charts, Planung & Analyse, Rechner). Zustände liegen als JSON auf dem State-Branch
 `app-state`; Agenten laufen als GitHub Actions (`.github/workflows/`). Tests: `python -m unittest discover -p "test_*.py"`.
 
-## 📑 Bilanzauswertung
+## 📑 Bilanzauswertung & Firmenbewertung
 
-Bilanz/GuV eines Unternehmens auswerten. Menü: *Geschäftsideen → 📑 Bilanz* (nur Admin, weil Kundendaten).
-Excel oder CSV mit **Position | Aktuell | Vorjahr** hochladen (Vorlage in der App) – Positionsnamen wie
-*Umsatzerlöse* oder *A. Anlagevermögen* und deutsche Zahlen (1.250.000,50) werden erkannt.
+Bilanz/GuV eines Unternehmens auswerten und einen Kaufpreis einordnen. Menü: *Geschäftsideen → 📑 Bilanz*
+(nur Admin). **Alles wird lokal gerechnet – kein KI- und kein anderer Netzwerkaufruf**, Uploads bleiben nur im
+Speicher der Sitzung, Fehler werden nicht nach Discord gemeldet (Tracebacks könnten Firmendaten enthalten).
 
-- **Kennzahlen fest im Code** (`bilanz.py`): Eigenkapitalquote, Verschuldungsgrad, Liquidität 1.–3. Grades,
-  Working Capital, Anlagendeckung I/II, EBIT-Marge, Umsatz-, Eigenkapital- und Gesamtkapitalrendite, je mit Vorjahr.
-- **Prüfhinweise**: fehlende Pflichtpositionen, negatives Eigenkapital, Sprünge > 50 %, Bilanzsumme passt nicht,
-  nicht erkannte Positionen.
-- **KI-Kommentar** (`bilanz_ki.py`): Die KI rechnet nicht, sie interpretiert nur das JSON; keine Steuer-,
-  Rechts- oder Anlageberatung. Zahlen im Text, die nicht in den Daten stehen, werden als Warnung angezeigt.
-  Anbieter: Anthropic, OpenAI, Mistral (EU), Gemini, Groq – Keys in den Secrets (`ANTHROPIC_API_KEY`,
-  `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`). Für Kundenbilanzen einen Bezahlzugang
-  mit AVV nutzen, nicht das kostenlose Kontingent.
-- Hochgeladene Dateien bleiben nur in der Sitzung – nichts wird im GitHub-State gespeichert.
+1. **Hochladen** (`bilanz_import.py`, mehrere Dateien möglich): beliebige Excel/CSV (Kopfzeile wird gesucht,
+   Jahre aus Spaltenköpfen, *TEUR* wird erkannt), Text-PDF eines Jahresabschlusses (`pypdf`; gescannte PDFs
+   gehen nicht) und DATEV-Summen- und Saldenliste (SKR03/SKR04, Kontenbereiche als Näherung).
+2. **Erkennung prüfen**: Vorschau mit Zuordnung und Sicherheit je Zeile, Zuordnung und Jahre änderbar.
+   Gerechnet wird erst nach *Zuordnung bestätigen*.
+3. **Auswertung** (`bilanz.py`, `firmenwert.py`): Kennzahlen je Jahr (EK-Quote, Liquidität, EBIT/EBITDA-Marge,
+   Nettofinanzschulden, Entschuldungsdauer, Zinsdeckung …), Entwicklung, Prüfhinweise und regelbasierte
+   Einordnung (Faustregeln, keine KI).
+4. **Unternehmenswert**: Spanne aus EBIT-Multiplikator (Ø der letzten 3 Jahre, bereinigt, minus
+   Nettofinanzschulden), Ertragswert (Kapitalisierungszins, zum Vergleich steuerlicher Faktor 13,75) und
+   Substanzwert (EK + stille Reserven); qualitative Checkliste passt die Spanne an (−30 % … +15 %);
+   Kaufpreis-Check mit implizitem EBIT-Multiplikator. Bericht als Markdown-Download.
+
+Keine Steuer-, Rechts- oder Anlageberatung – die Spanne ersetzt kein Gutachten (IDW S1) und keine Due Diligence.
 
 ## 🎯 EKS-Investmentbewertung
 

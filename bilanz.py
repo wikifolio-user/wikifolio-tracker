@@ -1,6 +1,6 @@
 """Bilanzauswertung - Rechenkern (ohne Streamlit): liest Bilanz/GuV (Excel/CSV: Position | Aktuell | Vorjahr),
-berechnet die Kennzahlen fest im Code und baut das JSON fuer den KI-Kommentar (bilanz_ki.py).
-Die KI rechnet nie selbst - sie interpretiert nur diese Werte. Oberflaeche: bilanz_ui.py.
+berechnet die Kennzahlen fest im Code. Automatische Erkennung beliebiger Dateien: bilanz_import.py,
+Mehrjahres-Auswertung und Firmenbewertung: firmenwert.py, Oberflaeche: bilanz_ui.py. Kein KI-Aufruf.
 Vorlage erzeugen: python bilanz.py --vorlage vorlage.xlsx
 """
 
