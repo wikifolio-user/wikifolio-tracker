@@ -888,7 +888,9 @@ class NurAdmin(unittest.TestCase):
         """Gesundheitsdaten: dieselbe Sperre wie die Benutzerverwaltung (kein Zugriff ohne Admin-Login)."""
         with open("app.py", encoding="utf-8") as f:
             quelle = f.read()
-        self.assertIn('if ansicht in (ANSICHT_BENUTZER, ANSICHT_GESUNDHEIT):', quelle)
+        self.assertIn('NUR_ADMIN = (ANSICHT_BENUTZER, ANSICHT_GESUNDHEIT,', quelle)
+        self.assertIn('if ansicht in NUR_ADMIN:\n        return bool(n) and n.get("rolle") == "admin"', quelle)
+        self.assertIn('waehlbar = [a for a in ANSICHTEN if a not in NUR_ADMIN', quelle)
         self.assertIn('_zugang_pruefen(ANSICHT_GESUNDHEIT)', quelle)
 
 

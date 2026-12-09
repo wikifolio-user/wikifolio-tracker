@@ -6,7 +6,7 @@ Streamlit-App (Depot, Charts, Planung & Analyse, Rechner). Zustände liegen als 
 ## 📑 Bilanzauswertung & Firmenbewertung
 
 Bilanz/GuV eines Unternehmens auswerten und einen Kaufpreis einordnen. Menü: *Geschäftsideen → 📑 Bilanz*
-(nur Admin). **Alles wird lokal gerechnet – kein KI- und kein anderer Netzwerkaufruf**, Uploads bleiben nur im
+(Admin oder Benutzer mit Freigabe in der Benutzerverwaltung). **Alles wird lokal gerechnet – kein KI- und kein anderer Netzwerkaufruf**, Uploads bleiben nur im
 Speicher der Sitzung, Fehler werden nicht nach Discord gemeldet (Tracebacks könnten Firmendaten enthalten).
 
 1. **Hochladen** (`bilanz_import.py`, mehrere Dateien möglich): beliebige Excel/CSV (Kopfzeile wird gesucht,
