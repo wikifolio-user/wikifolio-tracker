@@ -66,7 +66,7 @@ class Freigaben(unittest.TestCase):
 
     def _menue(self, at):
         """Kacheln der Startseite (ohne Aktualisieren/Abmelden)."""
-        return {b.label for b in at.button if b.label not in ("🔄", "Abmelden")}
+        return {b.label for b in at.button if b.label not in ("🔄", "⏳", "Abmelden")}
 
     def test_nur_bilanz(self):
         at = self._app(["📑 Bilanzauswertung"])
@@ -106,6 +106,12 @@ class Freigaben(unittest.TestCase):
         import ui_stil as UI
         schluessel = [UI.ohne_emoji(x).casefold() for x in rechner]
         self.assertEqual(schluessel, sorted(schluessel))
+
+    def test_aktualisieren_nur_mit_kurs_ansicht(self):
+        ohne = self._app(["📑 Bilanzauswertung", "🎯 Knock-out-Rechner"])        # beide ohne Live-Kurse
+        self.assertNotIn("nav_refresh", [b.key for b in ohne.button])
+        mit = self._app(["🔍 Seit 01.01.2026"])                                  # Chart mit Live-Kursen
+        self.assertIn("nav_refresh", [b.key for b in mit.button])
 
     def test_admin_ansichten_nicht_freigebbar(self):
         at = self._app(["❤️ Gesundheit", "🛰️ Trading Intelligence", "📑 Bilanzauswertung"])
