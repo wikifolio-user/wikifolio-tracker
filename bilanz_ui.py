@@ -16,6 +16,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import bilanz_bot as BOT
 import bilanz_import as I
 import firmenwert as F
 import ui_stil as UI
@@ -518,6 +519,38 @@ def _bericht(stamm, jahre, kennz, kom, bew, hinweise) -> str:
     return "\n".join(z).replace(" ", " ") + "\n"
 
 
+# ------------------------------------------------------------------------------------------------ Fragen
+def _fragen(kontext, basis):
+    """Frage-Bot: Antworten kommen lokal aus bilanz_bot (Stichwoerter + berechnete Zahlen), keine KI."""
+    ss = st.session_state
+    if ss.get(P + "chat_basis") != basis:          # neue Daten -> neues Gespraech
+        ss[P + "chat_basis"], ss[P + "chat"] = basis, []
+    verlauf = ss.setdefault(P + "chat", [])
+    st.caption("🔒 Die Antworten entstehen **lokal aus deinen Zahlen** – ohne KI, nichts verlässt die App. "
+               "Der Bot versteht Stichwörter wie Kennzahlen, Positionen, Unternehmenswert, Risiken oder "
+               "Prüfhinweise. " + BOT.HINWEIS)
+    schnell = st.pills("Schnellfragen", BOT.BEISPIELE, key=P + "chat_pill", label_visibility="collapsed")
+    box = st.container()                           # Verlauf oberhalb, Eingabe darunter
+    frage = st.chat_input("Frage zur Firma stellen, z. B. „Wie hoch ist die EBIT-Marge?“", key=P + "chat_ein")
+    if schnell and ss.get(P + "chat_pill_alt") != schnell:
+        frage = frage or schnell
+    ss[P + "chat_pill_alt"] = schnell
+    if frage:
+        verlauf.append(("user", frage))
+        verlauf.append(("assistant", BOT.antwort(frage, kontext)))
+        del verlauf[:-30]
+    with box:
+        if not verlauf:
+            with st.chat_message("assistant", avatar=":material/smart_toy:"):
+                st.markdown(BOT.antwort("hilfe", kontext))
+        for rolle, text in verlauf:
+            with st.chat_message(rolle, avatar=":material/smart_toy:" if rolle == "assistant" else ":material/person:"):
+                st.markdown(text)
+        if verlauf and st.button("Gespräch leeren", key=P + "chat_leeren", icon=":material/delete_sweep:"):
+            ss[P + "chat"] = []
+            st.rerun()
+
+
 # ------------------------------------------------------------------------------------------------ Seite
 def seite(h=None):
     """h wird nicht mehr benoetigt (kein KI-Aufruf); bleibt fuer die Einbindung in app.py kompatibel."""
@@ -604,7 +637,7 @@ def seite(h=None):
     if hinweise:
         with st.expander(f"⚠️ {len(hinweise)} Prüfhinweise", expanded=False):
             st.markdown("\n".join(f"- {_e(x)}" for x in hinweise))
-    tabs = st.tabs(["Kennzahlen", "Entwicklung", "Unternehmenswert", "Einordnung"])
+    tabs = st.tabs(["Kennzahlen", "Entwicklung", "Unternehmenswert", "Einordnung", "💬 Fragen"])
     with tabs[0]:
         _karten(kennz, jahre)
         if len(jahre) > 1:
@@ -627,3 +660,6 @@ def seite(h=None):
         st.download_button("Bericht herunterladen (.md)", _bericht(stamm, jahre, kennz, kom, bew, hinweise),
                            file_name=f"Firmenbewertung_{jahre[-1]}.md", mime="text/markdown", key=P + "dl_bericht",
                            icon=":material/download:")
+    with tabs[4]:
+        _fragen({"jahre": jahre, "wj": wj, "kennz": kennz, "tr": tr, "bew": bew, "kom": kom, "hinweise": hinweise,
+                 "firma": firma.strip()}, aktuell)
