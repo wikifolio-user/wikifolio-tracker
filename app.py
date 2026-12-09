@@ -1391,7 +1391,7 @@ ANSICHT_PRR = "🔢 Pyramidenrechner"   # pyramidenrechner_ui.py - Stueckzahl-Py
 ANSICHT_TA = "📐 Trading-Analyse"     # trading_analyse_ui.py - Chart-Analyse, Backtest, Positionsgroesse, fuer alle
 ANSICHT_MOM = "🚀 Momentum-Systeme"   # momentum_ui.py - Qullamaggie/Martin Luk Forschung, nur Admin
 ANSICHT_IDX = "🧭 Index-Systeme"   # index_ui.py - Index-/Futures-Trader Forschung, nur Admin
-ANSICHT_BIL = "📑 Bilanzauswertung"   # bilanz_ui.py - Bilanz/GuV + Firmenbewertung (lokal, ohne KI), nur Admin
+ANSICHT_BIL = "📑 Bilanzauswertung"   # bilanz_ui.py - Bilanz/GuV + Firmenbewertung (lokal, ohne KI), Admin oder per Freigabe
 APP_URL = "https://zzvuvqwe6.streamlit.app"     # fuer Permanentlinks, falls die Adresse nicht ermittelbar ist
 # Permanentlinks: ?ansicht=<kuerzel> oeffnet direkt die Ansicht
 ANSICHT_LINKS = {"zins": ANSICHT_ZINS, "abfindung": ANSICHT_ABFINDUNG, "rente": ANSICHT_ATZ,
@@ -2024,25 +2024,22 @@ def ti_isins():
     return isins
 
 
+# Ansichten mit Daten oder Zugaengen des Admins (Gesundheit, Forschung, YouTube-Konto, Benutzerverwaltung): immer nur
+# der angemeldete Admin - deshalb auch keine Schalter dafuer in der Benutzerverwaltung (sie haetten nichts bewirkt).
+NUR_ADMIN = (ANSICHT_BENUTZER, ANSICHT_GESUNDHEIT, ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_YT)
+
+
 def _sichtbar(ansicht):
-    """Darf der angemeldete Benutzer diese Ansicht sehen? Die Benutzerverwaltung
-    nur fuer den Admin (Audit SEC-03) - auch nicht bei ausdruecklich deaktiviertem Login."""
+    """Darf der angemeldete Benutzer diese Ansicht sehen? Fuer Benutzer gelten genau die Schalter aus der
+    Benutzerverwaltung (login.darf) - auch fuer Rechner und Marktansichten; ohne gespeicherte Auswahl sieht ein
+    Benutzer weiter alles ausser NUR_ADMIN. Die Benutzerverwaltung nur fuer den Admin (Audit SEC-03) - auch nicht
+    bei ausdruecklich deaktiviertem Login."""
     n = _nutzer()
-    # Erklaerungen, Rechner und Marktdaten ohne eigene Daten - fuer alle
-    if ansicht in (ANSICHT_GLOSSAR, ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ,
-                   ANSICHT_TA):
+    if ansicht == ANSICHT_GLOSSAR:       # Begriffe: reine Erklaerungen - fuer alle
         return True
-    if ansicht == ANSICHT_PYR:           # Pyramiden: jeder Benutzer in seinem eigenen Datenbereich
-        return True
-    if ansicht in (ANSICHT_BENUTZER, ANSICHT_GESUNDHEIT):     # Gesundheitsdaten: nur angemeldeter Admin
+    if ansicht in NUR_ADMIN:
         return bool(n) and n.get("rolle") == "admin"
-    if ansicht in (ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX):     # Trading Intelligence, Momentum-Systeme: nur angemeldeter Admin
-        return bool(n) and n.get("rolle") == "admin"
-    if ansicht == ANSICHT_BIL:           # Bilanzauswertung: Kundendaten + KI-Kosten - nur angemeldeter Admin
-        return bool(n) and n.get("rolle") == "admin"
-    if ansicht == ANSICHT_YT:            # Faceless YouTube: nur angemeldeter Admin
-        return bool(n) and n.get("rolle") == "admin"
-    if ansicht == ANSICHT_WIKI:          # eigene Handelsidee: Admin, sonst nur bei ausdruecklich vergebenem Recht
+    if ansicht in (ANSICHT_WIKI, ANSICHT_BIL):   # eigene Handelsidee / Bilanz: Admin oder ausdruecklich vergebenes Recht
         return n is None or n.get("rolle") == "admin" or ansicht in (n.get("ansichten") or [])
     return login.darf(n, ansicht)
 
@@ -2975,7 +2972,7 @@ def render_dashboard():
 
     if gewaehlte_ansicht == ANSICHT_BENUTZER:
         try:
-            waehlbar = [a for a in ANSICHTEN if a not in (ANSICHT_BENUTZER, ANSICHT_GLOSSAR)]
+            waehlbar = [a for a in ANSICHTEN if a not in NUR_ADMIN and a != ANSICHT_GLOSSAR]
             def _gh_write_frisch(*args, **kwargs):
                 # nach dem Speichern den 60-s-Zwischenspeicher leeren: Sperren und
                 # Rechte wirken dann bei den anderen Benutzern beim naechsten Klick
