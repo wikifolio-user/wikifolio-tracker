@@ -1391,12 +1391,14 @@ ANSICHT_PRR = "🔢 Pyramidenrechner"   # pyramidenrechner_ui.py - Stueckzahl-Py
 ANSICHT_TA = "📐 Trading-Analyse"     # trading_analyse_ui.py - Chart-Analyse, Backtest, Positionsgroesse, fuer alle
 ANSICHT_MOM = "🚀 Momentum-Systeme"   # momentum_ui.py - Qullamaggie/Martin Luk Forschung, nur Admin
 ANSICHT_IDX = "🧭 Index-Systeme"   # index_ui.py - Index-/Futures-Trader Forschung, nur Admin
+ANSICHT_BIL = "📑 Bilanzauswertung"   # bilanz_ui.py - Bilanz/GuV-Kennzahlen + KI-Kommentar, nur Admin (Kundendaten)
 APP_URL = "https://zzvuvqwe6.streamlit.app"     # fuer Permanentlinks, falls die Adresse nicht ermittelbar ist
 # Permanentlinks: ?ansicht=<kuerzel> oeffnet direkt die Ansicht
 ANSICHT_LINKS = {"zins": ANSICHT_ZINS, "abfindung": ANSICHT_ABFINDUNG, "rente": ANSICHT_ATZ,
                  "durchschnittskurs": ANSICHT_DK, "pyramidenrechner": ANSICHT_PRR, "antizyklisch": ANSICHT_AZ,
                  "trading": ANSICHT_TI, "trading-analyse": ANSICHT_TA,
-                 "momentum": ANSICHT_MOM, "index-systeme": ANSICHT_IDX}
+                 "momentum": ANSICHT_MOM, "index-systeme": ANSICHT_IDX,
+                 "bilanz": ANSICHT_BIL}
 PFAD_MUSTERDEPOT = "state/musterdepot.json"
 ANSICHTEN = [
     ANSICHT_DEPOT,
@@ -1439,6 +1441,7 @@ ANSICHTEN = [
     ANSICHT_TA,                 # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_MOM,                # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_IDX,                # hinten anhaengen (Kachel-Keys haengen am Index)
+    ANSICHT_BIL,                # hinten anhaengen (Kachel-Keys haengen am Index)
 ]
 ANSICHT_KURZ = {
     ANSICHT_DEPOT: "🏠 Depot",
@@ -1481,6 +1484,7 @@ ANSICHT_KURZ = {
     ANSICHT_TA: "📐 Analyse",
     ANSICHT_MOM: "🚀 Momentum",
     ANSICHT_IDX: "🧭 Index",
+    ANSICHT_BIL: "📑 Bilanz",
 }
 # Anzeigenamen in Menue und Kopfleiste (die internen Schluessel bleiben gleich)
 NAV_NAMEN = {
@@ -1523,6 +1527,7 @@ NAV_NAMEN = {
     ANSICHT_TA: "📐 Trading-Analyse",
     ANSICHT_MOM: "🚀 Momentum-Systeme",
     ANSICHT_IDX: "🧭 Index-Systeme",
+    ANSICHT_BIL: "📑 Bilanzauswertung",
     ANSICHT_BENUTZER: "👥 Benutzer",
 }
 # Ausfuehrlicher Titel in der Kopfleiste (dort ist mehr Platz als auf der Kachel)
@@ -1552,7 +1557,7 @@ NAV_ZEILEN = [
                            "🔎 Investment-Scanner", "🏆 Watchlist Top 50", ANSICHT_BEWERTUNG]),
     ("Märkte", [ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_AZ, ANSICHT_TA]),             # Marktstimmung und Index-Werkzeuge
     ("Trading Intelligence", [ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX]),     # eigener Bereich: Signal-Agenten (nur Admin)
-    ("Geschäftsideen", [ANSICHT_EKS, ANSICHT_YT]),      # eigene Gruppe - weitere Werkzeuge fuer Geschaeftsideen hier anhaengen
+    ("Geschäftsideen", [ANSICHT_EKS, ANSICHT_YT, ANSICHT_BIL]),      # eigene Gruppe - weitere Werkzeuge fuer Geschaeftsideen hier anhaengen
     ("Rechner", [ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_ATZ, ANSICHT_KO, ANSICHT_ETP, ANSICHT_DK, ANSICHT_PRR]),
     ("Gesundheit", [ANSICHT_GESUNDHEIT]),
     ("Hilfe", [ANSICHT_GLOSSAR]),
@@ -1563,7 +1568,8 @@ LEICHTE_ANSICHTEN = {ANSICHT_ANALYSE_DEPOT, "💼 Portfolio-Planer", ANSICHT_BUI
                      "📝 Trader-Log (Trades & Kommentare)",
                      ANSICHT_BENUTZER, ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR,
                      ANSICHT_GESUNDHEIT, ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT,
-                     ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI, ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX}
+                     ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI, ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX,
+                     ANSICHT_BIL}
 
 # Ansichten mit breiten Tabellen: duerfen auf grossen Monitoren breiter werden als UI.INHALT_MAX
 BREITE_ANSICHTEN = {"🏆 Watchlist Top 50", ANSICHT_WIKI, ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2, ANSICHT_BENUTZER}
@@ -1573,7 +1579,7 @@ OHNE_KURSE = {"🏆 Watchlist Top 50", ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_
               "📝 Trader-Log (Trades & Kommentare)", ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2,
               ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR, ANSICHT_GESUNDHEIT,
               ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT, ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI,
-              ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX}
+              ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_BIL}
 
 NAV_CSS = UI.CSS_NAV
 
@@ -2031,6 +2037,8 @@ def _sichtbar(ansicht):
     if ansicht in (ANSICHT_BENUTZER, ANSICHT_GESUNDHEIT):     # Gesundheitsdaten: nur angemeldeter Admin
         return bool(n) and n.get("rolle") == "admin"
     if ansicht in (ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX):     # Trading Intelligence, Momentum-Systeme: nur angemeldeter Admin
+        return bool(n) and n.get("rolle") == "admin"
+    if ansicht == ANSICHT_BIL:           # Bilanzauswertung: Kundendaten + KI-Kosten - nur angemeldeter Admin
         return bool(n) and n.get("rolle") == "admin"
     if ansicht == ANSICHT_YT:            # Faceless YouTube: nur angemeldeter Admin
         return bool(n) and n.get("rolle") == "admin"
@@ -3074,6 +3082,25 @@ def render_dashboard():
         except Exception as e:
             st.error(f"⚠️ Fehler in Index-Systeme: {e}")
             notify_app_error("Tab-IndexSysteme", e)
+        lade_fertig()
+
+    # --- BILANZAUSWERTUNG (bilanz.py + bilanz_ki.py + bilanz_ui.py): Kennzahlen fest berechnet, KI nur Kommentar;
+    # Uploads bleiben im Speicher der Sitzung (Kundendaten werden NICHT im GitHub-State abgelegt)
+    if gewaehlte_ansicht == ANSICHT_BIL:
+        @st.fragment
+        def _render_bilanz():
+            _zugang_pruefen(ANSICHT_BIL)
+            try:
+                import bilanz_ui
+                try:
+                    _sec = st.secrets
+                except Exception:
+                    _sec = None
+                bilanz_ui.seite({"secrets": _sec})
+            except Exception as e:
+                st.error(f"⚠️ Fehler in der Bilanzauswertung: {e}")
+                notify_app_error("Tab-Bilanz", e)
+        _render_bilanz()
         lade_fertig()
 
     if gewaehlte_ansicht == ANSICHT_AZ:
