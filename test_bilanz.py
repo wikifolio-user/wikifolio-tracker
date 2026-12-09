@@ -107,6 +107,11 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("Eigenkapitalquote 2024", t)
         self.assertIn("Wertspanne Eigenkapital", t)
         self.assertIn("Liquidität 2. Grades", t)
+        # Frage-Bot (lokal, ohne KI)
+        at.chat_input(key="bil_chat_ein").set_value("Wie hoch ist die Eigenkapitalquote?").run()
+        self.assertFalse(at.exception)
+        antworten = [m for m in at.chat_message if m.name == "assistant"]
+        self.assertTrue(any("Faustregel" in x.value for m in antworten for x in m.markdown))
 
 
 if __name__ == "__main__":
