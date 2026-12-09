@@ -38,6 +38,30 @@ CSS = """<style>
 .bil-zusammen .ok { border-color:rgba(74,222,128,.45); color:#BBF7D0; }
 .bil-zusammen .warn { border-color:rgba(251,191,36,.55); color:#FDE68A; }
 .bil-zusammen .aus { color:#A9ACB0; }
+.bil-dtitel { font-weight:700; font-size:.95rem; color:#F4F6FA; margin:8px 0 -4px; }
+.bil-tab-rahmen { overflow-x:auto; margin:4px 0 10px; border-radius:14px; border:1px solid rgba(255,255,255,.10);
+    background:rgba(255,255,255,.025); }
+.bil-tab { width:100% !important; display:table !important; margin:0 !important; border-collapse:collapse; font-size:.9rem; font-variant-numeric:tabular-nums; }
+.bil-tab th { position:sticky; top:0; background:#1B2230; color:#F4F6FA; font-weight:700; font-size:.82rem;
+    letter-spacing:.02em; text-transform:uppercase; padding:10px 12px; text-align:left;
+    border-bottom:2px solid rgba(124,156,255,.55); white-space:nowrap; }
+.bil-tab td { padding:8px 12px; border-bottom:1px solid rgba(255,255,255,.06); color:#E3E6EB; vertical-align:middle; }
+.bil-tab .z { text-align:right; white-space:nowrap; }
+.bil-tab td.pos { min-width:190px; } .bil-tab .pos-in { display:flex; gap:10px; align-items:center; }
+.bil-tab .n { font-weight:600; } .bil-tab .roh { color:#8F96A3; font-size:.75rem; margin-top:1px; }
+.bil-tab tr.abschnitt td { background:rgba(124,156,255,.10); color:#C9D6FF; font-weight:700; font-size:.78rem;
+    letter-spacing:.06em; text-transform:uppercase; padding:7px 12px; }
+.bil-tab tr.abschnitt.aus td { background:rgba(255,255,255,.04); color:#A9ACB0; text-transform:none; letter-spacing:0; }
+.bil-tab tr.kern td { background:rgba(124,156,255,.06); } .bil-tab tr.kern .n, .bil-tab tr.kern .z { font-weight:800; color:#FFFFFF; }
+.bil-tab tr.ignoriert td { color:#8F96A3; } .bil-tab tr.ignoriert .n { font-weight:400; font-style:italic; }
+.bil-tab .st { flex:0 0 auto; width:22px; text-align:center; } .bil-tab .st.ok { color:#4ADE80; }
+.bil-tab .st.aus { color:#6B7280; }
+.bil-tab .auf { color:#4ADE80; } .bil-tab .ab { color:#F87171; } .bil-tab .gleich { color:#A9ACB0; }
+.bil-tab .d { font-size:.8rem; }
+@media (max-width: 760px) { .bil-tab { font-size:.82rem; } .bil-tab td, .bil-tab th { padding:7px 8px; }
+    .bil-tab td.pos { min-width:150px; } .bil-tab .pos-in { gap:6px; }
+    .bil-tab td.pos, .bil-tab th:first-child { position:sticky; left:0; z-index:1; background:#141A24; }
+    .bil-tab tr.kern td.pos { background:#1A2130; } }
 </style>"""
 STUFE_ICON = {"gut": "🟢", "neutral": "🟡", "kritisch": "🔴"}
 DIAGRAMM_POS = ["bilanzsumme", "eigenkapital", "verbindlichkeiten", "anlagevermoegen", "umlaufvermoegen",
@@ -88,11 +112,105 @@ def beispiel_xlsx() -> bytes:
 
 
 # ------------------------------------------------------------------------------------------------ Vorschau
+# Gliederung der Uebersicht: Abschnitt -> Positionen (Reihenfolge wie im Abschluss); Kernzeilen hervorgehoben
+ABSCHNITTE = [("Aktiva", ["anlagevermoegen", "umlaufvermoegen", "vorraete", "forderungen", "liquide_mittel",
+                          "bilanzsumme"]),
+              ("Passiva", ["eigenkapital", "rueckstellungen", "verbindlichkeiten", "verbindlichkeiten_kurzfristig",
+                           "verbindlichkeiten_langfristig", "bankverbindlichkeiten"]),
+              ("Gewinn- und Verlustrechnung", ["umsatz", "personalaufwand", "ebitda", "abschreibungen", "ebit",
+                                               "zinsaufwand", "steuern", "jahresueberschuss"])]
+KERNZEILEN = {"bilanzsumme", "eigenkapital", "umsatz", "ebit", "jahresueberschuss"}
+
+
+def _status(sicherheit, key):
+    return "ok" if key and sicherheit >= 0.9 else "pruefen" if key else "aus"
+
+
+def uebersicht_html(zeilen, perioden):
+    """Lesbare Uebersicht der Zuordnung: je Abschnitt (Aktiva, Passiva, GuV) die Positionen mit Betraegen je Jahr
+    und Veraenderung zum Vorjahr; Kernzeilen hervorgehoben, Originalzeile klein darunter, nicht Zugeordnetes am
+    Ende. zeilen: [{"roh", "key", "werte", "status"}]."""
+    namen = I.NAMEN
+    reihen = []
+
+    def zelle_betrag(w):
+        return f'<td class="z">{_e(_eur(w)) if w is not None else "–"}</td>'
+
+    def zeile(z, klasse=""):
+        werte = list(z["werte"]) + [None] * (len(perioden) - len(z["werte"]))
+        delta = ""
+        if len(werte) > 1 and werte[0] is not None and werte[1] not in (None, 0):
+            d = (werte[0] / werte[1] - 1) * 100
+            delta = (f'<span class="{"auf" if d > 0.05 else "ab" if d < -0.05 else "gleich"}">'
+                     f'{"▲" if d > 0.05 else "▼" if d < -0.05 else "■"}&nbsp;{_de(d)}&nbsp;%</span>')
+        status = {"ok": '<span class="st ok" title="sicher erkannt">✔</span>',
+                  "pruefen": '<span class="st warn" title="bitte prüfen">⚠️</span>',
+                  "aus": '<span class="st aus" title="nicht zugeordnet">–</span>'}[z["status"]]
+        titel = namen.get(z["key"], z["key"]) if z["key"] else "nicht zugeordnet"
+        roh = f'<div class="roh">{_e(z["roh"])}</div>' if str(z["roh"]).strip() != titel else ""
+        return (f'<tr class="{klasse}"><td class="pos"><div class="pos-in">{status}<div><div class="n">{_e(titel)}</div>{roh}</div></div></td>'
+                + "".join(zelle_betrag(w) for w in werte[:len(perioden)]) + f'<td class="z d">{delta}</td></tr>')
+
+    benutzt = set()
+    for titel, keys in ABSCHNITTE:
+        teil = [z for k in keys for z in zeilen if z["key"] == k]
+        if not teil:
+            continue
+        benutzt.update(id(z) for z in teil)
+        reihen.append(f'<tr class="abschnitt"><td colspan="{len(perioden) + 2}">{_e(titel)}</td></tr>')
+        reihen += [zeile(z, "kern" if z["key"] in KERNZEILEN else "") for z in teil]
+    rest = [z for z in zeilen if id(z) not in benutzt]
+    if rest:
+        reihen.append(f'<tr class="abschnitt aus"><td colspan="{len(perioden) + 2}">Nicht zugeordnet '
+                      f'(fließt nicht in die Auswertung ein)</td></tr>')
+        reihen += [zeile(z, "ignoriert") for z in rest]
+    kopf = ("<tr><th>Position</th>" + "".join(f'<th class="z">{_e(p)}</th>' for p in perioden)
+            + f'<th class="z">{"Δ " + _e(perioden[0]) if len(perioden) > 1 else ""}</th></tr>')
+    return (f'<div class="bil-tab-rahmen"><table class="bil-tab"><thead>{kopf}</thead>'
+            f'<tbody>{"".join(reihen)}</tbody></table></div>')
+
+
 def _vorschau(datei_id, e, gj):
-    """Zeigt die Erkennung einer Datei als bearbeitbare Tabelle. -> (bestaetigbare Erkennung, Anzahl unsicher)."""
+    """Erkennung einer Datei: lesbare Uebersicht (HTML) und darunter - per Schalter - die bearbeitbare Tabelle
+    fuer Zuordnung und Jahre. Aenderungen bleiben erhalten, auch wenn der Schalter wieder aus ist.
+    -> (bestaetigbare Erkennung, Anzahl unsicher)."""
+    ss = st.session_state
     namen = {k: I.NAMEN.get(k, k) for k in I.POSITIONEN}
     rueck = {v: k for k, v in namen.items()}
-    perioden = list(e["perioden"])
+    status = [_status(z["sicherheit"], z["key"]) for z in e["zeilen"]]
+    if not e["zeilen"]:
+        st.warning("Keine Zeilen erkannt.")
+        return None, 0
+    n_sicher, n_pruefen = status.count("ok"), status.count("pruefen")
+    n_ignoriert = status.count("aus")
+    st.markdown(f'<div class="bil-zusammen"><span>{len(status)}&nbsp;Zeilen</span>'
+                f'<span class="ok">✔&nbsp;{n_sicher}&nbsp;sicher</span>'
+                + (f'<span class="warn">⚠️&nbsp;{n_pruefen}&nbsp;prüfen</span>' if n_pruefen else "")
+                + (f'<span class="aus">{n_ignoriert}&nbsp;nicht zugeordnet</span>' if n_ignoriert else "")
+                + '</div>', unsafe_allow_html=True)
+    platz = st.empty()                                  # Uebersicht oben, gefuellt nach der Bearbeitung
+    speicher = P + "korr_" + datei_id                   # letzte Bearbeitung (Zuordnung, Jahre)
+    bearbeiten = st.toggle("✏️ Zuordnung oder Jahre ändern", value=bool(n_pruefen), key=P + "bearb_" + datei_id)
+    if bearbeiten:
+        erk = _editor(datei_id, e, gj, namen, rueck, status, ss.get(speicher))
+        if erk is None:
+            return None, n_pruefen
+        ss[speicher] = erk
+    erk = ss.get(speicher) or {"datei": e["datei"], "perioden": list(e["perioden"]),
+                               "zeilen": [{"roh": z["roh"], "key": z["key"], "werte": list(z["werte"])}
+                                          for z in e["zeilen"]]}
+    anzeigen = [{**z, "status": ("ok" if z["key"] == o["key"] and s == "ok" else
+                                 "aus" if not z["key"] else "pruefen" if z["key"] == o["key"] else "ok")}
+                for z, o, s in zip(erk["zeilen"], e["zeilen"], status)]
+    platz.markdown(uebersicht_html(anzeigen, erk["perioden"]), unsafe_allow_html=True)
+    return erk, n_pruefen
+
+
+def _editor(datei_id, e, gj, namen, rueck, status, vorher=None):
+    """Bearbeitbare Tabelle (Zuordnung je Zeile) und Jahr je Spalte; startet mit der letzten Bearbeitung (vorher),
+    falls der Schalter zwischendurch aus war. -> Erkennung oder None (Jahre doppelt)."""
+    perioden = list((vorher or e)["perioden"])
+    keys = [z["key"] for z in (vorher or e)["zeilen"]]
     jahre_auswahl = list(range(datetime.date.today().year, 1989, -1))
     if perioden:
         st.caption("Spalte → Geschäftsjahr")
@@ -102,23 +220,12 @@ def _vorschau(datei_id, e, gj):
             perioden[i] = sp[i % len(sp)].selectbox(f"Spalte {i + 1}", jahre_auswahl,
                                                     index=jahre_auswahl.index(standard),
                                                     key=f"{P}per_{datei_id}_{i}")
+    text = {"ok": "✔ sicher", "pruefen": "⚠️ prüfen"}
     df = pd.DataFrame([{"Zeile in der Datei": z["roh"],
-                        "Zuordnung": namen.get(z["key"], IGNORIEREN) if z["key"] else IGNORIEREN,
-                        "Sicherheit": ("✔ sicher" if z["sicherheit"] >= 0.9 else "⚠️ prüfen" if z["key"] else
-                                       (z["notiz"] or "nicht erkannt")),
+                        "Zuordnung": namen.get(k, IGNORIEREN) if k else IGNORIEREN,
+                        "Sicherheit": text.get(s) or z["notiz"] or "nicht erkannt",
                         **{f"{perioden[i]}": z["werte"][i] for i in range(len(perioden))}}
-                       for z in e["zeilen"]])
-    if df.empty:
-        st.warning("Keine Zeilen erkannt.")
-        return None, 0
-    n_sicher = int((df["Sicherheit"] == "✔ sicher").sum())
-    n_pruefen = int((df["Sicherheit"] == "⚠️ prüfen").sum())
-    n_ignoriert = len(df) - n_sicher - n_pruefen
-    st.markdown(f'<div class="bil-zusammen"><span>{len(df)}&nbsp;Zeilen</span>'
-                f'<span class="ok">✔&nbsp;{n_sicher}&nbsp;sicher</span>'
-                + (f'<span class="warn">⚠️&nbsp;{n_pruefen}&nbsp;prüfen</span>' if n_pruefen else "")
-                + (f'<span class="aus">{n_ignoriert}&nbsp;nicht zugeordnet</span>' if n_ignoriert else "")
-                + '</div>', unsafe_allow_html=True)
+                       for z, s, k in zip(e["zeilen"], status, keys)])
     spalten = {"Zeile in der Datei": st.column_config.TextColumn(disabled=True, width="large", pinned=True),
                "Zuordnung": st.column_config.SelectboxColumn(options=[IGNORIEREN] + list(namen.values()),
                                                              required=True, width="medium",
@@ -128,16 +235,15 @@ def _vorschau(datei_id, e, gj):
         spalten[f"{p}"] = st.column_config.NumberColumn(f"{p} (€)", format="localized", step=1, width="small")
     neu = st.data_editor(df, hide_index=True, width="stretch", column_config=spalten, key=f"{P}ed_{datei_id}",
                          num_rows="fixed", height=min(35 * (len(df) + 1) + 3, 1100))   # ganze Liste, kein Innen-Scrollen
-    unsicher = int((df["Sicherheit"] == "⚠️ prüfen").sum())
+    if len(set(perioden)) < len(perioden):
+        st.error("Zwei Spalten haben dasselbe Jahr – bitte korrigieren.")
+        return None
     zeilen = []
     for _, r in neu.iterrows():
         key = rueck.get(r["Zuordnung"]) if r["Zuordnung"] != IGNORIEREN else None
         werte = [None if pd.isna(r[f"{p}"]) else float(r[f"{p}"]) for p in perioden]
         zeilen.append({"roh": r["Zeile in der Datei"], "key": key, "werte": werte})
-    if len(set(perioden)) < len(perioden):
-        st.error("Zwei Spalten haben dasselbe Jahr – bitte korrigieren.")
-        return None, unsicher
-    return {"datei": e["datei"], "perioden": perioden, "zeilen": zeilen}, unsicher
+    return {"datei": e["datei"], "perioden": perioden, "zeilen": zeilen}
 
 
 def _erkennung_holen(name, daten, gj, rahmen):
@@ -199,34 +305,108 @@ def _stil(fig, namen=None):
     return fig
 
 
+def _kurz(x):
+    """Betrag kurz fuer Diagramm-Beschriftungen: 2,10 Mio. € · 95 Tsd. € · 800 €."""
+    if x is None:
+        return ""
+    a = abs(x)
+    if a >= 1e6:
+        return f"{_de(x / 1e6, 2)}\u00a0Mio.\u00a0€"
+    if a >= 1e3:
+        return f"{_de(x / 1e3, 0)}\u00a0Tsd.\u00a0€"
+    return f"{_de(x, 0)}\u00a0€"
+
+
+def _veraenderung(werte):
+    """(erster, letzter) -> Text "▲ 8,0 % p. a." bzw. Veraenderung zum Vorjahr; None ohne Basis."""
+    w = [v for v in werte if v is not None]
+    if len(w) < 2 or not w[0] or (w[0] < 0) != (w[-1] < 0):
+        return None
+    n = len(w) - 1
+    pa = ((w[-1] / w[0]) ** (1 / n) - 1) * 100 if w[0] > 0 and w[-1] > 0 else (w[-1] / w[0] - 1) * 100 / n
+    return pa
+
+
+def _mini_balken(titel, jahre, werte, key):
+    """Ein Wert ueber die Jahre: eigene Skala, Betrag ueber jedem Balken, letztes Jahr hervorgehoben,
+    Wachstum p. a. im Titel."""
+    pa = _veraenderung(werte)
+    farbe_pa = "#4ADE80" if (pa or 0) > 0 else "#F87171" if (pa or 0) < 0 else "#A9ACB0"
+    zusatz = (f' <span style="color:{farbe_pa};font-weight:600">{"▲" if pa > 0 else "▼" if pa < 0 else "■"}'
+              f'&nbsp;{_de(pa)}&nbsp;% p.&nbsp;a.</span>' if pa is not None else "")
+    st.markdown(f'<div class="bil-dtitel">{_e(titel)}{zusatz}</div>', unsafe_allow_html=True)
+    farben = ["#F87171" if (w or 0) < 0 else ("#7C9CFF" if i == len(werte) - 1 else "#3B4A6B")
+              for i, w in enumerate(werte)]
+    fig = go.Figure(go.Bar(x=[str(j) for j in jahre], y=werte, marker_color=farben, text=[_kurz(w) for w in werte],
+                           textposition="outside", cliponaxis=False, textfont={"size": 13, "color": "#F4F6FA"},
+                           hovertemplate="%{x}: %{text}<extra></extra>"))
+    hoch = max([abs(w) for w in werte if w is not None] or [1])
+    fig.update_layout(height=230, showlegend=False, separators=",.", bargap=0.35,
+                      margin={"l": 4, "r": 4, "t": 26, "b": 4},
+                      xaxis={"type": "category", "tickfont": {"size": 13}},
+                      yaxis={"visible": False, "range": [min(0, min([w or 0 for w in werte]) * 1.25), hoch * 1.25]})
+    st.plotly_chart(_stil(fig), key=key, config={"displayModeBar": False, "staticPlot": False})
+
+
+def _mini_linie(titel, jahre, d, farbe, key):
+    """Eine Kennzahl in % ueber die Jahre: Wert an jedem Punkt, Jahre als feste Kategorien (keine 2.022,5)."""
+    js = [j for j in jahre if j in d]
+    if not js:
+        return
+    werte = [d[j] for j in js]
+    delta = werte[-1] - werte[0] if len(werte) > 1 else None
+    zusatz = (f' <span style="color:{"#4ADE80" if delta > 0 else "#F87171" if delta < 0 else "#A9ACB0"};'
+              f'font-weight:600">{"+" if delta > 0 else ""}{_de(delta)}&nbsp;Pkt.</span>' if delta is not None else "")
+    st.markdown(f'<div class="bil-dtitel">{_e(titel)}{zusatz}</div>', unsafe_allow_html=True)
+    fig = go.Figure(go.Scatter(x=[str(j) for j in js], y=werte, mode="lines+markers+text",
+                               text=[f"{_de(w)}\u00a0%" for w in werte], textposition="top center",
+                               textfont={"size": 13, "color": "#F4F6FA"}, cliponaxis=False,
+                               line={"color": farbe, "width": 3}, marker={"size": 9, "color": farbe},
+                               hovertemplate="%{x}: %{text}<extra></extra>"))
+    lo, hi = min(werte), max(werte)
+    rand = max((hi - lo) * 0.6, abs(hi) * 0.25, 1)
+    fig.update_layout(height=200, showlegend=False, separators=",.", margin={"l": 4, "r": 4, "t": 26, "b": 4},
+                      xaxis={"type": "category", "tickfont": {"size": 13}},
+                      yaxis={"visible": False, "range": [lo - rand, hi + rand]})
+    st.plotly_chart(_stil(fig), key=key, config={"displayModeBar": False})
+
+
+def _drei_spalten():
+    """Drei Diagramme nebeneinander - am Handy untereinander (sonst unlesbar schmal)."""
+    try:
+        handy = UI.ist_smartphone()
+    except Exception:
+        handy = False
+    return [st.container() for _ in range(3)] if handy else st.columns(3)
+
+
 def _diagramme(jahre, wj, kennz):
-    farben = ["#6B7280", "#94A3B8", "#38BDF8", "#22D3EE", "#A78BFA"]
-    fig = go.Figure()
     letzte = jahre[-5:]
-    for i, j in enumerate(letzte):
-        fig.add_bar(name=str(j), x=["Umsatz", "EBIT", "Jahresüberschuss"],
-                    y=[wj[j].get("umsatz"), wj[j].get("ebit"), wj[j].get("jahresueberschuss")],
-                    marker_color=farben[len(farben) - len(letzte) + i])
-    fig.update_layout(barmode="group", height=320, legend={"orientation": "h"}, separators=",.",
-                      margin={"l": 10, "r": 10, "t": 30, "b": 10}, yaxis={"tickformat": ",.0f"})
-    st.plotly_chart(_stil(fig), key=P + "ch_guv", config={"displayModeBar": False})
-    marge = go.Figure()
-    for key, farbe in (("ebit_marge_pct", "#22D3EE"), ("eigenkapitalquote_pct", "#A78BFA"),
-                       ("umsatzrendite_pct", "#4ADE80")):
-        d = kennz.get(key, {})
-        if d:
-            marge.add_scatter(x=[str(j) for j in jahre if j in d], y=[d[j] for j in jahre if j in d],
-                              name=F.KENNZAHLEN[key][0], mode="lines+markers", line={"color": farbe})
-    marge.update_layout(height=280, legend={"orientation": "h"}, separators=",.", yaxis={"ticksuffix": " %"},
-                        margin={"l": 10, "r": 10, "t": 30, "b": 10})
-    st.plotly_chart(_stil(marge), key=P + "ch_marge", config={"displayModeBar": False})
+    st.markdown("##### Ergebnis")
+    sp = _drei_spalten()
+    for spalte, (k, titel) in zip(sp, (("umsatz", "Umsatz"), ("ebit", "EBIT"),
+                                       ("jahresueberschuss", "Jahresüberschuss"))):
+        with spalte:
+            _mini_balken(titel, letzte, [wj[j].get(k) for j in letzte], P + "ch_" + k)
+    st.markdown("##### Rentabilität und Stabilität")
+    sp = _drei_spalten()
+    for spalte, (key, farbe) in zip(sp, (("ebit_marge_pct", "#22D3EE"), ("umsatzrendite_pct", "#4ADE80"),
+                                         ("eigenkapitalquote_pct", "#A78BFA"))):
+        with spalte:
+            _mini_linie(F.KENNZAHLEN[key][0], letzte, kennz.get(key, {}), farbe, P + "ch_" + key)
+    st.markdown("##### Bilanz und GuV im Vergleich")
     namen = [I.NAMEN.get(k, k) for k in DIAGRAMM_POS if any(wj[j].get(k) is not None for j in jahre[-2:])]
     pos = go.Figure()
-    for j, farbe in zip(jahre[-2:], ("#6B7280", "#22D3EE")[-len(jahre[-2:]):]):
-        pos.add_bar(name=str(j), y=namen, orientation="h", marker_color=farbe,
-                    x=[wj[j].get(k) for k in DIAGRAMM_POS if any(wj[x].get(k) is not None for x in jahre[-2:])])
-    pos.update_layout(barmode="group", height=60 + 38 * len(namen), yaxis={"autorange": "reversed"},
-                      xaxis={"tickformat": ",.0f"}, legend={"orientation": "h"}, separators=",.",
+    for j, farbe in zip(jahre[-2:], ("#3B4A6B", "#7C9CFF")[-len(jahre[-2:]):]):
+        xs = [wj[j].get(k) for k in DIAGRAMM_POS if any(wj[x].get(k) is not None for x in jahre[-2:])]
+        pos.add_bar(name=str(j), y=namen, orientation="h", marker_color=farbe, x=xs, text=[_kurz(x) for x in xs],
+                    textposition="outside", cliponaxis=False, textfont={"size": 11},
+                    hovertemplate="%{y} " + str(j) + ": %{text}<extra></extra>")
+    alle = [wj[j].get(k) or 0 for j in jahre[-2:] for k in DIAGRAMM_POS]
+    hoch, tief = max(alle + [1]), min(alle + [0])
+    pos.update_layout(barmode="group", height=80 + 46 * len(namen), yaxis={"autorange": "reversed"},
+                      xaxis={"visible": False, "range": [tief * 1.35, hoch * 1.35]},
+                      legend={"orientation": "h", "y": 1.02, "yanchor": "bottom", "x": 0}, separators=",.",
                       margin={"l": 10, "r": 10, "t": 30, "b": 10})
     st.plotly_chart(_stil(pos, namen), key=P + "ch_pos", config={"displayModeBar": False})
 
