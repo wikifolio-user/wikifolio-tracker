@@ -2052,6 +2052,12 @@ def _sichtbar(ansicht):
     return login.darf(n, ansicht)
 
 
+def braucht_kurse():
+    """Sieht der Benutzer mindestens eine Ansicht mit Live-Kursen? Sonst entfallen Kursstand und
+    Aktualisieren-Knopf auf der Startseite."""
+    return any(_sichtbar(a) for a in ANSICHTEN if a not in OHNE_KURSE)
+
+
 def _zugang_pruefen(ansicht=None):
     """Zugriffspruefung am Anfang jedes inneren Fragments (Audit SEC-10): ein
     Fragment-Neuaufbau laeuft ohne login.gate(). Abgemeldet/gesperrt -> ganze App neu
@@ -2249,13 +2255,15 @@ def navigation():
                 unsafe_allow_html=True)
             # Kursstand und "Kurse aktualisieren" in EINER Kachel; der Live-Balken laeuft ueber die ganze Breite
             # Eine schlanke Zeile: blinkendes Live-Licht, Kursstand, runder Aktualisieren-Knopf
-            with st.container(key="nav_kurse", horizontal=True, vertical_alignment="center", gap="small"):
-                st.markdown(f'<div class="nav-kurse-kopf"><span class="nav-dot" aria-hidden="true"></span>'
-                            f'<span class="nav-kurse-text">{_stand_txt} · nächste {_naechste}&nbsp;Uhr</span></div>',
-                            unsafe_allow_html=True)
-                st.button("⏳" if laeuft else "🔄", key="nav_refresh", help=hilfe, on_click=_nav_aktualisieren,
-                          disabled=laeuft)
-            _kurslauf_fortschritt(stx)
+            # nur fuer Benutzer, die mindestens eine Ansicht mit Live-Kursen sehen duerfen (sonst sinnlos)
+            if braucht_kurse():
+                with st.container(key="nav_kurse", horizontal=True, vertical_alignment="center", gap="small"):
+                    st.markdown(f'<div class="nav-kurse-kopf"><span class="nav-dot" aria-hidden="true"></span>'
+                                f'<span class="nav-kurse-text">{_stand_txt} · nächste {_naechste}&nbsp;Uhr</span></div>',
+                                unsafe_allow_html=True)
+                    st.button("⏳" if laeuft else "🔄", key="nav_refresh", help=hilfe, on_click=_nav_aktualisieren,
+                              disabled=laeuft)
+                _kurslauf_fortschritt(stx)
             depot_kurzinfo_karte(jetzt)
             startseite_ticker()
             if _nutzer():
