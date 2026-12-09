@@ -1958,11 +1958,19 @@ def depot_kurzinfo_karte(jetzt):
         + '</div>', unsafe_allow_html=True)
 
 
+# Teile der Startseite, die wie Ansichten je Benutzer ein- und ausgeschaltet werden (Benutzerverwaltung); keine
+# eigenen Seiten, deshalb nicht in ANSICHTEN
+TICKER_INDIZES = "📈 Index-Ticker"
+TICKER_NEWS = "📰 Nachrichten-Ticker"
+SCHALTER_EXTRA = [TICKER_INDIZES, TICKER_NEWS]
+
+
 @st.fragment(run_every=300)
 def startseite_ticker():
     """Kurs-Ticker unter der Depot-Karte: nur echte Indexstaende (DAX in Punkten …), heute ±%. Liest nur die
     gespeicherten Kurse des Kurs-Agenten (keine Kursabrufe beim Start); laeuft alle 5 Min. neu (Agent: alle 30 Min.)."""
-    if not GH_STATE_READY:
+    zeige_idx, zeige_news = _sichtbar(TICKER_INDIZES), _sichtbar(TICKER_NEWS)
+    if not GH_STATE_READY or not (zeige_idx or zeige_news):
         return
     try:
         _idx = kurs_vorrat().indizes()
@@ -1972,10 +1980,10 @@ def startseite_ticker():
         logging.warning(f"Ticker nicht geladen: {type(e).__name__}")
         return
     teile = []
-    if eintraege:          # je Wert: gruener Punkt = Boerse offen, "Schluss" = letzter Schlusskurs
+    if eintraege and zeige_idx:          # je Wert: gruener Punkt = Boerse offen, "Schluss" = letzter Schlusskurs
         _stand = indizes.stand_text(_idx)
         teile.append(startseite.ticker_html(eintraege, "Indizes heute" + (f" · {_stand}" if _stand else "")))
-    if nachrichten:        # Finanz-Schlagzeilen (Kurs-Agent, news.py)
+    if nachrichten and zeige_news:       # Finanz-Schlagzeilen (Kurs-Agent, news.py)
         teile.append(startseite.news_html(nachrichten, datetime.datetime.now(BERLIN_TZ)))
     if any(teile):
         st.markdown(startseite.CSS + "".join(teile), unsafe_allow_html=True)
@@ -2972,7 +2980,7 @@ def render_dashboard():
 
     if gewaehlte_ansicht == ANSICHT_BENUTZER:
         try:
-            waehlbar = [a for a in ANSICHTEN if a not in NUR_ADMIN and a != ANSICHT_GLOSSAR]
+            waehlbar = [a for a in ANSICHTEN if a not in NUR_ADMIN and a != ANSICHT_GLOSSAR] + SCHALTER_EXTRA
             def _gh_write_frisch(*args, **kwargs):
                 # nach dem Speichern den 60-s-Zwischenspeicher leeren: Sperren und
                 # Rechte wirken dann bei den anderen Benutzern beim naechsten Klick

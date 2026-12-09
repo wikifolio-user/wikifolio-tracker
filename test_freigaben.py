@@ -4,6 +4,7 @@ Forschung, YouTube und Benutzerverwaltung bleiben nur fuer den Admin.
 
 Startet die ganze App (wie test_ui_rauch) mit einem simulierten angemeldeten Benutzer; laeuft deshalb nur mit
 Streamlit (CI: Schritt der Oberflaeche, eingebunden ueber test_ui_rauch)."""
+import datetime
 import os
 import sys
 import tempfile
@@ -41,6 +42,13 @@ class Freigaben(unittest.TestCase):
         fake_net.DUMP = os.path.join(tmp.name, "store_dump.json")
         fake_net.install()
         seed_daten.seed(fake_net)
+        jetzt = datetime.datetime.now(datetime.timezone.utc).isoformat()      # Ticker-Daten des Kurs-Agenten
+        fake_net.seed("state/kurse/indizes.json", {"werte": {"^GDAXI": {"k": 24000.0, "p": 23900.0, "t": jetzt}}})
+        fake_net.seed("state/kurse/news.json", {"eintraege": [
+            {"zeit": jetzt, "titel": "Testschlagzeile", "link": "https://example.org/a", "quelle": "tagesschau"}]})
+        import streamlit as st
+        st.cache_resource.clear()        # Kurs-Vorrat frueherer Tests (test_ui_rauch) nicht weiterverwenden
+        st.cache_data.clear()
         u = {"name": "test_bewerter", "rolle": "benutzer", "ansichten": ansichten, "aktiv": True}
 
         def gate(st, *a, **k):
@@ -74,6 +82,19 @@ class Freigaben(unittest.TestCase):
     def test_rechner_per_freigabe(self):
         at = self._app(["🎯 Knock-out-Rechner"])
         self.assertEqual(self._menue(at), {"🎯 Knock-out-Rechner", "📖 Begriffe"})
+
+    def _ticker(self, at):
+        html = " ".join(m.value for m in at.markdown)
+        return "DAX" in html and "tk-rahmen" in html, "Testschlagzeile" in html
+
+    def test_ticker_schaltbar(self):
+        aus = self._app(["📑 Bilanzauswertung"])
+        self.assertEqual(self._ticker(aus), (False, False))
+        an = self._app(["📑 Bilanzauswertung", "📈 Index-Ticker"])
+        self.assertEqual(self._ticker(an), (True, False))
+        beide = self._app(["📈 Index-Ticker", "📰 Nachrichten-Ticker"])
+        self.assertEqual(self._ticker(beide), (True, True))
+        self.assertEqual(self._menue(an), {"📑 Bilanzauswertung", "📖 Begriffe"})      # kein eigener Menuepunkt
 
     def test_admin_ansichten_nicht_freigebbar(self):
         at = self._app(["❤️ Gesundheit", "🛰️ Trading Intelligence", "📑 Bilanzauswertung"])
