@@ -1391,7 +1391,7 @@ ANSICHT_PRR = "🔢 Pyramidenrechner"   # pyramidenrechner_ui.py - Stueckzahl-Py
 ANSICHT_TA = "📐 Trading-Analyse"     # trading_analyse_ui.py - Chart-Analyse, Backtest, Positionsgroesse, fuer alle
 ANSICHT_MOM = "🚀 Momentum-Systeme"   # momentum_ui.py - Qullamaggie/Martin Luk Forschung, nur Admin
 ANSICHT_IDX = "🧭 Index-Systeme"   # index_ui.py - Index-/Futures-Trader Forschung, nur Admin
-ANSICHT_BIL = "📑 Bilanzauswertung"   # bilanz_ui.py - Bilanz/GuV-Kennzahlen + KI-Kommentar, nur Admin (Kundendaten)
+ANSICHT_BIL = "📑 Bilanzauswertung"   # bilanz_ui.py - Bilanz/GuV + Firmenbewertung (lokal, ohne KI), nur Admin
 APP_URL = "https://zzvuvqwe6.streamlit.app"     # fuer Permanentlinks, falls die Adresse nicht ermittelbar ist
 # Permanentlinks: ?ansicht=<kuerzel> oeffnet direkt die Ansicht
 ANSICHT_LINKS = {"zins": ANSICHT_ZINS, "abfindung": ANSICHT_ABFINDUNG, "rente": ANSICHT_ATZ,
@@ -3084,22 +3084,18 @@ def render_dashboard():
             notify_app_error("Tab-IndexSysteme", e)
         lade_fertig()
 
-    # --- BILANZAUSWERTUNG (bilanz.py + bilanz_ki.py + bilanz_ui.py): Kennzahlen fest berechnet, KI nur Kommentar;
-    # Uploads bleiben im Speicher der Sitzung (Kundendaten werden NICHT im GitHub-State abgelegt)
+    # --- BILANZAUSWERTUNG / FIRMENBEWERTUNG (bilanz_import.py + firmenwert.py + bilanz_ui.py): alles lokal
+    # berechnet, KEIN KI- oder anderer Netzwerkaufruf; Uploads bleiben nur im Speicher der Sitzung. Fehler werden
+    # bewusst NICHT per notify_app_error gemeldet, weil Meldung/Traceback Firmendaten enthalten koennten.
     if gewaehlte_ansicht == ANSICHT_BIL:
         @st.fragment
         def _render_bilanz():
             _zugang_pruefen(ANSICHT_BIL)
             try:
                 import bilanz_ui
-                try:
-                    _sec = st.secrets
-                except Exception:
-                    _sec = None
-                bilanz_ui.seite({"secrets": _sec})
+                bilanz_ui.seite()
             except Exception as e:
-                st.error(f"⚠️ Fehler in der Bilanzauswertung: {e}")
-                notify_app_error("Tab-Bilanz", e)
+                st.error(f"⚠️ Fehler in der Bilanzauswertung ({type(e).__name__}) – bitte Datei prüfen.")
         _render_bilanz()
         lade_fertig()
 
