@@ -69,14 +69,14 @@ class Kennzahlen(unittest.TestCase):
 class Pruefhinweise(unittest.TestCase):
     def test_spruenge_und_unbekannt(self):
         h = " | ".join(_daten()["pruefhinweise"])
-        self.assertIn("anlagevermoegen", h)
+        self.assertIn("Starke Veränderung bei Anlagevermögen", h)
         self.assertIn("Sonstiges Zeug", h)
         self.assertNotIn("Pflichtposition", h)
 
     def test_fehlende_pflicht_und_negatives_ek(self):
         d = _daten("Position;Aktuell;Vorjahr\nEigenkapital;-5.000;10.000\n")
         h = " | ".join(d["pruefhinweise"])
-        self.assertIn("Pflichtposition fehlt: umsatz", h)
+        self.assertIn("Pflichtposition fehlt: Umsatz", h)
         self.assertIn("Negatives Eigenkapital", h)
 
 

@@ -1,6 +1,7 @@
 """Streamlit-Seite "📑 Bilanzauswertung": Bilanz/GuV hochladen, Kennzahlen fest berechnen (bilanz.py),
 Kommentar per KI (bilanz_ki.py). Hochgeladene Dateien bleiben im Speicher der Sitzung - nichts wird im
 GitHub-State abgelegt. Entscheidungshilfe, keine Steuer-, Rechts- oder Anlageberatung."""
+import datetime
 import html
 import io
 import json
@@ -53,7 +54,8 @@ def _de(x, n=1):
 
 
 def _wert(x, einheit):
-    return "–" if x is None else (f"{_de(x, 0)} €" if einheit == "€" else f"{_de(x)} %")
+    # geschuetztes Leerzeichen: Einheit bricht auf dem Handy nicht allein in die naechste Zeile
+    return "–" if x is None else (f"{_de(x, 0)}\u00a0€" if einheit == "€" else f"{_de(x)}\u00a0%")
 
 
 def _karten(kennz):
@@ -67,8 +69,8 @@ def _karten(kennz):
             d = akt - vj
             if abs(d) > 1e-9:
                 klasse = "pos" if (d > 0) == hoeher_besser else "neg"
-            delta = (f"{'+' if d >= 0 else '−'}{_de(abs(d), 0)} €" if einheit == "€"
-                     else f"{'+' if d >= 0 else '−'}{_de(abs(d))} Pp.") + f" · Vorjahr {_wert(vj, einheit)}"
+            delta = (f"{'+' if d >= 0 else '−'}{_de(abs(d), 0)}\u00a0€" if einheit == "€"
+                     else f"{'+' if d >= 0 else '−'}{_de(abs(d))}\u00a0Pp.") + f" · Vorjahr {_wert(vj, einheit)}"
         teile.append(f'<div class="bil-karte {klasse}"><div class="t">{_e(name)}</div>'
                      f'<div class="w">{_e(_wert(akt, einheit))}</div><div class="d">{_e(delta)}</div></div>')
     st.markdown('<div class="bil-raster">' + "".join(teile) + "</div>", unsafe_allow_html=True)
@@ -90,6 +92,8 @@ def _diagramm(daten):
         fig = UI.chart_stil(fig)
     except Exception:
         pass
+    # alle Positionsnamen zeigen (Plotly blendet auf schmalen Bildschirmen sonst jede zweite Beschriftung aus)
+    fig.update_yaxes(tickmode="array", tickvals=namen, ticktext=namen, automargin=True)
     st.plotly_chart(fig, key=P + "chart", config={"displayModeBar": False})
 
 
@@ -101,12 +105,11 @@ def _ki(h, daten, stamm):
     mit_key = [n for n in namen if K.key_holen(n, secrets)]
     if ss.get(P + "anbieter") not in namen:
         ss[P + "anbieter"] = (mit_key or namen)[0]
-    sp = st.columns(2)
-    anbieter = sp[0].selectbox("Anbieter", namen, key=P + "anbieter",
+    anbieter = st.selectbox("Anbieter", namen, key=P + "anbieter",
                                format_func=lambda n: n + ("" if n in mit_key else " (kein Key)"))
     if ss.get(P + "modell_fuer") != anbieter:             # Standardmodell bei Anbieterwechsel setzen
         ss[P + "modell"], ss[P + "modell_fuer"] = K.ANBIETER[anbieter][1], anbieter
-    modell = sp[1].text_input("Modell", key=P + "modell", help="Exakte Modell-ID laut Doku des Anbieters")
+    modell = st.text_input("Modell", key=P + "modell", help="Exakte Modell-ID laut Doku des Anbieters")
     st.caption("🔒 " + K.ANBIETER[anbieter][2])
     key = K.key_holen(anbieter, secrets)
     if not key:
@@ -148,21 +151,22 @@ def seite(h=None):
     st.caption("Kennzahlen werden fest berechnet, die KI schreibt nur die Interpretation. Entscheidungshilfe – "
                "keine Steuer-, Rechts- oder Anlageberatung. Hochgeladene Dateien werden nicht gespeichert.")
 
-    with st.expander("So funktioniert's", icon=":material/help:"):
+    with st.expander("❓ So funktioniert's"):
         st.markdown("Excel oder CSV mit drei Spalten **Position | Aktuell | Vorjahr** hochladen. Positionsnamen "
                     "wie *Umsatzerlöse*, *A. Anlagevermögen* oder *Kurzfristige Verbindlichkeiten* werden erkannt; "
                     "deutsche Zahlenformate (1.250.000,50) gehen auch.")
         st.download_button("Vorlage herunterladen (.xlsx)", B.vorlage_xlsx(), file_name="Bilanz_Vorlage.xlsx",
                            key=P + "dl_vorlage", icon=":material/download:")
 
-    sp = st.columns([2, 1])
+    # Auswahlliste statt Zahlenfeld: das +/- des Zahlenfelds schneidet die Jahreszahl auf dem Handy ab
+    jahre = list(range(datetime.date.today().year, 1999, -1))
+    sp = st.columns([3, 2])
     unternehmen = sp[0].text_input("Unternehmen", key=P + "firma", placeholder="Muster GmbH")
-    jahr = sp[1].number_input("Geschäftsjahr", 2000, 2100, value=2025, step=1,
-                              key=P + "jahr")
+    jahr = sp[1].selectbox("Geschäftsjahr", jahre, index=1, key=P + "jahr")
     sp = st.columns(2)
     branche = sp[0].text_input("Branche (optional)", key=P + "branche")
-    kontext = sp[1].text_input("Besonderheiten (optional)", key=P + "kontext",
-                               placeholder="z. B. Umzug, große Investition")
+    kontext = sp[1].text_input("Besonderheiten", key=P + "kontext",
+                               placeholder="z. B. Umzug")
 
     datei = st.file_uploader("Bilanz/GuV hochladen", type=["xlsx", "xls", "csv"], key=P + "datei")
     if datei is None:
@@ -194,7 +198,7 @@ def seite(h=None):
     _karten(daten["kennzahlen"])
     st.markdown("#### Positionen im Vorjahresvergleich")
     _diagramm(daten)
-    with st.expander("Rohdaten für die KI (JSON)", icon=":material/data_object:"):
+    with st.expander("🧾 Rohdaten für die KI (JSON)"):
         st.json(daten, expanded=False)
         st.download_button("Kennzahlen (.json)", json.dumps(daten, ensure_ascii=False, indent=2),
                            file_name=f"Kennzahlen_{int(jahr)}.json", mime="application/json", key=P + "dl_json")
