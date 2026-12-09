@@ -1,5 +1,6 @@
 """Tests Firmenbewertung: automatische Erkennung (Tabelle, PDF, DATEV-SuSa), Zusammenfuehren mehrerer Dateien,
 Kennzahlen je Jahr, Bewertung und Datenschutz (kein Netzwerkcode in den Modulen der Seite)."""
+import importlib.util
 import io
 import re
 import unittest
@@ -31,10 +32,26 @@ Konto;Beschriftung;Soll;Haben;Saldo;S/H
 """
 
 
+# Die Rechen-Tests im CI laufen ohne openpyxl/pypdf (die kommen erst im Schritt der Oberflaeche) - Tabellen
+# werden deshalb als CSV getestet, echte Excel-/PDF-Dateien nur, wenn die Bibliothek installiert ist.
+OPENPYXL = importlib.util.find_spec("openpyxl") is not None
+PYPDF = importlib.util.find_spec("pypdf") is not None
+
+
+def _csv(zeilen):
+    return "\n".join(";".join("" if v is None else str(v) for v in z) for z in zeilen).encode("utf-8")
+
+
 def _xlsx(zeilen):
     b = io.BytesIO()
     pd.DataFrame(zeilen).to_excel(b, index=False, header=False)
     return b.getvalue()
+
+
+UNORDENTLICH = [["Firma – Abschluss in TEUR", None, None, None], [None] * 4,
+                ["Position", "GJ 2024", "VJ 2023", "Veränderung %"],
+                ["A. Anlagevermögen", 720, 410, 75], ["Bilanzsumme", 1250, 980, 2], ["Eigenkapital", 310, 285, 1],
+                ["Umsatzerlöse", 2100, 1950, 1], ["Sonstiges", 1, 2, 3]]
 
 
 def _werte(e):
@@ -67,16 +84,18 @@ class Zuordnen(unittest.TestCase):
 
 class Tabelle(unittest.TestCase):
     def test_unordentlich_mit_teur(self):
-        e = I.erkennen("x.xlsx", _xlsx([
-            ["Firma – Abschluss in TEUR", None, None, None], [None] * 4,
-            ["Position", "GJ 2024", "VJ 2023", "Veränderung %"],
-            ["A. Anlagevermögen", 720, 410, 75], ["Bilanzsumme", 1250, 980, 2], ["Eigenkapital", 310, 285, 1],
-            ["Umsatzerlöse", 2100, 1950, 1], ["Sonstiges", 1, 2, 3]]), 2024)
+        e = I.erkennen("x.csv", _csv(UNORDENTLICH), 2024)
         self.assertEqual(e["perioden"], [2024, 2023])
         self.assertEqual(e["faktor"], 1000)
         w = _werte(e)
         self.assertEqual(w["anlagevermoegen"], [720000.0, 410000.0])
         self.assertEqual(w["umsatz"], [2100000.0, 1950000.0])
+
+    @unittest.skipUnless(OPENPYXL, "openpyxl nicht installiert - laeuft mit requirements.txt")
+    def test_excel_datei(self):
+        e = I.erkennen("x.xlsx", _xlsx(UNORDENTLICH), 2024)
+        self.assertEqual((e["perioden"], e["faktor"]), ([2024, 2023], 1000))
+        self.assertEqual(_werte(e)["anlagevermoegen"], [720000.0, 410000.0])
 
     def test_ohne_kopf_nutzt_geschaeftsjahr(self):
         csv = "Bilanzsumme;1.000;900\nEigenkapital;300;250\nUmsatzerlöse;2.000;1.800\n"
@@ -84,7 +103,7 @@ class Tabelle(unittest.TestCase):
         self.assertEqual(e["perioden"], [2025, 2024])
 
     def test_doppelte_position_groesster_betrag(self):
-        e = I.erkennen("x.xlsx", _xlsx([
+        e = I.erkennen("x.csv", _csv([
             ["Position", "2024", "2023"], ["Forderungen und sonstige Vermögensgegenstände", 300, 280],
             ["Forderungen aus Lieferungen und Leistungen", 240, 260], ["Bilanzsumme", 1000, 900]]), 2024)
         self.assertEqual(_werte(e)["forderungen"], [300.0, 280.0])
@@ -125,6 +144,7 @@ class Pdf(unittest.TestCase):
         self.assertEqual(w["umsatz"], [2100000.0, 1950000.0])
         self.assertEqual(w["jahresueberschuss"], [62000.0, -5000.0])
 
+    @unittest.skipUnless(PYPDF, "pypdf nicht installiert - laeuft mit requirements.txt")
     def test_echtes_pdf(self):
         try:
             from reportlab.pdfgen import canvas
