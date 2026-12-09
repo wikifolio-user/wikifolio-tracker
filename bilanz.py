@@ -41,6 +41,13 @@ SYNONYME: dict[str, list[str]] = {
                           "jahresüberschuss/-fehlbetrag", "gewinn"],
 }
 
+NAMEN = {"bilanzsumme": "Bilanzsumme", "anlagevermoegen": "Anlagevermögen", "umlaufvermoegen": "Umlaufvermögen",
+         "vorraete": "Vorräte", "forderungen": "Forderungen", "liquide_mittel": "Liquide Mittel",
+         "eigenkapital": "Eigenkapital", "rueckstellungen": "Rückstellungen", "verbindlichkeiten": "Verbindlichkeiten",
+         "verbindlichkeiten_kurzfristig": "Kurzfristige Verbindlichkeiten",
+         "verbindlichkeiten_langfristig": "Langfristige Verbindlichkeiten", "umsatz": "Umsatz", "ebit": "EBIT",
+         "abschreibungen": "Abschreibungen", "jahresueberschuss": "Jahresüberschuss"}
+
 PFLICHT = ["bilanzsumme", "eigenkapital", "anlagevermoegen", "umlaufvermoegen",
            "verbindlichkeiten_kurzfristig", "umsatz", "jahresueberschuss"]
 
@@ -159,7 +166,7 @@ def pruefen(werte: dict[str, dict], kennz: dict[str, dict], unbekannt: list[str]
     hinweise = []
     for p in PFLICHT:
         if werte.get(p, {}).get("aktuell") is None:
-            hinweise.append(f"Pflichtposition fehlt: {p}")
+            hinweise.append(f"Pflichtposition fehlt: {NAMEN.get(p, p)}")
 
     for periode in ("aktuell", "vorjahr"):
         av = werte.get("anlagevermoegen", {}).get(periode)
@@ -176,7 +183,7 @@ def pruefen(werte: dict[str, dict], kennz: dict[str, dict], unbekannt: list[str]
     for key, w in werte.items():
         a, v = w.get("aktuell"), w.get("vorjahr")
         if a is not None and v not in (None, 0) and abs(a - v) / abs(v) > 0.5:
-            hinweise.append(f"Starke Veränderung bei {key}: {v:,.0f} → {a:,.0f}".replace(",", "."))
+            hinweise.append(f"Starke Veränderung bei {NAMEN.get(key, key)}: {v:,.0f} → {a:,.0f}".replace(",", "."))
 
     if unbekannt:
         hinweise.append("Nicht zugeordnete Positionen (ignoriert): " + ", ".join(unbekannt))
