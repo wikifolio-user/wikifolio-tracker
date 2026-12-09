@@ -3,6 +3,23 @@
 Streamlit-App (Depot, Charts, Planung & Analyse, Rechner). Zustände liegen als JSON auf dem State-Branch
 `app-state`; Agenten laufen als GitHub Actions (`.github/workflows/`). Tests: `python -m unittest discover -p "test_*.py"`.
 
+## 📑 Bilanzauswertung
+
+Bilanz/GuV eines Unternehmens auswerten. Menü: *Geschäftsideen → 📑 Bilanz* (nur Admin, weil Kundendaten).
+Excel oder CSV mit **Position | Aktuell | Vorjahr** hochladen (Vorlage in der App) – Positionsnamen wie
+*Umsatzerlöse* oder *A. Anlagevermögen* und deutsche Zahlen (1.250.000,50) werden erkannt.
+
+- **Kennzahlen fest im Code** (`bilanz.py`): Eigenkapitalquote, Verschuldungsgrad, Liquidität 1.–3. Grades,
+  Working Capital, Anlagendeckung I/II, EBIT-Marge, Umsatz-, Eigenkapital- und Gesamtkapitalrendite, je mit Vorjahr.
+- **Prüfhinweise**: fehlende Pflichtpositionen, negatives Eigenkapital, Sprünge > 50 %, Bilanzsumme passt nicht,
+  nicht erkannte Positionen.
+- **KI-Kommentar** (`bilanz_ki.py`): Die KI rechnet nicht, sie interpretiert nur das JSON; keine Steuer-,
+  Rechts- oder Anlageberatung. Zahlen im Text, die nicht in den Daten stehen, werden als Warnung angezeigt.
+  Anbieter: Anthropic, OpenAI, Mistral (EU), Gemini, Groq – Keys in den Secrets (`ANTHROPIC_API_KEY`,
+  `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`). Für Kundenbilanzen einen Bezahlzugang
+  mit AVV nutzen, nicht das kostenlose Kontingent.
+- Hochgeladene Dateien bleiben nur in der Sitzung – nichts wird im GitHub-State gespeichert.
+
 ## 🎯 EKS-Investmentbewertung
 
 Ideen für Nebengewerbe und Investments nach der **Engpasskonzentrierten Strategie (EKS, Wolfgang Mewes)** bewerten
