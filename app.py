@@ -2152,13 +2152,24 @@ def _hat_muster():
         return False
 
 
+def _sortname(ansicht):
+    """Sortierschluessel: angezeigter Name ohne Emoji, Umlaute wie ihr Grundbuchstabe (Ä -> A, ß -> ss)."""
+    name = UI.ohne_emoji(NAV_NAMEN.get(ansicht, ansicht)).casefold()
+    return name.translate(str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"}))
+
+
+def alphabetisch(ansichten):
+    """Ansichten (auch Sammel-Kacheln und Ticker-Schalter) alphabetisch nach angezeigtem Namen."""
+    return sorted(ansichten, key=_sortname)
+
+
 def _gruppe_von(ansicht):
     return next((g for g, a in NAV_GRUPPEN.items() if ansicht in a), None)
 
 
 def _gruppe_sichtbar(gruppe, hat_muster):
     """Ansichten der Sammel-Kachel, die der Benutzer sehen darf (Musterdepot nur, wenn es eines gibt)."""
-    return [a for a in NAV_GRUPPEN[gruppe] if (a != ANSICHT_MUSTER or hat_muster) and _sichtbar(a)]
+    return alphabetisch(a for a in NAV_GRUPPEN[gruppe] if (a != ANSICHT_MUSTER or hat_muster) and _sichtbar(a))
 
 
 def _nav_gruppe_oeffnen(gruppe, ansichten):
@@ -2347,6 +2358,7 @@ def navigation():
                         ansichten.append(e)
                 if not ansichten:
                     continue
+                ansichten = alphabetisch(ansichten)          # innerhalb der Gruppe alphabetisch
                 farbe = NAV_FARBEN.get(titel, "#F4F8FF")
                 verzug = f"{[t for t, _ in NAV_ZEILEN].index(titel) * 1.1:.2f}s"   # Laser je Gruppe versetzt
                 st.markdown(f'<div class="nav-gruppe" style="--verzug:{verzug}"><span class="nav-wander">'
@@ -2980,7 +2992,7 @@ def render_dashboard():
 
     if gewaehlte_ansicht == ANSICHT_BENUTZER:
         try:
-            waehlbar = [a for a in ANSICHTEN if a not in NUR_ADMIN and a != ANSICHT_GLOSSAR] + SCHALTER_EXTRA
+            waehlbar = alphabetisch([a for a in ANSICHTEN if a not in NUR_ADMIN and a != ANSICHT_GLOSSAR] + SCHALTER_EXTRA)
             def _gh_write_frisch(*args, **kwargs):
                 # nach dem Speichern den 60-s-Zwischenspeicher leeren: Sperren und
                 # Rechte wirken dann bei den anderen Benutzern beim naechsten Klick
