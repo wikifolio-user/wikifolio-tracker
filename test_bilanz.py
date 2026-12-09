@@ -107,6 +107,9 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("Eigenkapitalquote 2024", t)
         self.assertIn("Wertspanne Eigenkapital", t)
         self.assertIn("Liquidität 2. Grades", t)
+        self.assertIn("Board-Übersicht", t)                      # Board-Tab mit Urteil, KPIs und Matrix
+        self.assertIn("Gesamtbild:", t)
+        self.assertIn("brd-matrix", t)
         # Frage-Bot (lokal, ohne KI)
         at.chat_input(key="bil_chat_ein").set_value("Wie hoch ist die Eigenkapitalquote?").run()
         self.assertFalse(at.exception)

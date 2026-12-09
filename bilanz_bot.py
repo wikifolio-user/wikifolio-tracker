@@ -11,6 +11,7 @@ from __future__ import annotations
 import difflib
 import re
 
+import bilanz_board as BRD
 import bilanz_import as I
 import firmenwert as F
 
@@ -496,13 +497,9 @@ def _zusammenfassung(k: dict) -> str:
     jahre, wj, kom = k["jahre"], k["wj"], k.get("kom") or []
     j = jahre[-1]
     w = wj[j]
-    n = {s: sum(1 for x, _ in kom if x == s) for s in ICON}
-    if n["kritisch"] >= 3 or (w.get("eigenkapital") or 0) < 0:
-        urteil = "🔴 **Gesamtbild: kritisch** – mehrere Warnsignale."
-    elif n["kritisch"]:
-        urteil = "🟡 **Gesamtbild: gemischt** – solide Teile, aber einzelne Warnsignale."
-    else:
-        urteil = "🟢 **Gesamtbild: solide** – keine roten Punkte bei den Kennzahlen."
+    n = BRD.ampel_zaehler(kom)
+    stufe, titel, satz = BRD.urteil(jahre, wj, kom)
+    urteil = f"{ICON[stufe]} **Gesamtbild: {titel.lower()}** – {satz}"
     z = [f"**{k.get('firma') or 'Die Firma'} – Stand {j}**", urteil]
     eckdaten = []
     for key in ("umsatz", "ebit", "jahresueberschuss"):

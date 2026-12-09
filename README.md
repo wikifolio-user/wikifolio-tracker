@@ -21,7 +21,10 @@ Speicher der Sitzung, Fehler werden nicht nach Discord gemeldet (Tracebacks kön
    Nettofinanzschulden), Ertragswert (Kapitalisierungszins, zum Vergleich steuerlicher Faktor 13,75) und
    Substanzwert (EK + stille Reserven); qualitative Checkliste passt die Spanne an (−30 % … +15 %);
    Kaufpreis-Check mit implizitem EBIT-Multiplikator. Bericht als Markdown-Download.
-5. **💬 Fragen** (`bilanz_bot.py`): Frage-Bot **ohne KI** – erkennt Stichwörter (Kennzahlen, Positionen,
+5. **📊 Board-Übersicht** (`bilanz_board.py`, erster Tab): Gesamturteil (Ampel), 6 Kern-KPIs mit Vorjahresvergleich
+   und Verlauf, Wertkorridor (Football-Field je Verfahren mit Kaufpreis-Linie), Bilanzstruktur, Umsatz/EBIT/Marge,
+   Ampel-Matrix je Jahr und Top-3-Stärken/-Risiken. Ampel-Grenzen sind offen dokumentierte Faustregeln.
+6. **💬 Fragen** (`bilanz_bot.py`): Frage-Bot **ohne KI** – erkennt Stichwörter (Kennzahlen, Positionen,
    Bewertungsverfahren, Risiken/Stärken, Prüfhinweise, Entwicklung, Jahre wie „Umsatz 2022 und 2024“) und
    antwortet nur aus den berechneten Zahlen der Sitzung, mit Erklärung, Formel und Faustregel. Keine Kaufempfehlung.
 

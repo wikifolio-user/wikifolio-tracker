@@ -16,6 +16,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import bilanz_board as BRD
 import bilanz_bot as BOT
 import bilanz_import as I
 import firmenwert as F
@@ -519,6 +520,300 @@ def _bericht(stamm, jahre, kennz, kom, bew, hinweise) -> str:
     return "\n".join(z).replace(" ", " ") + "\n"
 
 
+# ------------------------------------------------------------------------------------------------ Board-Übersicht
+BOARD_CSS = """<style>
+.brd-kopf { display:flex; flex-wrap:wrap; gap:14px 24px; align-items:center; justify-content:space-between;
+    padding:18px 22px; margin:4px 0 14px; border-radius:18px; border:1px solid rgba(124,156,255,.28);
+    background:linear-gradient(135deg, rgba(124,156,255,.16), rgba(94,234,212,.06) 60%, rgba(255,255,255,.02)); }
+.brd-kopf .eyebrow { color:#9FB3FF; font-size:.72rem; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+.brd-kopf .firma { color:#FFFFFF; font-size:1.55rem; font-weight:800; line-height:1.2; margin:2px 0; }
+.brd-kopf .sub { color:#A9B1C4; font-size:.85rem; }
+.brd-urteil { display:flex; align-items:center; gap:12px; padding:10px 16px; border-radius:14px;
+    background:rgba(0,0,0,.22); border:1px solid rgba(255,255,255,.10); max-width:460px; }
+.brd-urteil .dot { width:16px; height:16px; border-radius:50%; flex:0 0 auto; box-shadow:0 0 14px currentColor; }
+.brd-urteil .titel { color:#FFFFFF; font-weight:800; font-size:1.05rem; }
+.brd-urteil .satz { color:#C9CDD2; font-size:.82rem; }
+.brd-urteil .zahl { color:#A9B1C4; font-size:.78rem; margin-top:2px; }
+.brd-kpis { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; margin:0 0 16px; }
+@media (max-width: 760px) { .brd-kpis { grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; }
+    .brd-kopf { padding:14px 16px; } .brd-kopf .firma { font-size:1.25rem; } }
+.brd-kpi { position:relative; padding:12px 14px 8px; border-radius:16px; background:rgba(255,255,255,.035);
+    border:1px solid rgba(255,255,255,.08); min-width:0; overflow:hidden; }
+.brd-kpi::before { content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--a); }
+.brd-kpi .t { display:flex; justify-content:space-between; gap:6px; color:#A9B1C4; font-size:.76rem;
+    font-weight:600; letter-spacing:.03em; text-transform:uppercase; }
+.brd-kpi .w { color:#FFFFFF; font-size:1.45rem; font-weight:800; margin-top:4px; font-variant-numeric:tabular-nums;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.brd-kpi .d { display:inline-block; margin-top:3px; padding:1px 8px; border-radius:999px; font-size:.74rem;
+    font-weight:700; background:rgba(255,255,255,.06); color:#C9CDD2; }
+.brd-kpi .d.gut { background:rgba(74,222,128,.14); color:#86EFAC; } .brd-kpi .d.schlecht { background:rgba(248,113,113,.14); color:#FCA5A5; }
+.brd-kpi .vj { color:#8F96A3; font-size:.72rem; margin-left:6px; }
+.brd-kpi svg { display:block; width:100%; height:34px; margin-top:6px; }
+@media (max-width: 760px) { .brd-kpi .w { font-size:1.15rem; } .brd-kpi .vj { display:block; margin:2px 0 0; }
+    .brd-kpi .t span:last-child { display:none; } .brd-kpi .t { font-size:.68rem; }
+    .brd-matrix { font-size:.76rem; } .brd-matrix td, .brd-matrix th { padding:5px 4px; } .brd-matrix .z { gap:4px; } }
+.brd-titel { color:#F4F6FA; font-weight:800; font-size:1rem; margin:10px 0 2px; }
+.brd-titel span { color:#8F96A3; font-weight:500; font-size:.8rem; margin-left:6px; }
+.brd-matrix { width:100%; border-collapse:collapse; font-size:.86rem; font-variant-numeric:tabular-nums; }
+.brd-matrix th { color:#A9B1C4; font-size:.74rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em;
+    text-align:right; padding:6px 8px; border-bottom:1px solid rgba(124,156,255,.45); }
+.brd-matrix th:first-child { text-align:left; }
+.brd-matrix td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.06); color:#E3E6EB; text-align:right; white-space:nowrap; }
+.brd-matrix td:first-child { text-align:left; white-space:normal; color:#C9CDD2; }
+.brd-matrix .z { display:inline-flex; align-items:center; gap:6px; }
+.brd-matrix .p { width:9px; height:9px; border-radius:50%; display:inline-block; }
+.brd-liste { border-radius:16px; padding:12px 14px; margin:6px 0; border:1px solid rgba(255,255,255,.08);
+    background:rgba(255,255,255,.03); }
+.brd-liste.plus { border-color:rgba(74,222,128,.35); } .brd-liste.minus { border-color:rgba(248,113,113,.35); }
+.brd-liste .k { font-weight:800; font-size:.9rem; margin-bottom:6px; }
+.brd-liste.plus .k { color:#86EFAC; } .brd-liste.minus .k { color:#FCA5A5; }
+.brd-liste ol { margin:0; padding-left:20px; color:#E3E6EB; font-size:.86rem; } .brd-liste li { margin:3px 0; }
+</style>"""
+STUFE_FARBE = {"gut": "#4ADE80", "neutral": "#FBBF24", "kritisch": "#F87171", None: "#6B7280"}
+
+
+def _sparkline(reihe, farbe):
+    """Kleiner Verlauf als Inline-SVG (keine Achsen); bei < 2 Punkten leer."""
+    if len(reihe) < 2:
+        return ""
+    w = [v for _, v in reihe]
+    lo, hi = min(w), max(w)
+    spanne = (hi - lo) or 1.0
+    pkt = [(i / (len(w) - 1) * 100, 30 - (v - lo) / spanne * 26) for i, v in enumerate(w)]
+    linie = " ".join(f"{x:.1f},{y:.1f}" for x, y in pkt)
+    flaeche = f"0,34 {linie} 100,34"
+    x, y = pkt[-1]
+    return (f'<svg viewBox="0 0 100 34" preserveAspectRatio="none"><polygon points="{flaeche}" fill="{farbe}" '
+            f'fill-opacity=".12"/><polyline points="{linie}" fill="none" stroke="{farbe}" stroke-width="2" '
+            f'vector-effect="non-scaling-stroke" stroke-linejoin="round"/><circle cx="{x:.1f}" cy="{y:.1f}" r="2.6" '
+            f'fill="{farbe}" vector-effect="non-scaling-stroke"/></svg>')
+
+
+def _kpi_delta(k):
+    if k["delta"] is None:
+        return ""
+    d, e = k["delta"], k["einheit"]
+    vz = "+" if d >= 0 else "−"
+    if e == "€":
+        txt = f"{vz}{_de(abs(k['delta_rel']))} %" if k["delta_rel"] is not None else f"{vz}{_kurz(abs(d))}"
+    elif e == "%":
+        txt = f"{vz}{_de(abs(d))} Pp."
+    else:
+        txt = f"{vz}{_de(abs(d))} {e}"
+    klasse = "" if k["besser"] is None else "gut" if k["besser"] else "schlecht"
+    pfeil = "▲" if d > 0 else "▼" if d < 0 else "■"
+    return (f'<span class="d {klasse}">{pfeil} {_e(txt)}</span>'
+            f'<span class="vj">ggü. {k["vorjahr"]}: {_e(_kpi_wert(k["alt"], e))}</span>')
+
+
+def _kpi_wert(x, einheit):
+    return _kurz(x) if einheit == "€" else _wert(x, einheit)
+
+
+def _board(firma, branche, jahre, wj, kennz, kom, bew):
+    st.markdown(BOARD_CSS, unsafe_allow_html=True)
+    stufe, titel, satz = BRD.urteil(jahre, wj, kom)
+    n = BRD.ampel_zaehler(kom)
+    zeitraum = f"{jahre[0]}–{jahre[-1]}" if len(jahre) > 1 else str(jahre[-1])
+    st.markdown(
+        f'<div class="brd-kopf"><div><div class="eyebrow">Board-Übersicht · Firmenbewertung</div>'
+        f'<div class="firma">{_e(firma or "Unternehmen")}</div><div class="sub">Geschäftsjahre {zeitraum}'
+        f'{" · " + _e(branche) if branche else ""} · Stand {jahre[-1]}</div></div>'
+        f'<div class="brd-urteil"><span class="dot" style="background:{STUFE_FARBE[stufe]};color:{STUFE_FARBE[stufe]}">'
+        f'</span><div><div class="titel">Gesamtbild: {titel}</div><div class="satz">{_e(satz)}</div>'
+        f'<div class="zahl">🟢 {n["gut"]} · 🟡 {n["neutral"]} · 🔴 {n["kritisch"]} Faustregeln</div></div></div></div>',
+        unsafe_allow_html=True)
+
+    teile = []
+    for k in BRD.kpis(jahre, wj, kennz):
+        farbe = STUFE_FARBE[k["stufe"]]
+        teile.append(f'<div class="brd-kpi" style="--a:{farbe}"><div class="t"><span>{_e(k["name"])}</span>'
+                     f'<span>{k["jahr"]}</span></div><div class="w">{_e(_kpi_wert(k["wert"], k["einheit"]))}</div>'
+                     f'{_kpi_delta(k)}{_sparkline(k["reihe"], farbe)}</div>')
+    st.markdown('<div class="brd-kpis">' + "".join(teile) + "</div>", unsafe_allow_html=True)
+
+    links, rechts = _zwei_spalten()
+    with links:
+        st.markdown('<div class="brd-titel">Wertkorridor<span>Eigenkapitalwert, Einstellungen im Tab '
+                    'Unternehmenswert</span></div>', unsafe_allow_html=True)
+        _wertkorridor(bew)
+    with rechts:
+        st.markdown(f'<div class="brd-titel">Bilanzstruktur {jahre[-1]}<span>Anteil an der Bilanzsumme</span></div>',
+                    unsafe_allow_html=True)
+        _struktur(wj[jahre[-1]])
+    if len(jahre) > 1:
+        st.markdown('<div class="brd-titel">Umsatz, EBIT und Marge<span>Balken in €, Linie EBIT-Marge</span></div>',
+                    unsafe_allow_html=True)
+        _umsatz_ebit(jahre, wj, kennz)
+    links, rechts = _zwei_spalten()
+    with links:
+        st.markdown('<div class="brd-titel">Ampel-Matrix<span>Faustregeln je Jahr</span></div>',
+                    unsafe_allow_html=True)
+        st.markdown(_matrix_html(jahre, kennz), unsafe_allow_html=True)
+    with rechts:
+        staerken, risiken = BRD.top(kom)
+        st.markdown('<div class="brd-titel">Kernaussagen</div>', unsafe_allow_html=True)
+        st.markdown(_liste_html("Top-Stärken", staerken, "plus", "Keine grünen Punkte.")
+                    + _liste_html("Top-Risiken", risiken, "minus", "Keine roten oder gelben Punkte."),
+                    unsafe_allow_html=True)
+    st.caption("Ampel nach festen Faustregeln aus der Kreditpraxis (keine Norm, keine KI). Entscheidungshilfe – "
+               "ersetzt keine Due Diligence.")
+
+
+def _zwei_spalten():
+    if UI.ist_smartphone():
+        return st.container(), st.container()
+    return st.columns(2, gap="large")
+
+
+def _liste_html(titel, punkte, klasse, leer):
+    inhalt = "<ol>" + "".join(f"<li>{_e(p)}</li>" for p in punkte) + "</ol>" if punkte else f"<div>{_e(leer)}</div>"
+    return f'<div class="brd-liste {klasse}"><div class="k">{_e(titel)}</div>{inhalt}</div>'
+
+
+def _matrix_html(jahre, kennz):
+    zeilen = BRD.matrix(jahre[-4:], kennz)
+    if not zeilen:
+        return "<div>Keine Kennzahlen.</div>"
+    kopf = "<tr><th>Kennzahl</th>" + "".join(f"<th>{j}</th>" for j in jahre[-4:]) + "</tr>"
+    body = ""
+    for z in zeilen:
+        zellen = "".join(
+            f'<td><span class="z"><span class="p" style="background:{STUFE_FARBE[s]}"></span>'
+            f'{_e(_wert(w, z["einheit"]))}</span></td>' for _, w, s in z["zellen"])
+        body += f"<tr><td>{_e(z['name'])}</td>{zellen}</tr>"
+    return f'<div style="overflow-x:auto"><table class="brd-matrix">{kopf}{body}</table></div>'
+
+
+def _wertkorridor(bew):
+    """Football-Field: je Verfahren ein Balken (Spanne) bzw. Punkt, Gesamtspanne hervorgehoben, Kaufpreis als Linie."""
+    bew = bew or {}
+    if "spanne" not in bew:
+        st.info("Keine Wertspanne berechenbar (EBIT bzw. Jahresüberschuss ≤ 0).")
+        return
+    zeilen = [("Gesamtspanne", *bew["spanne"], "#5EEAD4", True)]
+    if "multiplikator" in bew:
+        zeilen.append(("Multiplikator", *bew["multiplikator"]["ek_quali"], "#7C9CFF", False))
+    if "ertragswert" in bew:
+        w = bew["ertragswert"]["quali"]
+        zeilen.append(("Ertragswert", w, w, "#A78BFA", False))
+    if "substanzwert" in bew:
+        zeilen.append(("Substanzwert", bew["substanzwert"], bew["substanzwert"], "#94A3B8", False))
+    kp = bew.get("kaufpreis")
+    st.markdown(korridor_html(zeilen, kp), unsafe_allow_html=True)
+    if bew.get("kaufpreis_lage"):
+        farbe = "🔴" if bew["kaufpreis_lage"] == "über der Spanne" else "🟢"
+        mult = (f" · entspricht {_de(bew['kaufpreis_multiple'])}-fachem EBIT"
+                if bew.get("kaufpreis_multiple") is not None else "")
+        st.markdown(f"{farbe} Kaufpreis **{bew['kaufpreis_lage']}**{mult}")
+    else:
+        st.caption("Kaufpreis im Tab *Unternehmenswert* eintragen, um ihn hier einzuordnen.")
+
+
+def korridor_html(zeilen, kaufpreis=None):
+    """zeilen = [(Name, von, bis, Farbe, hervorheben)] -> HTML-Football-Field (ohne Plotly, druckt scharf)."""
+    werte = [v for z in zeilen for v in z[1:3]] + ([kaufpreis] if kaufpreis else [])
+    lo, hi = min(werte), max(werte)
+    rand = (hi - lo) * 0.08 or 1
+    lo, hi = lo - rand, hi + rand
+
+    def pos(x):
+        return (x - lo) / (hi - lo) * 100
+
+    def hlp(x):
+        return f"left:{pos(x):.2f}%"
+
+    reihen = ""
+    for name, a, b, farbe, hervor in zeilen:
+        breite = max(pos(b) - pos(a), 0)
+        if breite < 1.2:                     # Punktwert
+            rand_kl = " l" if pos(a) > 85 else " r" if pos(a) < 15 else ""
+            balken = (f'<span class="fp" style="{hlp(a)};background:{farbe}"></span>'
+                      f'<span class="fl u{rand_kl}" style="{hlp(a)}">{_e(_kurz(a))}</span>')
+        else:
+            balken = (f'<span class="fb{" h" if hervor else ""}" style="left:{pos(a):.2f}%;width:{breite:.2f}%;'
+                      f'background:{farbe}"></span>'
+                      # Beschriftung ueber dem Balken; am Rand nach innen, damit nichts abgeschnitten wird
+                      f'<span class="fl {"l" if pos(a) > 18 else "r"}" style="{hlp(a)}">{_e(_kurz(a))}</span>'
+                      f'<span class="fl {"r" if pos(b) < 82 else "l"}" style="{hlp(b)}">{_e(_kurz(b))}</span>')
+        reihen += f'<div class="fr"><div class="fn{" h" if hervor else ""}">{_e(name)}</div><div class="ft">{balken}</div></div>'
+    linie = ""
+    if kaufpreis:
+        linie = (f'<div class="fk" style="{hlp(kaufpreis)}"><span>Kaufpreis {_e(_kurz(kaufpreis))}</span></div>')
+    null = f'<div class="f0" style="{hlp(0)}"></div>' if lo < 0 < hi else ""
+    return (KORRIDOR_CSS + f'<div class="ff"><div class="fw">{null}{linie}</div>{reihen}</div>')
+
+
+KORRIDOR_CSS = """<style>
+.ff { position:relative; margin:8px 0 6px; padding-top:22px; }
+.ff .fw { position:absolute; left:118px; right:8px; top:0; bottom:0; pointer-events:none; }
+.ff .fk { position:absolute; top:0; bottom:0; border-left:2px dashed #F87171; z-index:2; }
+.ff .fk span { position:absolute; top:0; left:4px; color:#FCA5A5; font-size:.72rem; font-weight:700; white-space:nowrap; }
+.ff .f0 { position:absolute; top:18px; bottom:0; border-left:1px solid rgba(255,255,255,.18); }
+.ff .fr { display:flex; align-items:center; height:40px; }
+.ff .fn { flex:0 0 118px; color:#A9B1C4; font-size:.78rem; padding-right:8px; }
+.ff .fn.h { color:#FFFFFF; font-weight:800; }
+.ff .ft { position:relative; flex:1; height:100%; margin-right:8px; border-bottom:1px solid rgba(255,255,255,.05); }
+.ff .fb { position:absolute; top:14px; height:12px; border-radius:6px; opacity:.85; }
+.ff .fb.h { top:11px; height:18px; opacity:1; box-shadow:0 0 18px rgba(94,234,212,.35); }
+.ff .fp { position:absolute; top:13px; width:14px; height:14px; margin-left:-7px; transform:rotate(45deg); border-radius:2px; }
+.ff .fl { position:absolute; top:28px; transform:translateX(-50%); color:#C9CDD2; font-size:.68rem; white-space:nowrap; }
+.ff .fl.l { transform:translateX(-100%); top:-3px; } .ff .fl.r { transform:none; top:-3px; }
+.ff .fl.u { top:28px; } .ff .fl.u.l { transform:translateX(-100%); } .ff .fl.u.r { transform:none; }
+@media (max-width: 760px) { .ff .fw { left:92px; } .ff .fn { flex-basis:92px; font-size:.72rem; } }
+</style>"""
+
+
+def _struktur(w):
+    s = BRD.bilanzstruktur(w)
+    if not s:
+        st.info("Keine Bilanzsumme vorhanden.")
+        return
+    farben = {"Anlagevermögen": "#7C9CFF", "Umlaufvermögen": "#5EEAD4", "Sonstige Aktiva": "#64748B",
+              "Eigenkapital": "#4ADE80", "Rückstellungen": "#FBBF24", "Verbindlichkeiten": "#F87171"}
+    fig = go.Figure()
+    for seite, teile in (("Passiva", s["passiva"]), ("Aktiva", s["aktiva"])):
+        for name, wert, pct in teile:
+            fig.add_trace(go.Bar(y=[seite], x=[pct], name=name, orientation="h", marker_color=farben[name],
+                                 text=[f"{name}<br>{_de(pct, 0)} %" if pct >= 18 else f"{_de(pct, 0)} %" if pct >= 7 else ""],
+                                 textposition="inside", insidetextanchor="middle",
+                                 textfont=dict(color="#0B1020", size=11),
+                                 hovertemplate=f"{name}: {_eur(wert)} ({_de(pct)} %)<extra></extra>"))
+    fig.update_layout(barmode="stack", height=190, margin=dict(l=10, r=10, t=10, b=10), showlegend=False,
+                      xaxis=dict(visible=False, range=[0, 100]), bargap=0.35)
+    st.plotly_chart(_stil(fig, ["Passiva", "Aktiva"]), key=P + "brd_struktur", config={"displayModeBar": False})
+    st.caption(f"Bilanzsumme {_eur(s['bilanzsumme'])}")
+
+
+def _umsatz_ebit(jahre, wj, kennz):
+    x = [str(j) for j in jahre]
+    ums = [wj[j].get("umsatz") for j in jahre]
+    ebit = [wj[j].get("ebit") for j in jahre]
+    marge = [kennz.get("ebit_marge_pct", {}).get(j) for j in jahre]
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=x, y=ums, name="Umsatz", marker_color="#7C9CFF",
+                         text=[_kurz(v) if v is not None else "" for v in ums], textposition="outside",
+                         hovertemplate="Umsatz %{x}: %{y:,.0f} €<extra></extra>"))
+    fig.add_trace(go.Bar(x=x, y=ebit, name="EBIT", marker_color="#5EEAD4",
+                         text=[_kurz(v) if v is not None else "" for v in ebit], textposition="outside",
+                         hovertemplate="EBIT %{x}: %{y:,.0f} €<extra></extra>"))
+    if any(m is not None for m in marge):
+        fig.add_trace(go.Scatter(x=x, y=marge, name="EBIT-Marge", yaxis="y2", mode="lines+markers+text",
+                                 line=dict(color="#FBBF24", width=3), marker=dict(size=8),
+                                 text=[f"{_de(m)} %" if m is not None else "" for m in marge],
+                                 textposition="top center", textfont=dict(color="#FBBF24"),
+                                 hovertemplate="EBIT-Marge %{x}: %{y:.1f} %<extra></extra>"))
+    hoch = max([v for v in ums + ebit if v is not None] + [1])
+    mhoch = max([m for m in marge if m is not None] + [1])
+    # Balken im unteren Teil, Margen-Linie darueber - nichts ueberdeckt sich
+    fig.update_layout(barmode="group", height=360, margin=dict(l=10, r=10, t=30, b=10), bargap=0.3,
+                      xaxis=dict(type="category"), yaxis=dict(visible=False, range=[0, hoch * 1.75]),
+                      yaxis2=dict(overlaying="y", side="right", visible=False,
+                                  range=[-mhoch * 2.3, mhoch * 1.3]),
+                      legend=dict(orientation="h", y=1.08, yanchor="bottom", x=0))
+    st.plotly_chart(_stil(fig, None), key=P + "brd_ums", config={"displayModeBar": False})
+
+
 # ------------------------------------------------------------------------------------------------ Fragen
 def _fragen(kontext, basis):
     """Frage-Bot: Antworten kommen lokal aus bilanz_bot (Stichwoerter + berechnete Zahlen), keine KI."""
@@ -637,22 +932,26 @@ def seite(h=None):
     if hinweise:
         with st.expander(f"⚠️ {len(hinweise)} Prüfhinweise", expanded=False):
             st.markdown("\n".join(f"- {_e(x)}" for x in hinweise))
-    tabs = st.tabs(["Kennzahlen", "Entwicklung", "Unternehmenswert", "Einordnung", "💬 Fragen"])
+    tabs = st.tabs(["📊 Board-Übersicht", "Kennzahlen", "Entwicklung", "Unternehmenswert", "Einordnung", "💬 Fragen"])
     with tabs[0]:
+        board_box = st.container()          # wird nach der Bewertung gefuellt (braucht deren Eingaben)
+    with tabs[1]:
         _karten(kennz, jahre)
         if len(jahre) > 1:
             _tabelle_jahre(kennz, jahre)
-    with tabs[1]:
+    with tabs[2]:
         if len(jahre) < 2:
             st.info("Für die Entwicklung mindestens zwei Jahre hochladen.")
         if tr.get("umsatz_cagr_pct") is not None:
             a, b = tr["umsatz_spanne"]
             st.markdown(f"**Umsatzwachstum {a}–{b}:** {_de(tr['umsatz_cagr_pct'])} % pro Jahr")
         _diagramme(jahre, wj, kennz)
-    with tabs[2]:
+    with tabs[3]:
         bew = _bewertung(jahre, wj)
     kom = F.kommentar(jahre, wj, kennz, tr, bew)
-    with tabs[3]:
+    with board_box:
+        _board(firma.strip(), branche.strip(), jahre, wj, kennz, kom, bew)
+    with tabs[4]:
         st.caption("Einordnung nach festen Faustregeln aus der Kreditpraxis (keine Norm, kein KI-Text).")
         for stufe, text in kom:
             st.markdown(f"{STUFE_ICON[stufe]} {_e(text)}")
@@ -660,6 +959,6 @@ def seite(h=None):
         st.download_button("Bericht herunterladen (.md)", _bericht(stamm, jahre, kennz, kom, bew, hinweise),
                            file_name=f"Firmenbewertung_{jahre[-1]}.md", mime="text/markdown", key=P + "dl_bericht",
                            icon=":material/download:")
-    with tabs[4]:
+    with tabs[5]:
         _fragen({"jahre": jahre, "wj": wj, "kennz": kennz, "tr": tr, "bew": bew, "kom": kom, "hinweise": hinweise,
                  "firma": firma.strip()}, aktuell)
