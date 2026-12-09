@@ -2093,7 +2093,7 @@ TIER_CSS = (".tb-tier { display:block; overflow:visible; filter:drop-shadow(0 1p
 
 # ---------- KURS-LADEBALKEN (fuer Fortschritt im Seiteninhalt, z. B. Kurs-Aktualisierung) ----------
 # Gleiche Optik wie das Lade-Banner oben (app.py, _LADE_JS): Kurslinie waechst mit dem Fortschritt,
-# vorne laeuft der silberne Bulle, dahinter der Baer; die Prozentzahl steht gross daneben.
+# die Prozentzahl steht gross daneben (Bulle und Baer auf Wunsch entfernt - tier_svg bleibt fuer spaeter).
 LADE_KURS_CSS = """<style>
 .kl-box { margin: 6px 0 12px; }
 .kl-kopf { display:flex; align-items:center; justify-content:space-between; gap:12px; }
@@ -2107,10 +2107,9 @@ LADE_KURS_CSS = """<style>
 .kl-chart > svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
 .kl-spur { stroke:var(--line); stroke-width:1; stroke-dasharray:3 3; vector-effect:non-scaling-stroke; }
 .kl-linie { fill:none; stroke:var(--up); stroke-width:2.2; stroke-linejoin:round; vector-effect:non-scaling-stroke; }
-.kl-tier { position:absolute; line-height:0; transform:translate(-62%,-92%); }
-/* Endgeraet: am Handy kleinere Tiere, am Laptop/Desktop hoeherer Chart und groessere Tiere */
-@media (max-width: 699px) { .kl-chart { height:40px; } .kl-tier svg { width:44px; height:auto; } .kl-baer svg { width:40px; } }
-@media (min-width: 900px) { .kl-chart { height:58px; } .kl-tier svg { width:70px; height:auto; } .kl-baer svg { width:64px; } }
+/* Endgeraet: am Laptop/Desktop hoeherer Chart */
+@media (max-width: 699px) { .kl-chart { height:40px; } }
+@media (min-width: 900px) { .kl-chart { height:58px; } }
 </style>"""
 
 
@@ -2131,26 +2130,16 @@ _KL_NR = 0
 
 
 def lade_balken_html(pct, text="", saat=7):
-    """Ladebalken als kleiner Aktienchart mit Prozentangabe, Bulle vorne und Baer dahinter."""
+    """Ladebalken als kleiner Aktienchart mit Prozentangabe (ohne Tiere)."""
     import html as _html
     p = max(0.0, min(100.0, float(pct)))
     k = _kurs_punkte(saat)
     n = len(k) - 1
     pts = " ".join(f"{i * 100 / n:.2f},{28 - w * 25:.2f}" for i, w in enumerate(k))
-
-    def hoehe(x):
-        x = max(0.0, min(100.0, x)) * n / 100
-        i = int(x)
-        w = k[i] + (k[min(i + 1, n)] - k[i]) * (x - i)
-        return (28 - w * 25) / 30 * 100
-
-    pb = max(p - 15, 0.0)
     global _KL_NR
     _KL_NR += 1
     gid = f"kl{saat}_{_KL_NR}"        # eindeutige SVG-IDs (sonst gilt die erste clipPath fuer alle Balken)
-    baer = (f'<span class="kl-tier kl-baer" style="left:{pb:.1f}%;top:{hoehe(pb):.1f}%">{tier_svg("baer", 50)}</span>'
-            if p > 4 else "")
-    return (LADE_KURS_CSS.replace("</style>", TIER_CSS + "</style>") + f'<div class="kl-box"><div class="kl-kopf"><span><span class="kl-pfeil">▲</span>'
+    return (LADE_KURS_CSS + f'<div class="kl-box"><div class="kl-kopf"><span><span class="kl-pfeil">▲</span>'
             f'<span class="kl-pct">{int(p)} %</span></span><span class="kl-text">{_html.escape(text)}</span></div>'
             f'<div class="kl-chart"><svg viewBox="0 0 100 30" preserveAspectRatio="none">'
             f'<defs><linearGradient id="{gid}v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34D399" '
@@ -2158,8 +2147,7 @@ def lade_balken_html(pct, text="", saat=7):
             f'<clipPath id="{gid}c"><rect x="0" y="-10" width="{p:.2f}" height="50"/></clipPath></defs>'
             f'<line class="kl-spur" x1="0" y1="29" x2="100" y2="29"/><g clip-path="url(#{gid}c)">'
             f'<path d="M0,29 L{pts.replace(" ", " L")} L100,29 Z" fill="url(#{gid}v)"/>'
-            f'<polyline class="kl-linie" points="{pts}"/></g></svg>{baer}'
-            f'<span class="kl-tier kl-bulle" style="left:{p:.1f}%;top:{hoehe(p):.1f}%">{tier_svg("bulle", 54)}</span>'
+            f'<polyline class="kl-linie" points="{pts}"/></g></svg>'
             '</div></div>')
 
 

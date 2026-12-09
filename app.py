@@ -4917,25 +4917,20 @@ _LADE_JS = """
       ' font-size:1.35rem; font-weight:700; line-height:1.2; color:#E9EBEF; flex-shrink:0; }' +
       '#lade-banner .lb-text { flex:1 1 auto; text-align:right; font-size:.9rem; font-weight:600; color:#7C8493; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }' +
       '#lade-banner .lb-pfeil { color:#34D399; font-size:.95rem; margin-right:4px; }' +
-      /* Kurs-Chart als Ladebalken: Linie waechst mit dem Fortschritt, Bulle vorne, Baer hinterher */
+      /* Kurs-Chart als Ladebalken: Linie waechst mit dem Fortschritt */
       '#lade-banner .lb-chart { position:relative; height:44px; margin-top:4px; }' +
       '#lade-banner .lb-chart > svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }' +
       '#lade-banner .lb-spur { stroke:#22344C; stroke-width:1; stroke-dasharray:3 3; vector-effect:non-scaling-stroke; }' +
       '#lade-banner .lb-linie { fill:none; stroke:#34D399; stroke-width:2.2; stroke-linejoin:round; stroke-linecap:round;' +
       ' vector-effect:non-scaling-stroke; filter:drop-shadow(0 0 3px rgba(52,211,153,.55)); }' +
       '#lade-banner .lb-flaeche { fill:url(#lb-verlauf); stroke:none; }' +
-      '#lade-banner .lb-tier { position:absolute; line-height:0; transform:translate(-62%,-92%);' +
-      ' transition:left .2s linear, top .2s linear; will-change:left,top; }' +
-      '__TIER_CSS__' +
-      /* Endgeraet: Handy kompakt (flacher, kleinere Tiere); Laptop/Desktop hoeher, Inhalt zentriert und
-         begrenzt (sonst wird die Kurslinie auf breiten Monitoren zum flachen Strich), groessere Tiere */
+      /* Endgeraet: Handy kompakt (flacher); Laptop/Desktop hoeher, Inhalt zentriert und
+         begrenzt (sonst wird die Kurslinie auf breiten Monitoren zum flachen Strich) */
       '@media (max-width: 699px) { #lade-banner { padding:8px 12px 6px; } #lade-banner .lb-text { font-size:.8rem; }' +
-      ' #lade-banner .lb-chart { height:40px; } #lade-banner .lb-pct { font-size:1.2rem; }' +
-      ' #lade-banner .lb-tier svg { width:44px; height:auto; } #lade-banner .lb-baer svg { width:40px; } }' +
+      ' #lade-banner .lb-chart { height:40px; } #lade-banner .lb-pct { font-size:1.2rem; } }' +
       '@media (min-width: 900px) { #lade-banner { padding:12px 24px 8px; }' +
       ' #lade-banner .lb-kopf, #lade-banner .lb-chart { max-width:1100px; margin-left:auto; margin-right:auto; }' +
-      ' #lade-banner .lb-chart { height:62px; margin-top:6px; } #lade-banner .lb-pct { font-size:1.5rem; }' +
-      ' #lade-banner .lb-tier svg { width:76px; height:auto; } #lade-banner .lb-baer svg { width:70px; } }' +
+      ' #lade-banner .lb-chart { height:62px; margin-top:6px; } #lade-banner .lb-pct { font-size:1.5rem; } }' +
       /* helle Ansicht: heller Glas-Streifen */
       '#lade-banner.lb-hell { background:#F8FAFC; border-bottom-color:#D5DBE5; box-shadow:0 2px 14px rgba(15,23,42,.12); }' +
       '#lade-banner.lb-hell .lb-pct { color:#0F172A; } #lade-banner.lb-hell .lb-text { color:#5B6474; }' +
@@ -4960,19 +4955,16 @@ _LADE_JS = """
                   '<stop offset="0" stop-color="#34D399" stop-opacity=".35"/><stop offset="1" stop-color="#34D399" stop-opacity="0"/>' +
                   '</linearGradient><clipPath id="lb-clip"><rect x="0" y="-10" width="0" height="50"/></clipPath></defs>' +
                   '<line class="lb-spur" x1="0" y1="29" x2="100" y2="29"/>' +
-                  '<g clip-path="url(#lb-clip)"><path class="lb-flaeche"/><polyline class="lb-linie"/></g></svg>' +
-                  '<span class="lb-tier lb-baer" title="Bär">__BAER__</span>' +
-                  '<span class="lb-tier lb-bulle" title="Bulle">__BULLE__</span></div>';
+                  '<g clip-path="url(#lb-clip)"><path class="lb-flaeche"/><polyline class="lb-linie"/></g></svg></div>';
     D.body.appendChild(b);
     var pct = b.querySelector('.lb-pct'), txt = b.querySelector('.lb-text');
     var clip = b.querySelector('#lb-clip rect'), linie = b.querySelector('.lb-linie'), flaeche = b.querySelector('.lb-flaeche');
-    var bulle = b.querySelector('.lb-bulle'), baer = b.querySelector('.lb-baer');
     /* Jede Ladung ein neuer "Kursverlauf": Zufallsweg mit Aufwaertstrend (0..1), 61 Punkte */
-    var kurs = [], N = 60, ABSTAND = 15;
+    var kurs = [], N = 60;
     function neuerKurs() {
-      /* Desktop: mehr Kurspunkte (feinere Linie) und der Baer naeher dran (die Strecke ist breiter) */
+      /* Desktop: mehr Kurspunkte (feinere Linie) */
       var gross = window.matchMedia && window.matchMedia('(min-width: 900px)').matches;
-      N = gross ? 120 : 60; ABSTAND = gross ? 9 : 15;
+      N = gross ? 120 : 60;
       kurs = []; var v = 0.12;
       for (var i = 0; i <= N; i++) {
         v += 0.78 / N + (Math.random() - 0.5) * (gross ? 0.065 : 0.09);
@@ -4986,17 +4978,8 @@ _LADE_JS = """
       linie.setAttribute('points', pts.join(' '));
       flaeche.setAttribute('d', 'M0,29 L' + pts.join(' L') + ' L100,29 Z');
     }
-    function hoehe(p) {           /* y des Kurses an Position p (0..100) in % der Chart-Hoehe */
-      var x = Math.max(0, Math.min(100, p)) * N / 100, i = Math.floor(x), f = x - i;
-      var k = kurs[i] + ((kurs[Math.min(i + 1, N)] - kurs[i]) * f);
-      return (28 - k * 25) / 30 * 100;
-    }
-    function tiere(p) {
-      var pb = Math.max(p - ABSTAND, 0);
+    function tiere(p) {           /* Kurslinie bis p (0..100) aufdecken */
       clip.setAttribute('width', p);
-      bulle.style.left = p + '%'; bulle.style.top = hoehe(p) + '%';
-      baer.style.left = pb + '%'; baer.style.top = hoehe(pb) + '%';
-      baer.style.opacity = p > 4 ? '1' : '0';
     }
     neuerKurs();
     /* EINE Anzeige fuer alles: der genaue Balken der App (.loading-overlay) wird nur noch
@@ -5101,9 +5084,6 @@ _LADE_JS = """
 })();
 </script>
 """
-# Silberner Bulle und Baer (ui_stil.tier_svg) - ein Markup fuer Banner und Kurs-Ladebalken
-_LADE_JS = (_LADE_JS.replace("__BULLE__", UI.tier_svg("bulle", 54)).replace("__BAER__", UI.tier_svg("baer", 50))
-            .replace("__TIER_CSS__", UI.TIER_CSS))
 try:
     import streamlit.components.v1 as _components
     with st.container(key="lade_js"):
