@@ -8,6 +8,7 @@ from handwerk import besichtigung as BS
 from handwerk import dokumente as D
 from handwerk import finanzen as F
 from handwerk import normalisierung as N
+from handwerk import organisation as O
 from handwerk import prozess as P
 from handwerk import werte as W
 
@@ -55,7 +56,63 @@ def demo_akte(nutzer="demo"):
                          frage_id="KUN-05", nutzer=nutzer, rolle="bm")
     _demo_finanzen(a, nutzer)
     _demo_pruefung(a, nutzer)
+    _demo_organisation(a, nutzer)
     return a
+
+
+# Aufgabenmatrix (erfunden): 11 Aufgaben nur beim Inhaber, Rechnungsstellung mit Vertretung bis 1 Monat.
+_AUFGABEN = {
+    "INH-A01": ("Inhaber", "", "", "nein"), "INH-A02": ("Inhaber und Team", "MA-07", "dauerhaft", "teilweise"),
+    "INH-A03": ("Inhaber", "", "", "nein"), "INH-A04": ("Inhaber", "MA-07", "3 Monate", "teilweise"),
+    "INH-A05": ("Team", "", "", "ja"), "INH-A06": ("Inhaber und Team", "MA-07", "dauerhaft", "teilweise"),
+    "INH-A07": ("Inhaber", "", "", "nein"), "INH-A08": ("Team", "", "", "ja"),
+    "INH-A09": ("Inhaber", "", "", "nein"), "INH-A10": ("Inhaber", "", "", "teilweise"),
+    "INH-A11": ("Inhaber", "MA-12", "1 Monat", "ja"), "INH-A12": ("Inhaber", "", "", "teilweise"),
+    "INH-A13": ("Inhaber", "", "", "nein"), "INH-A14": ("Inhaber", "MA-07", "dauerhaft", "ja"),
+    "INH-A15": ("Inhaber", "", "", "nein"), "INH-A16": ("Inhaber", "", "", "nein"),
+    "INH-A17": ("Inhaber", "", "", "nein"),
+}
+
+
+def _demo_organisation(a, nutzer):
+    """Inhaber, Fuehrung, Kunden, Auftraege, Projekte, Gewaehrleistung (erfunden). Das Interview hat begonnen,
+    daher greifen einzelne Rueckfrage-Regeln W-01 ... W-08."""
+    O.aufgaben_setzen(a, {fid: {"ausfuehrend": x[0], "vertretung": x[1], "vertretung_bis": x[2], "dokumentiert": x[3],
+                                "herkunft": "aussage_inhaber"} for fid, x in _AUFGABEN.items()}, nutzer=nutzer, rolle="bm")
+    O.fuehrung_setzen(a, [
+        dict(kennung="MA-07", rolle="Meister", verantwortung=3, entscheidung=2, vertretung=3, fachlich=4, fuehrung=3,
+             nachfolge=2, doku=False, bindung="unbefristet, keine Bindungsprämie", abwanderung="mittel",
+             aufgaben=["INH-A02", "INH-A04", "INH-A06", "INH-A14"]),
+        dict(kennung="MA-12", rolle="Sonstige", verantwortung=2, entscheidung=1, vertretung=2, fachlich=3, fuehrung=1,
+             nachfolge=1, doku=True, bindung="Teilzeit Büro", abwanderung="gering", aufgaben=["INH-A11"]),
+    ], [dict(art="NOR-21", bezeichnung="Geschäftsführung", fte=1, gehalt=95_000,
+             quelle="Angebot Personalberatung (Demo-Annahme)", ueberlappung_monate=3)], nutzer=nutzer, rolle="bm")
+    inhaber, doku = "aussage_inhaber", "dokument"
+    angaben = {
+        "INH-01": (58, inhaber), "INH-02": (60, inhaber), "INH-13": (8, inhaber), "INH-14": (False, inhaber),
+        "INH-15": ("Prokura Büroleitung (MA-12) für Bank A", doku), "INH-10": (18, inhaber),
+        "INH-12": ([{"MA-Kennung": "MA-07", "Qualifikation": "Meister SHK", "Bereitschaft": "offen"}], inhaber),
+        "KUN-04": ([{"Kennung": f"K-{i:02d}", "Segment": seg, "Umsatz €/Jahr": str(u), "Inhabergebunden": g}
+                    for i, (seg, u, g) in enumerate([("Hausverwaltung", 420_000, "ja"), ("gewerblich", 310_000, "ja"),
+                                                    ("öffentlich", 260_000, "nein"), ("Hausverwaltung", 190_000, "ja"),
+                                                    ("privat", 90_000, "nein")], 1)], doku),
+        "AUF-01": ([{"Auftrag": "A-1", "Verbindlichkeit": "verbindlich", "Volumen €": "640.000"},
+                    {"Auftrag": "A-2", "Verbindlichkeit": "verbindlich", "Volumen €": "380.000"},
+                    {"Auftrag": "A-3", "Verbindlichkeit": "Rahmen ohne Abruf", "Volumen €": "250.000"},
+                    {"Auftrag": "A-4", "Verbindlichkeit": "offenes Angebot", "Volumen €": "520.000"}], doku),
+        "PRJ-01": ([{"Projekt": "P-23", "Auftragswert €": "480.000", "Fertigstellungsgrad %": "60"},
+                    {"Projekt": "P-31", "Auftragswert €": "210.000", "Fertigstellungsgrad %": "85"}], doku),
+        "PRJ-03": ([{"Projekt": "P-23", "bisherige Kosten €": "270.000", "erwartete Restkosten €": "160.000"},
+                    {"Projekt": "P-31", "bisherige Kosten €": "205.000", "erwartete Restkosten €": "30.000"}], doku),
+        "PRJ-04": ([{"Projekt": "P-31", "Nachtrag genehmigt €": "10.000", "Nachtrag offen €": "18.000"}], doku),
+        "GEW-02": ([{"Projekt": "P-11", "Beschreibung": "Undichtigkeit Heizkreis", "min €": "2000",
+                     "wahrscheinlich €": "5000", "max €": "12000"},
+                    {"Projekt": "P-17", "Beschreibung": "Hydraulischer Abgleich fehlt", "min €": "1000",
+                     "wahrscheinlich €": "3000", "max €": "6000"}], doku),
+        "INT-24": (12, inhaber), "INT-25": ("MA-07 könnte die Technik übernehmen", inhaber),
+    }
+    for fid, (w, h) in angaben.items():
+        P.antwort_setzen(a, fid, W.wert(w, herkunft=h, von=nutzer), nutzer=nutzer, rolle="bm")
 
 
 # Erfundene Abschluss- und Betriebsdaten (Demo). 2023 weicht bewusst von der BWA ab (zeigt Regel W-10),

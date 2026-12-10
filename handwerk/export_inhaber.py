@@ -51,6 +51,8 @@ def _vorbelegung(a, f):
     w = wo.get("wert")
     if isinstance(w, bool):
         return "ja" if w else "nein"
+    if isinstance(w, dict):
+        return W.anzeige(wo)
     if isinstance(w, list):
         if w and isinstance(w[0], dict):
             return " | ".join("; ".join(f"{k}: {v}" for k, v in z.items() if str(v).strip()) for z in w)

@@ -124,6 +124,15 @@ def spalten_fuer_liste(frage):
         "FIN-06": ["Gegenstand", "Rate €/Monat", "Laufzeit bis", "Restwert €"],
         "FIN-07": ["Bank", "Linie €", "Ø Ausnutzung €", "Max. Ausnutzung €", "Kündbarkeit"],
         "FIN-08": ["Gesellschafter-Kennung", "Höhe €", "Rangrücktritt", "Zins %"],
+        "KUN-04": ["Kennung", "Segment", "Umsatz €/Jahr", "Vertrag", "Laufzeit", "Inhabergebunden", "Bonität"],
+        "AUF-01": ["Auftrag", "Kunden-Kennung", "Verbindlichkeit", "Volumen €", "erwarteter DB €", "Leistung bis"],
+        "PRJ-01": ["Projekt", "Auftragswert €", "Fertigstellungsgrad %"],
+        "PRJ-03": ["Projekt", "bisherige Kosten €", "erwartete Restkosten €", "abgerechnet €", "Abschläge €"],
+        "PRJ-04": ["Projekt", "Nachtrag genehmigt €", "Nachtrag offen €"],
+        "GEW-02": ["Projekt", "Beschreibung", "min €", "wahrscheinlich €", "max €"],
+        "FUE-01": ["Rolle", "Kennung"],
+        "FUE-11": ["Rolle", "FTE", "Vollkosten", "Quelle der Gehaltsannahme"],
+        "BES-13": ["Beschreibung", "Kosten €"],
     }
     if frage["id"] in fest:
         return fest[frage["id"]]

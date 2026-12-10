@@ -364,8 +364,8 @@ def _beobachtungen(a):
 
 
 def _interviews(a):
-    st.caption("Inhaberinterview, Mitarbeiter, Kultur, Prozesse, Zukunft. Strukturierte Auswertung "
-               "(Widerspruchsregeln W-01 … W-08) folgt in Etappe 3.")
+    st.caption("Inhaberinterview, Mitarbeiter, Kultur, Prozesse, Zukunft. Die Rückfrage-Regeln W-01 … W-08 stehen "
+               "unter den Fragen.")
     cl = P.cluster_der_akte(a)
     fragen = [f for f in K.fragen_fuer(stufe=5, cluster=cl) if not f["id"].startswith(("BES-", "BAU-"))]
     module = sorted({f["modul"] for f in fragen})
@@ -375,3 +375,6 @@ def _interviews(a):
     modul = st.selectbox("Modul", module, key=S + "s5_modul",
                          format_func=lambda m: f"{m} – {offen[m]} Pflicht offen" if offen.get(m) else f"{m} ✓")
     U._fragen_formular(a, [f for f in fragen if f["modul"] == modul], "s5_" + modul, pflicht_stufe=5)
+    st.markdown("**Rückfrage-Regeln W-01 … W-08**")
+    import handwerk_finanzen_ui as FU
+    FU.regeln_anzeigen(a, 5)

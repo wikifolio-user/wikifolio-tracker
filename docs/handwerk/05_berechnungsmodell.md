@@ -248,6 +248,40 @@ zugeordnet werden können. Fehlende Rollen → Führungsbedarf (FUE-11): Rolle �
 (Vorgabe 25 % Jahresgehalt) + Einarbeitung (Überlappungsmonate × Monatskosten).
 Laufende Kosten gehen nach E4, einmalige in den Kapitalbedarf.
 
+### 5.9.1 Festlegungen der Umsetzung (Etappe 3a, `handwerk/organisation.py`, `handwerk/geschaeft.py`)
+
+- **Aufgabenmatrix:** je INH-A01 … A17: wer führt aus (Inhaber / Inhaber und Team / Team), Vertretung
+  (Kennung) mit Dauer, bis zu der sie trägt (1 Woche … dauerhaft; ohne Angabe dauerhaft), dokumentiert
+  (ja / teilweise / nein), Zeitanteil Inhaber. „Nur Inhaber“ = Inhaber führt allein aus, keine Vertretung.
+- **Index-Komponenten:** Aufgaben = Σ Dokumentationsfaktor der „nur Inhaber“-Aufgaben ÷ Zahl der
+  strukturiert erfassten Aufgaben (n. a. zählt nicht mit); bekannt ab 12 erfassten Aufgaben.
+  Qualifikation aus INH-A14 (nur Inhaber ohne Vertretung 1, mit Vertretung 0,5, sonst 0). Vertretung:
+  FUE-04 = n. a. bedeutet keine Führungsrolle und zählt als 1. Notfall: INH-14 = ja und INH-15
+  nennt eine Person/Vollmacht (nicht „keine“) → 0; eines davon → 0,5; keines → 1.
+- **Ausfallsimulation:** Eine Aufgabe ist für eine Dauer abgedeckt, wenn das Team sie ausführt oder
+  die Vertretung mindestens so lange trägt. Umsatz-Risiko = INH-13 × Umsatz des letzten Jahres ×
+  Abwanderungsfaktor (Jahresumsatz, der abwandert). Kosten-Risiko = Interimskosten je Monat ×
+  Monate (1 Woche = 0,25; dauerhaft = 12 je Jahr); ohne hinterlegte Interimskosten „nicht
+  berechenbar“. Liquidität: nur wenn die Rechnungsstellung INH-A11 ohne Vertretung ist,
+  verzögert sich der Zahlungseingang um die Ausfalldauer: Umsatz ÷ 365 × Tage. Ist nur das
+  Mahnwesen INH-A12 ohne Vertretung, gibt es einen Hinweis ohne Betrag.
+- **Führungsrollen:** je Rolle Kennung, Noten 0–5 (FUE-02 … 06, 08), dokumentiert (FUE-07), Bindung,
+  Abwanderungsrisiko und übernehmbare Inhaberaufgaben. Die Fragen FUE-01 … FUE-10 werden daraus
+  berechnet: beste Note je Frage, FUE-07 nur „ja“, wenn alle Rollen dokumentiert sind, FUE-10 das
+  höchste Risiko. Abdeckungsgrad = Inhaberaufgaben (Inhaber oder Inhaber und Team), die einer Rolle
+  mit Vertretungsnote ≥ 3 zugeordnet sind ÷ alle Inhaberaufgaben.
+- **Führungsbedarf (FUE-11):** Art NOR-21/22/23, FTE, Jahresgehalt **nur mit Quelle**, Überlappung in
+  Monaten. Laufend = FTE × Gehalt × (1 + Lohnnebenkosten); einmalig = FTE × Gehalt × Recruiting +
+  Überlappung × laufend ÷ 12. Die laufenden Kosten lassen sich je Art als nachhaltige E4-Bereinigung
+  übernehmen (Posten „Führungsbedarf …“, nur einmal); die einmaligen gehen in den Kapitalbedarf (3b).
+- **Kunden:** Top-1/3/10-Anteil = Umsatz der größten Kunden laut KUN-04 ÷ Umsatz laut Abschluss des
+  letzten Jahres (fehlt ein Kundenumsatz, keine Quote). **Auftragsbestand:** Summe je
+  Verbindlichkeitsklasse (AUF-01); Reichweite = verbindlicher Bestand ÷ (Jahresumsatz ÷ 12).
+  **Projekte:** erwartetes Ergebnis = Auftragswert + genehmigte Nachträge − bisherige Kosten −
+  erwartete Restkosten (Zuordnung über die Spalte „Projekt“, ohne Groß-/Kleinschreibung); offene
+  Nachträge zählen nicht. **Gewährleistung:** Summe min / wahrscheinlich / max aus GEW-02; Zeilen ohne
+  vollständige Schätzung und Zeilen mit min > wahrscheinlich > max werden gelistet.
+
 ## 5.10 Szenarien und Schocks (Abschnitt 37)
 
 8 Szenarien laut Aufgabe: **Worst Case, Krisenszenario, Bear, Base, Bull,

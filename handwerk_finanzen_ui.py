@@ -398,11 +398,19 @@ def _wc(a):
 
 # ---------------------------------------------------------------- Pruefregeln
 
-def _regeln(a):
+def _regeln(a, stufe=4):
+    regeln_anzeigen(a, stufe)
+
+
+def regeln_anzeigen(a, stufe):
+    """Treffer der Pruefregeln einer Stufe (4: W-10 … W-13, 5: W-01 … W-08) mit Rueckfrage-Knopf."""
     darf = _darf()
     st.caption("Die Regeln vergleichen Angaben aus verschiedenen Quellen. Ein Treffer ist ein Hinweis, kein Urteil – "
                "er wird über eine Rückfrage geklärt. Werte werden nie automatisch geändert.")
-    erg = R.pruefen(a)
+    alle = R.pruefen(a)
+    nur = (lambda x: R.STUFE[x[:4]] == stufe)
+    erg = {"treffer": [t for t in alle["treffer"] if R.STUFE[t["regel"]] == stufe],
+           "ok": [x for x in alle["ok"] if nur(x)], "nicht_pruefbar": [x for x in alle["nicht_pruefbar"] if nur(x)]}
     mit_rf = {r.get("regel") for r in a["rueckfragen"] if r.get("regel")}
     if not erg["treffer"]:
         st.success("Keine Treffer.")
@@ -414,7 +422,7 @@ def _regeln(a):
             else:
                 st.caption("Vorschlag Rückfrage: " + t["rueckfrage"])
                 if st.button("Rückfrage anlegen", key=f"{S}rg_{t['regel']}_{i}", disabled=not darf):
-                    P.rueckfrage_anlegen(a, t["rueckfrage"], an=t["an"], regel=t["regel"],
+                    P.rueckfrage_anlegen(a, t["rueckfrage"], an=t["an"], regel=t["regel"],  # an=intern bei W-08
                                          nutzer=U._nutzer_name(), rolle=U._rolle_text())
                     U._geaendert()
                     st.rerun()
