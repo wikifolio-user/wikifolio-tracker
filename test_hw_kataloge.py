@@ -44,6 +44,10 @@ class TestKataloge(unittest.TestCase):
             self.assertIn(int(z["stufe"]), range(1, 11), z["id"])
             p = z["pflicht_fuer_freigabe"]
             self.assertTrue(p == "-" or (p[0] == "S" and 1 <= int(p[1:]) <= 10), z["id"])
+            if z["optionen"] and not z["optionen"].startswith("siehe"):
+                teile = z["optionen"].split("|")
+                self.assertGreaterEqual(len(teile), 2, z["id"])
+                self.assertTrue(all(t.strip() for t in teile), z["id"])
             f = z["gewerkefilter"]
             self.assertTrue(f == "alle" or set(f.split(",")) <= CLUSTER, z["id"])
 

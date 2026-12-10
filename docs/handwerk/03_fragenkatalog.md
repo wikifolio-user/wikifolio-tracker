@@ -16,7 +16,7 @@ Umfang: **365 Fragen in 31 Modulen**.
 | `stufe` | Aufnahmestufe (1–10, siehe [07](07_aufnahmeprozess.md)), in der die Frage erstmals gestellt wird |
 | `frage` | Fragetext |
 | `antworttyp` | siehe 3.2 |
-| `optionen` | Auswahlwerte (Komma-getrennt) oder Verweis auf einen Katalog |
+| `optionen` | Auswahlwerte (mit `|` getrennt, weil Werte wie „2,5–5 Mio.“ Kommas enthalten) oder Verweis auf einen Katalog |
 | `pflicht_fuer_freigabe` | `S1`…`S10`: Die Frage muss beantwortet **oder** begründet als `unbekannt`/`n.a.` markiert sein, bevor die Stufe freigegeben werden kann. `-` heißt optional. |
 | `erwartete_herkunft` | Herkunft, die für die Antwort normalerweise erwartet wird (siehe [02 · Herkunft](02_datenmodell.md)). Weicht die tatsächliche Herkunft ab (z. B. nur Inhaberaussage statt Dokument), sinkt die Datenqualität. |
 | `gewerkefilter` | `alle` oder Cluster-Codes (siehe 3.4). Fragen außerhalb des Filters werden nicht angezeigt und zählen nicht zur Pflicht. |

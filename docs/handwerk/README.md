@@ -3,7 +3,10 @@
 Aufnahme-, Prüf-, Bewertungs- und Beteiligungssystem für Handwerksbetriebe. Es wird als Ansicht
 **„🔨 Handwerksbewertung“** in die bestehende Finanz-App (Streamlit) eingebaut.
 
-**Status:** Spezifikation (Etappe 0). Es gibt noch keinen Anwendungscode. Was in welcher Etappe umgesetzt wird, steht
+**Status:** Etappe 1 (Grundgerüst) umgesetzt: Ansicht „🔧 Handwerksbewertung“, verschlüsselte Akte mit getrenntem
+Bewertungsteil, Audit-Hashkette, Verbundprofil, Stufen 1–3 mit Freigaben, Vorqualifizierung mit vorläufigem Score,
+Unterlagen, Rückfragen, Inhaber-Fragebogen (Excel/PDF, Re-Import) und eine als DEMO gekennzeichnete Muster-Akte.
+Code: [`handwerk/`](../../handwerk) und [`handwerk_ui.py`](../../handwerk_ui.py). Was in welcher Etappe folgt, steht
 in [10 Implementierungsplan](10_implementierungsplan.md).
 
 ## Festgelegte Rahmenbedingungen (Entscheidung des Auftraggebers, 10.12.2026)
