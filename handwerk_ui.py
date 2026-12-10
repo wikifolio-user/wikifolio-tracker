@@ -5,6 +5,7 @@ Rollen, Stufen 1-3 mit Pflichtfeldern und Freigaben, Vorqualifizierung mit vorla
 Unterlagenanforderung, Rueckfragen, Fragebogen-Export/-Import fuer den Inhaber, geschuetzter Bewertungsteil,
 Audit Trail, Demo-Akte. Etappe 2a: Finanzen und Detailpruefung der Stufe 4 (handwerk_finanzen_ui.py).
 Etappe 2b: Bereinigung E1-E6, Anlagen/Investitionsstau, Besichtigung Stufe 5 (handwerk_pruefung_ui.py).
+Etappe 3a: Inhaber & Organisation (handwerk_organisation_ui.py).
 Spaetere Etappen erscheinen als graue Karten "In Etappe n geplant".
 
 DATENSCHUTZ: Kein KI- und kein Netzwerkaufruf. Daten liegen nur verschluesselt in der Datei beim Nutzer und
@@ -32,11 +33,10 @@ STATUS_WAHL = {"erfasst": "erfasst", "unbekannt": "unbekannt", "nicht_anwendbar"
 AUTOMATISCH = {"VQ-01", "VQ-03"}          # schreibt die Vorqualifizierung
 BEREICHE = ["Übersicht", "Stammdaten (Stufe 1)", "Vorqualifizierung (Stufe 2)",
             "Vertraulichkeit & Unterlagen (Stufe 3)", "Finanzen (Stufe 4)", "Detailprüfung (Stufe 4)",
-            "Bereinigung E1–E6", "Anlagen & Investitionsstau", "Besichtigung (Stufe 5)",
+            "Inhaber & Organisation", "Bereinigung E1–E6", "Anlagen & Investitionsstau", "Besichtigung (Stufe 5)",
             "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
             "Bewertungsteil 🔒", "Verlauf (Audit)"]
-GEPLANT = [("Inhaberabhängigkeit & Ausfallsimulation", "3"),
-           ("Führung, Personal, Kultur", "3"), ("Kunden, Aufträge, Projekte, Gewährleistung", "3"),
+GEPLANT = [("Personal und Kultur (Auswertung)", "3"),
            ("Unternehmenswert, Grenzpreis, Kapitalbedarf", "3"), ("Scoring, Datenqualität, Red Flags", "3"),
            ("Recht, Steuern, Versicherungen, Markt", "4"), ("Synergien, Szenarien, Maßnahmenplan", "4"),
            ("Beteiligungsmodelle, Entscheidung, Integration", "5"), ("Vergleich, Holding-Dashboard, Abschlussbericht", "5"),
@@ -148,7 +148,7 @@ def seite():
     bereich = st.selectbox("Bereich", BEREICHE, key=S + "bereich")
     {"Übersicht": _uebersicht, "Stammdaten (Stufe 1)": _stufe1, "Vorqualifizierung (Stufe 2)": _stufe2,
      "Vertraulichkeit & Unterlagen (Stufe 3)": _stufe3, "Finanzen (Stufe 4)": _finanzen,
-     "Detailprüfung (Stufe 4)": _stufe4, "Bereinigung E1–E6": _bereinigung,
+     "Detailprüfung (Stufe 4)": _stufe4, "Inhaber & Organisation": _organisation, "Bereinigung E1–E6": _bereinigung,
      "Anlagen & Investitionsstau": _anlagen, "Besichtigung (Stufe 5)": _besichtigung,
      "Inhaber-Fragebogen": _fragebogen,
      "Rückfragen": _rueckfragen, "Stufen & Freigaben": _freigaben, "Bewertungsteil 🔒": _bewertungsteil,
@@ -314,6 +314,27 @@ def _zielprofil_form(p, darf):
         ko = st.text_area("Ausschlusskriterien (eines je Zeile)", "\n".join(zp["ausschlusskriterien"]), disabled=not darf)
         gew3 = st.checkbox("Ø3J der Kennzahlen gewichtet (1/2/3, neuestes Jahr = 3)", bool(zp.get("gewichtung_3j")),
                            disabled=not darf)
+        from handwerk import organisation as O
+        an = O.annahmen(p)
+        with st.expander("Annahmen Inhaberabhängigkeit und Führung (Vorgaben ohne Quelle)"):
+            st.caption("Gewichte des Index (5.8), Abwanderungsfaktoren der Ausfallsimulation, Lohnnebenkosten und "
+                       "Recruiting (5.9). Interimskosten je Monat haben keine Vorgabe – ohne Eingabe bleibt das "
+                       "Kosten-Risiko „nicht berechenbar“.")
+            cols = st.columns(3)
+            gew = {k: cols[i % 3].number_input(f"Gewicht {O.KOMPONENTEN[k]}", 0.0, 100.0,
+                                               float(an["inhaber_gewichte"][k]), 1.0, disabled=not darf, key=S + "an_g_" + k)
+                   for i, k in enumerate(O.KOMPONENTEN)}
+            cols = st.columns(3)
+            abw = {d: cols[i % 3].number_input(f"Abwanderung {d} %", 0.0, 100.0, float(an["abwanderung_pct"][d]), 1.0,
+                                               disabled=not darf, key=S + "an_a_" + d)
+                   for i, d in enumerate(O.DAUERN)}
+            c1, c2, c3 = st.columns(3)
+            lnk = c1.number_input("Lohnnebenkosten %", 0.0, 100.0, float(an["lohnnebenkosten_pct"]), 1.0, disabled=not darf)
+            rec = c2.number_input("Recruiting % Jahresgehalt", 0.0, 100.0, float(an["recruiting_pct"]), 1.0,
+                                  disabled=not darf)
+            interim = c3.text_input("Interimskosten €/Monat (leer = keine Angabe)",
+                                    "" if an["interim_monatskosten"] is None else f"{an['interim_monatskosten']:.0f}",
+                                    disabled=not darf)
         vier = st.checkbox("Vier-Augen-Prinzip bei Freigaben", p.get("vier_augen", True), disabled=not darf,
                            help="Ausschalten nur im Einzelbetrieb – wird bei jeder Freigabe vermerkt.")
         rollen_df = pd.DataFrame([{"Benutzer": b, "Rollen": ", ".join(r)} for b, r in (p.get("rollen") or {}).items()]
@@ -334,7 +355,9 @@ def _zielprofil_form(p, darf):
                        "max_entfernung_km": km, "umsatz_min": umin, "umsatz_max": umax, "ma_min": mmin,
                        "ma_max": mmax, "ebit_marge_min": marge, "ek_quote_min": ek,
                        "nettoverschuldung_max_x_ebitda": nv, "aufnahmeformen": formen, "gewichtung_3j": gew3,
-                       "ausschlusskriterien": [x.strip() for x in ko.splitlines() if x.strip()]})
+                       "ausschlusskriterien": [x.strip() for x in ko.splitlines() if x.strip()],
+                       "inhaber_gewichte": gew, "abwanderung_pct": abw, "lohnnebenkosten_pct": lnk,
+                       "recruiting_pct": rec, "interim_monatskosten": W.parse_zahl(interim) if interim.strip() else None})
             _ss()[S + "verbund_datei"] = None
             st.success("Zielprofil übernommen – zum Aufbewahren die Profil-Datei erzeugen und herunterladen.")
 
@@ -386,6 +409,10 @@ def _eingabe(f, wo, key, darf):
         opts = _optionen(f)
         return st.multiselect(lab, opts, [x for x in (w or []) if x in opts], key=key, disabled=not darf,
                               label_visibility="collapsed")
+    if typ == "aufgabe":                    # strukturiert, nur ueber die Aufgabenmatrix (handwerk_organisation_ui)
+        st.caption(f"{W.anzeige(wo, 'noch nicht erfasst')} – bearbeiten im Bereich „Inhaber & Organisation“ → "
+                   "Aufgabenmatrix.")
+        return None
     if typ == "liste":
         spalten = K.spalten_fuer_liste(f)
         if isinstance(w, str):
@@ -400,6 +427,8 @@ def _eingabe(f, wo, key, darf):
 def _roh_zu_wert(f, roh, alt_wo):
     """(wert|None, fehler|None). None = leer."""
     typ = f["antworttyp"]
+    if typ == "aufgabe":                    # unveraendert lassen (Status/Herkunft koennen sich aendern)
+        return ((alt_wo or {}).get("wert") if (alt_wo or {}).get("status") == "erfasst" else None), None
     if roh is None:
         return None, None
     if typ in ("zahl", "betrag", "prozent", "jahr"):
@@ -571,7 +600,13 @@ def _pruef_karten(a):
     from handwerk import finanzen as F
     from handwerk import kennzahlen as KZ
     from handwerk import normalisierung as N
+    from handwerk import organisation as O
     karten = []
+    ix = O.index(a, _profil())
+    if ix["wert"] is not None:
+        karten.append(_karte("Inhaberabhängigkeit", f"{ix['wert']:.0f} / 100",
+                             ix["einstufung"] + (" · vorläufig" if ix["vorlaeufig"] else ""),
+                             "warn" if ix["wert"] > 60 else ""))
     js = F.jahre(a)
     if js and N.liste(a):
         e4 = N.wasserfall(a, js[-1])["stufen"]["E4"]
@@ -668,6 +703,11 @@ def _finanzen(a):
 def _stufe4(a):
     import handwerk_finanzen_ui as FU
     FU.detailpruefung(a)
+
+
+def _organisation(a):
+    import handwerk_organisation_ui as OU
+    OU.seite(a)
 
 
 def _bereinigung(a):

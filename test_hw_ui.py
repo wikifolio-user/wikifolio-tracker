@@ -142,6 +142,41 @@ class Oberflaeche(unittest.TestCase):
         self.assertFalse(at.exception)
         self.assertTrue(any("Kaufpreisbasis" in str(m.value) for m in at.markdown))
 
+    def test_organisation_rundgang(self):
+        """Etappe 3a: Inhaber & Organisation mit der Demo-Akte; unveraendertes Speichern aendert nichts."""
+        import handwerk_organisation_ui as OU
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Inhaber & Organisation").run()
+        for t in OU.TEILE:
+            at.radio(key="hw_org_teil").set_value(t).run()
+            self.assertFalse(at.exception, t)
+            self.assertFalse(at.error, t)
+        akte = at.session_state["hw_akte"]
+        vorher = len(akte["audit"])
+        aufgabe = dict(akte["antworten"]["INH-A01"]["wert"])
+        at.radio(key="hw_org_teil").set_value("Aufgabenmatrix").run()
+        [b for b in at.button if b.label == "💾 Aufgabenmatrix übernehmen"][0].click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        at.radio(key="hw_org_teil").set_value("Führungsebene").run()
+        [b for b in at.button if b.label == "💾 Führungsebene übernehmen"][0].click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(len(at.session_state["hw_akte"]["audit"]), vorher)
+        # Detailpruefung Inhaberabhaengigkeit: Aufgaben bleiben strukturiert
+        at.selectbox(key="hw_bereich").set_value("Detailprüfung (Stufe 4)").run()
+        at.selectbox(key="hw_s4_modul").set_value("Inhaberabhängigkeit").run()
+        [b for b in at.button if b.label == "💾 Antworten übernehmen"][0].click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state["hw_akte"]["antworten"]["INH-A01"]["wert"], aufgabe)
+        # Interview: Regeln W-01 ... W-08 mit Rueckfrage-Knopf
+        at.selectbox(key="hw_bereich").set_value("Besichtigung (Stufe 5)").run()
+        at.radio(key="hw_bes_teil").set_value("Interviews & weitere Fragen").run()
+        self.assertFalse(at.exception)
+        at.button(key="hw_rg_W-02_0").click().run()
+        self.assertIn("W-02", [r.get("regel") for r in at.session_state["hw_akte"]["rueckfragen"]])
+
     def test_finanzen_ohne_daten(self):
         import handwerk_finanzen_ui as FU
         at = AppTest.from_function(_app, default_timeout=60).run()

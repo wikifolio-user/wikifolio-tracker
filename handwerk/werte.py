@@ -119,6 +119,10 @@ def anzeige(wo, leer_text="—"):
     w = wo.get("wert")
     if isinstance(w, bool):
         return "ja" if w else "nein"
+    if isinstance(w, dict) and "ausfuehrend" in w:                     # Aufgabe der Inhabermatrix
+        return (f"{w['ausfuehrend']}; Vertretung: {w.get('vertretung') or 'keine'}"
+                + (f" (bis {w['vertretung_bis']})" if w.get("vertretung_bis") else "")
+                + f"; dokumentiert: {w.get('dokumentiert', '?')}")
     if isinstance(w, list):
         if w and isinstance(w[0], dict):
             return f"{len(w)} Zeile(n)"

@@ -163,6 +163,18 @@ Abweichung = |Vergleichswert − Bezugswert| ÷ Bezugswert; genau auf der Schwel
 Treffer. Fehlen Daten, wird die Regel als „nicht prüfbar“ mit Grund gelistet. Freigabe von
 Stufe 4 setzt voraus, dass zu jeder ausgelösten Regel eine Rückfrage angelegt ist.
 
+Umgesetzt in Etappe 3a: W-01 … W-08 (Stufe 5). Sie werden erst geprüft, wenn das Inhaberinterview
+begonnen hat (mindestens eine INT-Antwort); vorher sind sie „nicht prüfbar“. „Leer“ heißt: nicht
+als Wert erfasst. Abweichungen von 03 · 3.6, weil Vergleichsdaten fehlen:
+W-01 löst aus, wenn INH-12 leer ist oder die beste Vertretungsnote FUE-04 < 3 ist (die genannte
+Person wird nicht per Name abgeglichen). W-05 nutzt statt einer Gewerkeschwelle für das
+Fahrzeugalter (nicht hinterlegt) BES-13 oder überfällige Anlagen aus dem Anlagenverzeichnis.
+W-08 vergleicht die Materialquote des letzten Jahres mit dem Mittel der eigenen Vorjahre
+(> 5 Prozentpunkte, mindestens 3 Jahre); Branchenwerte und Bargeldquote liegen nicht vor. W-08
+erzeugt nur einen internen Prüfhinweis (Empfänger „intern“), nie eine Frage an den Inhaber.
+Freigabe von Stufe 5 setzt voraus, dass zu jeder ausgelösten Regel W-01 … W-08 eine Rückfrage
+angelegt ist. W-14 … W-16 folgen mit dem Scoring (Etappe 3c).
+
 ## 6.6 Datenqualität und „NICHT ABSCHLIESSEND BEWERTBAR“
 
 ```

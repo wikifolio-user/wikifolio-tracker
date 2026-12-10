@@ -292,22 +292,28 @@ class Liquiditaet(unittest.TestCase):
         self.assertEqual(len(lw["fehlt"]), 3)
 
 
+def _s4(erg):
+    """Nur die Finanzregeln der Stufe 4 (W-10 ... W-13)."""
+    return {"treffer": [t for t in erg["treffer"] if R.STUFE[t["regel"]] == 4],
+            "nicht_pruefbar": [x for x in erg["nicht_pruefbar"] if R.STUFE[x[:4]] == 4]}
+
+
 class Regeln(unittest.TestCase):                             # T-REG: je Regel ausloesend und nicht ausloesend
     def test_demo_nur_w10_2023(self):
-        erg = R.pruefen(DEMO.demo_akte())
+        erg = _s4(R.pruefen(DEMO.demo_akte()))
         self.assertEqual([(t["regel"], t["text"][:4]) for t in erg["treffer"]], [("W-10", "2023")])
         self.assertEqual(erg["nicht_pruefbar"], [])
 
     def test_leere_akte_nicht_pruefbar(self):
         erg = R.pruefen(_leer())
         self.assertEqual(erg["treffer"], [])
-        self.assertEqual(len(erg["nicht_pruefbar"]), 4)
+        self.assertEqual(len(_s4(erg)["nicht_pruefbar"]), 4)
 
     def test_w11_w13(self):
         a = DEMO.demo_akte()
         _setze(a, 2024, personalaufwand=1_800_000)              # Σ AG-Kosten 1.448.000 -> 19,6 % Abweichung
         P.antwort_setzen(a, "STA-14", W.wert(30, herkunft="aussage_inhaber"), nutzer="t")
-        regeln = {t["regel"] for t in R.pruefen(a)["treffer"]}
+        regeln = {t["regel"] for t in _s4(R.pruefen(a))["treffer"]}
         self.assertEqual(regeln, {"W-10", "W-11", "W-13"})
 
     def test_w11_grenze(self):
@@ -329,9 +335,9 @@ class Regeln(unittest.TestCase):                             # T-REG: je Regel a
     def test_stufe4_kriterien(self):
         a = DEMO.demo_akte()
         self.assertIn("1 Prüfregel-Treffer ohne Rückfrage (Bereich Finanzen → Prüfregeln).", P.offene_kriterien(a, 4))
-        t = R.offene_treffer(a)[0]
+        t = R.offene_treffer(a, 4)[0]
         P.rueckfrage_anlegen(a, t["rueckfrage"], regel=t["regel"], nutzer="t")
-        self.assertEqual(R.offene_treffer(a), [])
+        self.assertEqual(R.offene_treffer(a, 4), [])
         self.assertEqual(P.offene_kriterien(a, 4), [])
         self.assertIn("Es ist noch kein Geschäftsjahr mit Umsatz und EBIT erfasst (Bereich Finanzen).",
                       P.offene_kriterien(_leer(), 4))

@@ -10,8 +10,11 @@ Etappe 2a (Finanzen) umgesetzt: Jahresabschluss-Import über `bilanz_import`, BW
 Kennzahlen 5.2, Working Capital, „profitabel, aber illiquide“, Prüfregeln W-10…W-13, Stufe 4 bearbeitbar.
 Etappe 2b umgesetzt: Bereinigung E1–E6 mit Wasserfall und Doppelzählungsprüfung, Anlagenverzeichnis mit
 Investitionsstau 12/24/36/60 Monate, Besichtigungs- und Baustellenbogen mit Fotos (ohne EXIF, verschlüsselt in der
-Akte), Stufe 5 bearbeitbar. Code: [`handwerk/`](../../handwerk), [`handwerk_ui.py`](../../handwerk_ui.py),
-[`handwerk_finanzen_ui.py`](../../handwerk_finanzen_ui.py) und [`handwerk_pruefung_ui.py`](../../handwerk_pruefung_ui.py). Was in welcher Etappe folgt, steht
+Akte), Stufe 5 bearbeitbar. Etappe 3a umgesetzt: Aufgabenmatrix, Inhaberabhängigkeitsindex, Ausfallsimulation,
+zweite Führungsebene mit Führungsbedarf, Kunden, Auftragsbestand, Projekte, Gewährleistungskataster,
+Rückfrage-Regeln W-01 … W-08. Code: [`handwerk/`](../../handwerk), [`handwerk_ui.py`](../../handwerk_ui.py),
+[`handwerk_finanzen_ui.py`](../../handwerk_finanzen_ui.py), [`handwerk_pruefung_ui.py`](../../handwerk_pruefung_ui.py) und
+[`handwerk_organisation_ui.py`](../../handwerk_organisation_ui.py). Was in welcher Etappe folgt, steht
 in [10 Implementierungsplan](10_implementierungsplan.md).
 
 ## Festgelegte Rahmenbedingungen (Entscheidung des Auftraggebers, 10.12.2026)
