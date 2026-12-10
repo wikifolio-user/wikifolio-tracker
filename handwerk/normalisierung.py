@@ -144,13 +144,43 @@ def anlegen(a, b, *, nutzer, rolle=""):
     audit.anhaengen(a["audit"], nutzer=nutzer, rolle=rolle, objekt=f"bereinigung/{b['id']}", aktion="angelegt",
                     neu={k: b[k] for k in ("art", "jahr", "betrag", "stufe", "wirkt_auf", "posten")},
                     begruendung=b["begruendung"])
-    _beruehrt(a, nutzer, rolle)
+    _beruehrt(a, nutzer, rolle, b["art"])
     return b
 
 
-def _beruehrt(a, nutzer, rolle):
+def _beruehrt(a, nutzer, rolle, art=None):
     from handwerk import prozess as P
     P._beruehrt(a, 4, nutzer, rolle, "Bereinigung")
+    if art:
+        _frage_abgleichen(a, art, nutzer, rolle)
+
+
+SYNC_BELEG = "aus Bereinigungen"
+
+
+def _frage_abgleichen(a, art, nutzer, rolle):
+    """Die Katalogfrage gleicher Kennung (NOR-01 ... NOR-30, Stufe 6) zeigt die Summe der nachhaltigen bzw. sonst der
+    juengsten Bereinigungen dieser Art (berechnet). Eigene Antworten werden nicht ueberschrieben."""
+    from handwerk import kataloge as K
+    from handwerk import prozess as P
+    if art not in K.fragen_nach_id():
+        return
+    alt = a["antworten"].get(art)
+    eigen = alt and not (alt.get("herkunft") == "berechnet" and str(alt.get("beleg", "")).startswith(SYNC_BELEG))
+    if eigen:
+        return
+    bs = [b for b in liste(a) if b["art"] == art]
+    nh = [b for b in bs if b["jahr"] == "nachhaltig"]
+    if not nh and bs:
+        j = max(b["jahr"] for b in bs)
+        nh = [b for b in bs if b["jahr"] == j]
+    if not nh:
+        if alt:
+            P.antwort_loeschen(a, art, nutzer=nutzer, rolle=rolle, begruendung="Bereinigung entfernt")
+        return
+    w = W.wert(sum(b["betrag"] for b in nh), herkunft="berechnet",
+               beleg=f"{SYNC_BELEG} {', '.join(b['id'] for b in nh)}", von=nutzer)
+    P.antwort_setzen(a, art, w, nutzer=nutzer, rolle=rolle)
 
 
 def entfernen(a, bid, *, nutzer, rolle="", begruendung=""):
@@ -162,7 +192,7 @@ def entfernen(a, bid, *, nutzer, rolle="", begruendung=""):
             audit.anhaengen(a["audit"], nutzer=nutzer, rolle=rolle, objekt=f"bereinigung/{bid}", aktion="gelöscht",
                             alt={k: b.get(k) for k in ("art", "jahr", "betrag", "stufe", "wirkt_auf")},
                             begruendung=begruendung)
-            _beruehrt(a, nutzer, rolle)
+            _beruehrt(a, nutzer, rolle, b["art"])
             return True
     return False
 

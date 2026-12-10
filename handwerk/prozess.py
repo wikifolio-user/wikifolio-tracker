@@ -37,7 +37,7 @@ STUFEN_ROLLEN = {
     9: (("integration",), ("gf",), "5"),
     10: (("bm", "finanz"), ("gf",), "6"),
 }
-UMGESETZT_BIS = 5                   # Etappe 1: Stufen 1-3, Etappe 2a: Stufe 4, Etappe 2b: Stufe 5
+UMGESETZT_BIS = 6                   # Etappe 1: Stufen 1-3, 2a: Stufe 4, 2b: Stufe 5, 3b: Stufe 6
 DOK_STATUS = ("Nicht angefordert", "Angefordert", "Eingegangen", "Unvollständig", "In Prüfung", "Geprüft",
               "Auffällig", "Veraltet", "Nicht verfügbar", "Nicht erforderlich")
 DATEI_TYPEN = {".pdf", ".xlsx", ".xls", ".csv", ".png", ".jpg", ".jpeg", ".txt"}
@@ -132,6 +132,9 @@ def offene_kriterien(a, stufe):
         n = len(R.offene_treffer(a, 5))
         if n:
             offen.append(f"{n} Rückfrage-Regel(n) W-01 … W-08 ohne Rückfrage (Bereich Besichtigung → Interviews).")
+    if stufe == 6:
+        from handwerk import bewertung as BW
+        offen += BW.offene_kriterien(a)
     return offen
 
 

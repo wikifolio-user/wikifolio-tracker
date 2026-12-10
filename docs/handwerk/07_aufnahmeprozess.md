@@ -42,6 +42,13 @@ ein vollständiger und unterschriebener Baustellenbogen vorliegt (BAU-Fragen wer
 dokumentierte Mangel mit Priorität „hoch“ eine Kostenschätzung hat. Dokumentierte Mängel brauchen ein Foto oder einen
 Beleg; subjektive Eindrücke werden getrennt geführt.
 
+**Umsetzung Stufe 6 (Etappe 3b):** Freigabe erst, wenn alle Pflichtfragen S6 erledigt sind, der Bewertungsteil
+berechnet ist (Status im Prüfteil, ohne Beträge), mindestens zwei Bewertungsverfahren ein Ergebnis haben, der
+Kapitalbedarf mit mindestens einer Kaufpreiszahlung erfasst ist, ein Grenzpreis vorliegt und die Bereinigungen keine
+Doppelzählung enthalten. Die AWH-Struktur trägt den Hinweis „nicht verifiziert“, bis sie mit Quelle bestätigt ist.
+Szenarien sind erst ab Etappe 4 Kriterium. Freigabe durch Beteiligungsmanager und Finanzanalyst im
+Vier-Augen-Prinzip (einreichende und freigebende Person verschieden).
+
 ## 7.3 Zielprofil und Vorqualifizierung (Stufe 2)
 
 Das Zielprofil liegt in der Verbundprofil-Datei (siehe [02](02_datenmodell.md)).

@@ -205,6 +205,48 @@ die Bedingung erfüllt ist (Bisektion, deterministisch).
 Kaufpreisvorstellung (STA-23) > Grenzpreis → Hinweis „Preis über Grenzpreis“ und
 Kriterium PRE-01 = 0.
 
+### 5.7.1 Festlegungen der Umsetzung (Etappe 3b, `handwerk/bewertung.py`, `handwerk_bewertung_ui.py`)
+
+- **Ablage:** Parameter, Planung, Vergleichstransaktionen, Zeit- und Liquidationswerte, Brückenpositionen und
+  Zahlungsplan liegen im Bewertungsteil (zweites Passwort, 09). Der Prüfteil erhält nur einen Status ohne Beträge
+  (berechnete Verfahren, Kapitalbedarf erfasst, Grenzpreis berechnet, Ergebnis der Finanzierungsprüfung).
+- **Keine erfundenen Parameter:** Basiszins, Marktrisikoprämie, Beta, Zuschläge, Wachstum, Steuersatz, WACC,
+  AWH-Parameter, Bear-Abschlag und Finanzierungsbedingungen haben keine Vorgabe; jede Zahl braucht eine Quelle.
+  Fehlt ein Parameter, zeigt das Verfahren „nicht berechenbar“ mit der Liste der fehlenden Angaben. Vorgaben gibt
+  es nur, wo die Spezifikation sie nennt: DSCR-Minimum 1,3, Synergieanteil 0 %, Liquiditätsreserve 2 Monatskosten.
+  Abweichend von 5.4.1 liegen die AWH-Parameter daher nicht vorbelegt im Verbundprofil, sondern leer im
+  Bewertungsteil; „nicht verifiziert“ gilt, bis Beteiligungsmanager oder Finanzanalyst sie mit Quelle bestätigt.
+- **Spanne:** Jeder Spannen-Parameter hat die Spalten niedrig / mittel / hoch (= Wert für den niedrigen, mittleren,
+  hohen Unternehmenswert); leere Spalten nehmen „mittel“. Steuersatz und Finanzierungsparameter haben keine Spanne.
+- **Ertragswert:** E4 des Bezugsjahrs (Vorgabe: letztes Jahr) × (1 − s) ÷ (i − g); i ≤ g ist ein Fehler.
+- **AWH-Struktur:** Ø E3 der bis zu drei letzten Jahre mit E3, gleich gewichtet, × (1 − s) ÷ (Basiszins +
+  Risikozuschlag + individuelle Zu-/Abschläge), ohne Wachstum. Gewichtung gegen das Handbuch zu prüfen.
+- **DCF:** nur mit eigener Planung (Jahr, EBIT, AfA, Investitionen, ΔNWC); TV = FCF des letzten Planjahres × (1 + g).
+- **Multiplikator:** min / Median / max der erfassten Vergleichstransaktionen je Basis; EBITDA = E4 + in E4
+  abgezogene Abschreibung (NOR-27-Bedarf, sonst AfA).
+- **Substanzwert / Liquidation:** Schulden = Bilanzsumme − Eigenkapital des letzten Abschlusses; Substanz ohne
+  Spanne. Liquidationswert über einem Fortführungswert → Hinweis.
+- **Brücke:** automatisch Nettofinanzverschuldung (Bankverbindlichkeiten − liquide Mittel), Gesellschafterdarlehen
+  ohne Rangrücktritt (FIN-08), Gewährleistungskataster (−max / −wahrscheinlich / −min; entfällt, wenn NOR-17 schon in
+  der Brücke steht) und Bereinigungen mit Ziel Brücke; dazu manuelle Positionen mit Quelle. Investitionsstau steht
+  nicht in der Brücke, sondern im Kapitalbedarf (keine Doppelzählung). Fehlt die Nettofinanzverschuldung, gibt es
+  keinen Eigenkapitalwert.
+- **Kapitalbedarf:** nur Base-Fall (Szenarien folgen in Etappe 4). Zahlungen je Monat (Earn-out nur mit Bedingung,
+  ein-/ausblendbar), Darlehensablösung in Monat 1 (wählbar), Kapitalbedarf-Bereinigungen in Monat 1,
+  Investitionsstau aus dem Anlagenverzeichnis (überfällig + Reparatur in Monat 1, Rest gleichmäßig je
+  12-Monats-Band; entfällt bei einer NOR-15-Bereinigung mit Ziel Kapitalbedarf), einmalige Führungskosten (5.9.1) in
+  Monat 1, Reserve × Monatskosten ((Umsatz − EBIT) ÷ 12) in Monat 1, abzüglich operativem Cashflow ÷ 12 je Monat
+  (fehlt er, Hinweis „Bedarf eher zu hoch“). Spitze = höchster kumulierter Bedarf.
+- **Grenzpreis:** EK-Wert des Leitverfahrens (wählbar, Vorgabe Ertragswert; mittlerer Fall) + Synergieanteil ×
+  (Ertragswert E5 − Ertragswert E4) − Aufnahmekosten (Transaktionskosten, Bindungsprämien, IT-Migration,
+  Integration aus dem Zahlungsplan + einmalige Führungskosten). DSCR im Bear-Fall = ((E4 + Abschreibung in E4) ×
+  (1 − Bear-Abschlag) − Steuern auf (EBITDA − AfA) − Erhaltungsinvest (NOR-27, sonst AfA)) ÷ (bestehender
+  Kapitaldienst FIN-05/06, außer bei Ablösung, + Annuität des Akquisitionsdarlehens = Preis × FK-Anteil). Unter dem
+  Minimum wird per Bisektion bis auf 1 € gesenkt; reicht auch ein Preis von 0 nicht, heißt das Ergebnis „nicht
+  tragfähig“. Fehlen Finanzierungsparameter: „nicht geprüft“, kein Grenzpreis.
+- **NOR-Pflichtfragen:** Die Fragen NOR-01 … NOR-30 (Stufe 6) zeigen die Summe der nachhaltigen (sonst jüngsten)
+  Bereinigungen gleicher Art mit Herkunft „berechnet“; eine eigene Antwort wird nicht überschrieben.
+
 ## 5.8 Inhaberabhängigkeitsindex 0–100 (Abschnitt 6)
 
 ```

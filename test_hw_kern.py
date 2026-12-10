@@ -106,7 +106,7 @@ class Stufen(unittest.TestCase):
 
     def test_reihenfolge_und_spaetere_stufen(self):
         a = _akte_stufe1_fertig()
-        ok, hind = P.freigabe_moeglich(a, 6)
+        ok, hind = P.freigabe_moeglich(a, 7)
         self.assertFalse(ok)
         self.assertIn("Etappe", hind[0])
         a["stufen"]["3"]["status"] = "zur_freigabe"
