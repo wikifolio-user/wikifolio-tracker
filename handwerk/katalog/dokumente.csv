@@ -1,0 +1,86 @@
+﻿id;kategorie;dokument;anfordern_ab_stufe;relevanz;kriterien;personenbezug
+D-F01;Finanzunterlagen;Jahresabschlüsse der letzten 3–5 Jahre (möglichst länger);3;alle;"ERT-01;LIQ-02";nein
+D-F02;Finanzunterlagen;Aktuelle BWA;3;alle;LIQ-07;nein
+D-F03;Finanzunterlagen;Monatliche BWA der letzten 36 Monate;4;alle;"LIQ-07;ERT-02";nein
+D-F04;Finanzunterlagen;Summen- und Saldenlisten;4;alle;LIQ-01;nein
+D-F05;Finanzunterlagen;Gewinn- und Verlustrechnungen;3;alle;ERT-01;nein
+D-F06;Finanzunterlagen;Bilanzen;3;bilanzierend;LIQ-02;nein
+D-F07;Finanzunterlagen;Einnahmenüberschussrechnungen;3;nicht bilanzierend;ERT-01;nein
+D-F08;Finanzunterlagen;Anlagenverzeichnisse;4;alle;ANL-01;nein
+D-F09;Finanzunterlagen;Debitorenlisten;4;alle;"LIQ-05;KUN-04";nein
+D-F10;Finanzunterlagen;Kreditorenlisten;4;alle;LIQ-06;nein
+D-F11;Finanzunterlagen;Offene-Posten-Listen;4;alle;LIQ-05;nein
+D-F12;Finanzunterlagen;Übersicht Bankverbindlichkeiten;4;alle;LIQ-01;nein
+D-F13;Finanzunterlagen;Darlehensverträge;4;alle;"LIQ-01;REC-01";nein
+D-F14;Finanzunterlagen;Leasingverträge;4;alle;LIQ-01;nein
+D-F15;Finanzunterlagen;Kontokorrentvereinbarungen;4;alle;LIQ-06;nein
+D-F16;Finanzunterlagen;Liquiditätsplanungen;4;alle;LIQ-06;nein
+D-F17;Finanzunterlagen;Umsatzsteuerunterlagen (Voranmeldungen);4;alle;REC-08;nein
+D-F18;Finanzunterlagen;Steuerbescheide;4;alle;REC-08;nein
+D-F19;Finanzunterlagen;Betriebsprüfungsberichte;4;alle;REC-08;nein
+D-F20;Finanzunterlagen;Rückstellungsübersichten;4;alle;REC-02;nein
+D-F21;Finanzunterlagen;Bürgschaften;4;alle;REC-02;nein
+D-F22;Finanzunterlagen;Eventualverbindlichkeiten;4;alle;REC-02;nein
+D-F23;Finanzunterlagen;Planung laufendes und folgendes Jahr;4;alle;ERT-03;nein
+D-P01;Personalunterlagen;Anonymisierte Mitarbeiterliste;3;alle;"MIT-01;MIT-02";ja (pseudonymisiert)
+D-P02;Personalunterlagen;Organigramm;3;alle;FUE-03;ja (Funktionen)
+D-P03;Personalunterlagen;Arbeitsverträge in erforderlichem Umfang (Muster, Führungskräfte);4;alle;"REC-04;MIT-05";ja
+D-P04;Personalunterlagen;Gehalts- und Lohnstrukturen (aggregiert);4;alle;MIT-08;ja (aggregiert)
+D-P05;Personalunterlagen;Qualifikationsnachweise;4;alle;MIT-01;ja
+D-P06;Personalunterlagen;Meisterbriefe bzw. Befähigungsnachweise der Betriebsleitung;4;alle;"INH-03;REC-01";ja
+D-P07;Personalunterlagen;Ausbildungsnachweise;4;alle;MIT-04;ja
+D-P08;Personalunterlagen;Betriebszugehörigkeiten (in Mitarbeiterliste);4;alle;MIT-03;ja (pseudonymisiert)
+D-P09;Personalunterlagen;Überstundenkonten (Summen);4;alle;MIT-07;ja (aggregiert)
+D-P10;Personalunterlagen;Urlaubsansprüche (Summen);4;alle;MIT-07;ja (aggregiert)
+D-P11;Personalunterlagen;Pensionszusagen und Gutachten;4;alle;LIQ-01;ja
+D-P12;Personalunterlagen;Zusatzleistungen (bAV, Fahrzeuge, Prämien);4;alle;MIT-08;ja (aggregiert)
+D-P13;Personalunterlagen;Fluktuationsstatistik;4;alle;MIT-03;nein (aggregiert)
+D-P14;Personalunterlagen;Krankenstandsstatistik (nur aggregiert);4;alle;MIT-06;nein (aggregiert)
+D-P15;Personalunterlagen;Tarifvereinbarungen bzw. Tarifbindung;4;alle;MIT-08;nein
+D-K01;Kunden- und Auftragsunterlagen;Kundenstruktur;4;alle;KUN-05;nein (Kennungen)
+D-K02;Kunden- und Auftragsunterlagen;Umsatz nach Kundengruppen;4;alle;KUN-05;nein
+D-K03;Kunden- und Auftragsunterlagen;Umsatz der größten Kunden (Top 10, pseudonymisiert);4;alle;"KUN-01;KUN-02";nein
+D-K04;Kunden- und Auftragsunterlagen;Auftragsbestand;4;alle;AUF-01;nein
+D-K05;Kunden- und Auftragsunterlagen;Angebotsbestand;4;alle;AUF-07;nein
+D-K06;Kunden- und Auftragsunterlagen;Rahmenverträge;4;alle;KUN-03;nein
+D-K07;Kunden- und Auftragsunterlagen;Wartungsverträge;4;TGA,WS,DL,KFZ;"ERT-05;KUN-03";nein
+D-K08;Kunden- und Auftragsunterlagen;Serviceverträge;4;TGA,WS,DL,KFZ;ERT-05;nein
+D-K09;Kunden- und Auftragsunterlagen;Liste laufender Projekte;4;BH,AB,TGA,WF;AUF-03;nein
+D-K10;Kunden- und Auftragsunterlagen;Liste abgeschlossener Projekte (24 Monate);4;BH,AB,TGA,WF;AUF-04;nein
+D-K11;Kunden- und Auftragsunterlagen;Projektkalkulationen (wesentliche Projekte);4;BH,AB,TGA,WF;AUF-04;nein
+D-K12;Kunden- und Auftragsunterlagen;Nachkalkulationen;4;BH,AB,TGA,WF;AUF-04;nein
+D-K13;Kunden- und Auftragsunterlagen;Reklamationsliste;4;alle;KUN-07;nein
+D-K14;Kunden- und Auftragsunterlagen;Gewährleistungsverpflichtungen (Kataster);4;BH,AB,TGA,WS,WF;REC-02;nein
+D-K15;Kunden- und Auftragsunterlagen;Vertragsstrafen (vereinbart, gezogen);4;BH,AB,TGA;AUF-03;nein
+D-K16;Kunden- und Auftragsunterlagen;Forderungsausfälle;4;alle;KUN-04;nein
+D-K17;Kunden- und Auftragsunterlagen;Objekt- und Reinigungsverträge;4;DL;KUN-03;nein
+D-K18;Kunden- und Auftragsunterlagen;Filialübersicht mit Umsätzen;4;LM;ERT-01;nein
+D-V01;Vermögensunterlagen;Maschinenliste;4;alle;ANL-02;nein
+D-V02;Vermögensunterlagen;Werkzeugliste (wesentliche Geräte);4;alle;ANL-02;nein
+D-V03;Vermögensunterlagen;Fahrzeugliste;4;alle;ANL-03;nein
+D-V04;Vermögensunterlagen;Lagerbestände und Inventur;4;alle;LIQ-03;nein
+D-V05;Vermögensunterlagen;Immobilienübersicht;4;alle;ANL-05;nein
+D-V06;Vermögensunterlagen;Mietverträge;4;alle;"ANL-05;REC-01";nein
+D-V07;Vermögensunterlagen;Grundbuchauszüge (Grundstücke);4;bei Eigentum;ANL-05;nein
+D-V08;Vermögensunterlagen;Betriebsausstattung;4;alle;ANL-02;nein
+D-V09;Vermögensunterlagen;Softwarelizenzen;4;alle;PRZ-05;nein
+D-V10;Vermögensunterlagen;Eigentumsnachweise (Fahrzeuge, Maschinen);4;alle;ANL-02;nein
+D-V11;Vermögensunterlagen;Wartungsnachweise;4;alle;ANL-02;nein
+D-V12;Vermögensunterlagen;Prüfprotokolle (DGUV, UVV, TÜV);4;alle;"ANL-04;REC-05";nein
+D-R01;Rechtliche Unterlagen;Gesellschaftsvertrag;3;Gesellschaften;REC-01;nein
+D-R02;Rechtliche Unterlagen;Gesellschafterliste;3;GmbH,UG;REC-01;ja (Gesellschafter)
+D-R03;Rechtliche Unterlagen;Handelsregisterauszug;3;eingetragene Unternehmen;REC-01;ja (Organe)
+D-R04;Rechtliche Unterlagen;Eintragung Handwerksrolle bzw. Verzeichnis;3;alle;"REC-01;INH-03";ja (Betriebsleitung)
+D-R05;Rechtliche Unterlagen;Gewerbeanmeldung;3;alle;REC-01;nein
+D-R06;Rechtliche Unterlagen;Genehmigungen (Betrieb, Umwelt);4;AB,WF,KFZ,TGA,LM;REC-01;nein
+D-R07;Rechtliche Unterlagen;Versicherungsverträge;4;alle;REC-06;nein
+D-R08;Rechtliche Unterlagen;Unterlagen zu Rechtsstreitigkeiten;4;alle;REC-03;nein
+D-R09;Rechtliche Unterlagen;Lieferantenverträge (Hauptlieferanten);4;alle;REC-01;nein
+D-R10;Rechtliche Unterlagen;Kooperationsverträge;4;alle;REC-01;nein
+D-R11;Rechtliche Unterlagen;Subunternehmerverträge und Freistellungsbescheinigungen;4;BH,AB,TGA,DL;REC-04;nein
+D-R12;Rechtliche Unterlagen;Datenschutzunterlagen (Verarbeitungsverzeichnis, AV-Verträge);4;alle;REC-07;nein
+D-R13;Rechtliche Unterlagen;Arbeitsschutzdokumentation (Gefährdungsbeurteilungen, Unterweisungen);4;alle;REC-05;nein
+D-R14;Rechtliche Unterlagen;Relevante Zertifizierungen (Fachbetrieb, Hersteller, Schweißen, Kältemittel);4;TGA,WS,WF,KFZ;REC-01;nein
+D-R15;Rechtliche Unterlagen;Installateurverzeichnis-Eintragungen Netzbetreiber/Wasserversorger;4;TGA;REC-01;nein
+D-R16;Rechtliche Unterlagen;Lebensmittelrechtliche Kontrollberichte;4;LM;REC-01;nein
+D-R17;Rechtliche Unterlagen;Vertraulichkeitsvereinbarung (unterzeichnet);3;alle;;nein
