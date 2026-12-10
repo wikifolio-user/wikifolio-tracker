@@ -123,6 +123,10 @@ def neue_akte(name, gewerk, *, aufnahmeform="uebernahme_100", nutzer="", rolle="
         "rueckfragen": [],
         "vorqualifizierung": None,
         "finanzen": {"jahre": {}, "bwa": {}},
+        "bereinigungen": [],
+        "anlagen": [],
+        "besichtigung": {"betrieb": {"datum": "", "pruefer": "", "unterschrieben_von": "", "unterschrieben_am": ""},
+                         "baustellen": [], "beobachtungen": []},
         "bewertung_blob": None,
         "audit": [],
     }
@@ -137,6 +141,10 @@ def migrieren(a):
     if v is None or v > SCHEMA:
         raise AkteFehler(f"Unbekannte Schemaversion {v} – bitte Anwendung aktualisieren.")
     a.setdefault("finanzen", {"jahre": {}, "bwa": {}})       # Etappe 2 (rein additiv, gleiche Schemaversion)
+    a.setdefault("bereinigungen", [])
+    a.setdefault("anlagen", [])
+    a.setdefault("besichtigung", {"betrieb": {"datum": "", "pruefer": "", "unterschrieben_von": "",
+                                              "unterschrieben_am": ""}, "baustellen": [], "beobachtungen": []})
     return a
 
 

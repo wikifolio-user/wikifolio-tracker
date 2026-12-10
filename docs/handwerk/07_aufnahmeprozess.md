@@ -36,6 +36,12 @@ lesbar). Eine Zurückweisung setzt die Stufe mit Begründung auf
 | 9 | Integration | Integrationsmanager | Geschäftsführung Gruppe | Integrationsplan Tag 1 / 30 / 100 Tage / 12 Monate; Zentralisierungsentscheidungen | Tag-1-Checkliste vollständig; Verantwortliche je Schritt |
 | 10 | Laufende Bewertung | Beteiligungsmanager, Finanzanalyst | Geschäftsführung Gruppe (jährlich) | Monatswerte Monitoring; Abweichungen Plan/Ist | Jahresreview; Frühwarnungen bearbeitet |
 
+**Umsetzung Stufe 5 (Etappe 2b):** Freigabe erst, wenn alle Pflichtfragen S5 (ohne BAU-*) erledigt sind, das
+Besichtigungsprotokoll Betrieb mit Name und Datum unterschrieben ist, bei Bau-, Ausbau- und TGA-Gewerken mindestens
+ein vollständiger und unterschriebener Baustellenbogen vorliegt (BAU-Fragen werden je Bogen beantwortet) und jeder
+dokumentierte Mangel mit Priorität „hoch“ eine Kostenschätzung hat. Dokumentierte Mängel brauchen ein Foto oder einen
+Beleg; subjektive Eindrücke werden getrennt geführt.
+
 ## 7.3 Zielprofil und Vorqualifizierung (Stufe 2)
 
 Das Zielprofil liegt in der Verbundprofil-Datei (siehe [02](02_datenmodell.md)).

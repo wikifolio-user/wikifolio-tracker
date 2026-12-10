@@ -101,6 +101,30 @@ fließen nur in den Grenzpreis bzw. die Wertsteigerung ein (5.7, 5.11).
   wiederkehrende Reklamationskosten im Ergebnis.
 - Synergien: in E5/E6, nie zusätzlich im Multiplikator oder Kapitalisierungszins.
 
+### 5.3.1 Festlegungen der Umsetzung (Etappe 2b, `handwerk/normalisierung.py`, `handwerk/anlagen.py`)
+
+- **Eingabe:** Art (NOR-01…NOR-30, KUN-11, SYN-NEG, INT-LFD), Jahr (Geschäftsjahr oder „nachhaltig“), Betrag mit
+  Wirkung auf das Ergebnis (+ erhöht, − senkt), genau eine Stufe, genau ein Ziel, Herkunft, Beleg (Pflicht bei
+  Herkunft „Dokument“), Begründung (Pflicht). Das Vorzeichen wird je Art geprüft (z. B. NOR-06 nur +, NOR-21 nur −).
+  Ziele Brücke/Kapitalbedarf sind nur für NOR-15/16/17 zulässig.
+- **Wasserfall je Jahr:** E1 = EBIT des Jahres (fehlt es, bleibt alles leer – kein Ersatzwert). Es wirken die
+  Bereinigungen des Jahres und die „nachhaltigen“; Brücke/Kapitalbedarf erscheinen getrennt und nie im Ergebnis.
+  Fehlt ein Eingangswert einer Stufe, ist diese und jede folgende Stufe „nicht berechenbar“.
+- **NOR-27:** Eingetragen wird der jährliche Reinvestitionsbedarf (positiv); die Wirkung ist
+  Abschreibungen des Jahres − Bedarf. Ohne Abschreibungen ist E3 nicht berechenbar.
+- **Unternehmerlohn-Ersatz:** Sind Führungskosten NOR-21…23 erfasst, rechnet E4 den in E3 abgezogenen
+  Unternehmerlohn (NOR-01/02, nur negative Beträge) automatisch wieder hinzu (Position „UL-ERSATZ“) – es wirkt nur die
+  Differenz (T-NOR-01).
+- **Doppelzählung:** Gleicher Posten (Freitext, ohne Groß-/Kleinschreibung) in zwei Zielen oder Unternehmerlohn
+  mehrfach für dasselbe Jahr → Erfassung wird abgelehnt. Ohne Postenangabe ist die Prüfung nicht möglich; die
+  Übernahme aus dem Anlagenverzeichnis setzt den Posten „Investitionsstau Anlagen“ automatisch.
+- **Investitionsstau (Anlagen):** Monate bis Ersatz = (Ersatzjahr − Stichtagsjahr) × 12 + (12 − Stichtagsmonat),
+  sonst Restnutzung × 12. Horizonte 12/24/36/60 kumuliert mit Wiederbeschaffungswert; Restnutzung ≤ 0 =
+  überfällig; Reparaturbedarf zählt in allen Horizonten (sofort fällig). Nicht notwendige Anlagen sind
+  Wachstumsinvestitionen und zählen nie im Ersatzbedarf. Anlagen ohne Wiederbeschaffungswert oder ohne
+  Restnutzung/Ersatzjahr werden als „unvollständig“ gelistet und nicht geschätzt. Stichtag = Bewertungsstichtag,
+  sonst heute.
+
 ## 5.4 Bewertungsverfahren (Abschnitt 28)
 
 Für jedes Verfahren werden **niedrig / mittel / hoch** berechnet. Die Spanne

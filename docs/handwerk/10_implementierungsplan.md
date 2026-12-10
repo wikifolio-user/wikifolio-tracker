@@ -27,7 +27,8 @@ Risikotreiber (Finanzen, Inhaber, Bewertung, Red Flags).
 | `handwerk/werte.py` | Wert-Objekt, Herkunft, Status | 1 |
 | `handwerk/prozess.py` | Stufen, Pflichtfelder, Freigaben | 1 |
 | `handwerk/export_inhaber.py` | Fragebogen Excel/PDF, Positivliste | 1 |
-| `handwerk/finanzen.py`, `normalisierung.py`, `kennzahlen.py` | Etappe 2 | 2 |
+| `handwerk/finanzen.py`, `kennzahlen.py`, `regeln.py`, `handwerk_finanzen_ui.py` | Finanzen, Kennzahlen, W-10…W-13 (umgesetzt) | 2a |
+| `handwerk/normalisierung.py`, `anlagen.py`, `besichtigung.py`, `handwerk_pruefung_ui.py` | Bereinigung E1–E6, Anlagen/Investitionsstau, Besichtigung und Baustellenbogen (umgesetzt) | 2b |
 | `handwerk/inhaber.py`, `bewertung.py`, `kapital.py`, `scoring.py`, `redflags.py`, `regeln.py` | Etappe 3 | 3 |
 | `handwerk/szenarien.py`, `synergien.py`, `massnahmen.py` | Etappe 4 | 4 |
 | `handwerk/bericht_pdf.py`, `bericht_excel.py`, `verbund.py` | Etappe 5 | 5 |
