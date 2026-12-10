@@ -15,6 +15,7 @@ from handwerk import werte as W
 
 INHABER_HERKUNFT = {"aussage_inhaber", "dokument"}
 BLATT = "Fragebogen"
+PDF_MAX_ZEICHEN = 600
 SPALTEN = ["ID", "Bereich", "Frage", "Antwortformat", "Ihre Antwort", "Beleg / Dateiname", "Bemerkung"]
 FORMAT = {
     "text": "Text", "zahl": "Zahl", "betrag": "Betrag in €", "prozent": "Prozent (0–100)", "jahr": "Jahr (JJJJ)",
@@ -158,7 +159,10 @@ def pdf(a, stufen, nur_offene=True):
     el.append(Spacer(1, 4 * mm))
     daten = [[p("ID"), p("Frage"), p("Format"), p("Ihre Antwort")]]
     for z in d["fragen"]:
-        daten.append([p(z[0]), p(z[2]), p(z[3]), p(z[4])])
+        vb = str(z[4] or "")
+        if len(vb) > PDF_MAX_ZEICHEN:                  # lange Listen (z. B. Mitarbeiterliste) sprengen die PDF-Seite
+            vb = vb[:PDF_MAX_ZEICHEN].rstrip() + " … (vollständig in der Excel-Datei)"
+        daten.append([p(z[0]), p(z[2]), p(z[3]), p(vb)])
     t = Table(daten, colWidths=[16 * mm, 80 * mm, 40 * mm, 46 * mm], repeatRows=1)
     t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.3, colors.grey), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#DDE7F0"))]))

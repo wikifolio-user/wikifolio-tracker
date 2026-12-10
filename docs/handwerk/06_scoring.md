@@ -155,6 +155,14 @@ W-01 bis W-08 (Rückfragen) stehen in [03 · 3.6](03_fragenkatalog.md). Ergänze
 
 Regeln erzeugen nur **Hinweise und Rückfragen**. Sie ändern keine Werte.
 
+Umgesetzt in Etappe 2a (`handwerk/regeln.py`): W-10 (Schwelle 5 %, je Geschäftsjahr mit
+allen 12 BWA-Monaten), W-11 (10 %, Personalaufwand des letzten Jahres gegen die aktuelle
+Mitarbeiterliste), W-12 (5 % je Kalenderjahr gegen die BWA-Spalte „Umsatz laut
+USt-Voranmeldung“; außerdem Treffer bei FIN-20 = nein), W-13 (Köpfe STA-14 ≠ Zeilen PER-01).
+Abweichung = |Vergleichswert − Bezugswert| ÷ Bezugswert; genau auf der Schwelle ist kein
+Treffer. Fehlen Daten, wird die Regel als „nicht prüfbar“ mit Grund gelistet. Freigabe von
+Stufe 4 setzt voraus, dass zu jeder ausgelösten Regel eine Rückfrage angelegt ist.
+
 ## 6.6 Datenqualität und „NICHT ABSCHLIESSEND BEWERTBAR“
 
 ```

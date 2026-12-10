@@ -122,6 +122,7 @@ def neue_akte(name, gewerk, *, aufnahmeform="uebernahme_100", nutzer="", rolle="
         "dateien": {},
         "rueckfragen": [],
         "vorqualifizierung": None,
+        "finanzen": {"jahre": {}, "bwa": {}},
         "bewertung_blob": None,
         "audit": [],
     }
@@ -135,6 +136,7 @@ def migrieren(a):
     v = a.get("schema_version")
     if v is None or v > SCHEMA:
         raise AkteFehler(f"Unbekannte Schemaversion {v} – bitte Anwendung aktualisieren.")
+    a.setdefault("finanzen", {"jahre": {}, "bwa": {}})       # Etappe 2 (rein additiv, gleiche Schemaversion)
     return a
 
 
@@ -208,6 +210,7 @@ def verbundprofil_standard():
             "nettoverschuldung_max_x_ebitda": 3.5,
             "aufnahmeformen": list(AUFNAHMEFORMEN),
             "invest_max": None,
+            "gewichtung_3j": False,
             "ausschlusskriterien": [
                 "Laufendes Insolvenzverfahren",
                 "Inhaber lehnt jede Übergangsphase ab",

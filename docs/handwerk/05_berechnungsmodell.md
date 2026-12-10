@@ -54,6 +54,24 @@ passen; neue Module liegen unter `handwerk/`.
 Eine **Bewertung** dieser Kennzahlen gegen „branchenüblich“ erfolgt nur, wenn
 Vergleichsdaten mit Quelle hinterlegt sind (siehe 04 · 4.3).
 
+### 5.2.1 Festlegungen der Umsetzung (Etappe 2a, `handwerk/kennzahlen.py`)
+
+Diese Definitionen sind Vorgaben ohne Branchenquelle und im Code getestet (`test_hw_finanzen.py`).
+
+| Begriff | Festlegung |
+|---|---|
+| Gesamtleistung | Umsatz + Bestandsveränderung + aktivierte Eigenleistungen. Die Bestandsveränderung muss erfasst sein (0 eintragen, wenn keine). Aktivierte Eigenleistungen zählen nur, wenn ausgewiesen – das HGB zeigt Nullposten nicht. |
+| EBITDA / EBIT | Fehlt einer der beiden Werte, wird er aus dem anderen ± Abschreibungen berechnet (Herkunft „berechnet“). |
+| Köpfe, produktive FTE, erhaltene Anzahlungen | Für das **letzte** Geschäftsjahr ersatzweise aus STA-14, KPI-01 bzw. WC-05 (mit Hinweis); für Vorjahre nie. |
+| Ø Fahrzeugalter | Mittel (Geschäftsjahr − Baujahr) aus ANL-03, nur letztes Jahr, nur wenn jedes Fahrzeug ein Baujahr hat. |
+| Ø3J | Alle drei Jahre müssen vorliegen; Gewichtung 1/2/3 über `gewichtung_3j` im Verbundprofil. |
+| Working Capital | Vorräte + Forderungen aLuL + noch nicht abgerechnete Leistungen (WC-04, nur letztes Jahr) − Verbindlichkeiten aLuL − erhaltene Anzahlungen. Mehrbedarf bei Wachstum = WC-Quote × geplanter Umsatzzuwachs. |
+| Saisonaler Liquiditätsabschlag | Ø der Monatsendstände (BWA, 12 Monate) − niedrigster Monatsendstand. |
+| Profitabel, aber illiquide | EBIT > 0 **und** mindestens eines: operativer Cashflow < 0; Liquidität 2. Grades (liquide Mittel + Forderungen aLuL) ÷ Verbindlichkeiten bis 1 Jahr < 100 %; negativer Monatsendstand in den letzten 12 BWA-Monaten. Fehlende Daten werden als „nicht geprüft“ genannt. |
+| Nettofinanzverschuldung | Verbindlichkeiten ggü. Kreditinstituten − liquide Mittel (Abschluss, letztes Jahr). |
+| Kapitaldienstdeckung | EBITDA ÷ (Zins + Tilgung laut FIN-05 + Leasingraten p. a. laut FIN-06). Nur mit vollständiger Darlehensliste. |
+| Fälligkeiten | Restschuld der Darlehen mit Laufzeitende in 12/24/36 Monaten ab Bewertungsstichtag (sonst heute). |
+
 ## 5.3 Bereinigungskatalog und Ergebnisstufen E1–E6 (Abschnitt 9)
 
 Jede Bereinigung `B` hat genau **eine** Stufe und genau **ein** Ziel `wirkt_auf`:

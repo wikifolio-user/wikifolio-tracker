@@ -6,7 +6,10 @@ Aufnahme-, Prüf-, Bewertungs- und Beteiligungssystem für Handwerksbetriebe. Es
 **Status:** Etappe 1 (Grundgerüst) umgesetzt: Ansicht „🔧 Handwerksbewertung“, verschlüsselte Akte mit getrenntem
 Bewertungsteil, Audit-Hashkette, Verbundprofil, Stufen 1–3 mit Freigaben, Vorqualifizierung mit vorläufigem Score,
 Unterlagen, Rückfragen, Inhaber-Fragebogen (Excel/PDF, Re-Import) und eine als DEMO gekennzeichnete Muster-Akte.
-Code: [`handwerk/`](../../handwerk) und [`handwerk_ui.py`](../../handwerk_ui.py). Was in welcher Etappe folgt, steht
+Etappe 2a (Finanzen) umgesetzt: Jahresabschluss-Import über `bilanz_import`, BWA-Monatswerte, Finanzierung,
+Kennzahlen 5.2, Working Capital, „profitabel, aber illiquide“, Prüfregeln W-10…W-13, Stufe 4 bearbeitbar.
+Code: [`handwerk/`](../../handwerk), [`handwerk_ui.py`](../../handwerk_ui.py) und
+[`handwerk_finanzen_ui.py`](../../handwerk_finanzen_ui.py). Was in welcher Etappe folgt, steht
 in [10 Implementierungsplan](10_implementierungsplan.md).
 
 ## Festgelegte Rahmenbedingungen (Entscheidung des Auftraggebers, 10.12.2026)

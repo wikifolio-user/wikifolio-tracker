@@ -6,7 +6,8 @@ import unittest
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 DATEIEN = [os.path.join("handwerk", f) for f in sorted(os.listdir(os.path.join(HIER, "handwerk"))) if f.endswith(".py")]
-DATEIEN.append("handwerk_ui.py")
+DATEIEN += ["handwerk_ui.py", "handwerk_finanzen_ui.py",
+            "bilanz_import.py", "bilanz.py"]          # Importer, den handwerk.finanzen fuer Jahresabschluesse nutzt
 VERBOTEN = [r"\bimport requests\b", r"\burllib\b", r"\bhttpx\b", r"https?://", r"\bsocket\b", r"\baiohttp\b",
             r"anthropic|openai|mistral|gemini|groq", r"notify_app_error", r"github_store|gh_write", r"\bki_anbieter\b"]
 

@@ -64,6 +64,55 @@ class Oberflaeche(unittest.TestCase):
         self.assertFalse(at.exception)
         self.assertTrue(at.session_state["hw_datei"].startswith(b"HWAKTE01"))
 
+    def test_finanzen_rundgang(self):
+        import handwerk_finanzen_ui as FU
+        from handwerk import kennzahlen as KZ
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Finanzen (Stufe 4)").run()
+        for t in FU.TEILE:
+            at.radio(key="hw_fin_teil").set_value(t).run()
+            self.assertFalse(at.exception, t)
+            self.assertFalse(at.error, t)
+        at.radio(key="hw_fin_teil").set_value("Kennzahlen").run()
+        for g in KZ.GRUPPEN:
+            at.selectbox(key="hw_kz_gruppe").set_value(g).run()
+            self.assertFalse(at.exception, g)
+        # Pruefregel W-10 (Demo 2023) -> Rueckfrage mit Regelbezug
+        at.radio(key="hw_fin_teil").set_value("Prüfregeln").run()
+        at.button(key="hw_rg_W-10_0").click().run()
+        self.assertFalse(at.exception)
+        self.assertIn("W-10", [r.get("regel") for r in at.session_state["hw_akte"]["rueckfragen"]])
+        # Jahreswerte unveraendert uebernehmen -> keine Fehler, keine Aenderung
+        at.radio(key="hw_fin_teil").set_value("Jahresabschlüsse").run()
+        vorher = len(at.session_state["hw_akte"]["audit"])
+        [b for b in at.button if b.label == "💾 Übernehmen"][0].click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(len(at.session_state["hw_akte"]["audit"]), vorher)
+        # BWA-Editor unveraendert uebernehmen -> keine Aenderung
+        at.radio(key="hw_fin_teil").set_value("BWA (Monate)").run()
+        [b for b in at.button if b.label == "💾 Übernehmen"][0].click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(len(at.session_state["hw_akte"]["audit"]), vorher)
+        at.selectbox(key="hw_bereich").set_value("Detailprüfung (Stufe 4)").run()
+        from handwerk import kataloge as K
+        for m in sorted({f["modul"] for f in K.fragen_fuer(stufe=4)})[:4]:
+            at.selectbox(key="hw_s4_modul").set_value(m).run()
+            self.assertFalse(at.exception, m)
+
+    def test_finanzen_ohne_daten(self):
+        import handwerk_finanzen_ui as FU
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.text_input(key="hw_neu_name").input("Leer GmbH").run()
+        at.button(key="hw_neu_ok").click().run()
+        at.selectbox(key="hw_bereich").set_value("Finanzen (Stufe 4)").run()
+        for t in FU.TEILE:
+            at.radio(key="hw_fin_teil").set_value(t).run()
+            self.assertFalse(at.exception, t)
+            self.assertFalse(at.error, t)
+
     def test_neue_akte(self):
         at = AppTest.from_function(_app, default_timeout=60).run()
         at.text_input(key="hw_neu_name").input("Beispiel Dach GmbH").run()

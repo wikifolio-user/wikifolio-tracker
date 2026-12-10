@@ -4,6 +4,7 @@ import datetime
 
 from handwerk import akte as A
 from handwerk import dokumente as D
+from handwerk import finanzen as F
 from handwerk import prozess as P
 from handwerk import werte as W
 
@@ -49,4 +50,84 @@ def demo_akte(nutzer="demo"):
     P.dokument_setzen(a, "D-F01", status="Eingegangen", nutzer=nutzer, rolle="bm")
     P.rueckfrage_anlegen(a, "Bitte die Wartungsverträge mit Laufzeiten als Liste nachreichen.", an="inhaber",
                          frage_id="KUN-05", nutzer=nutzer, rolle="bm")
+    _demo_finanzen(a, nutzer)
     return a
+
+
+# Erfundene Abschluss- und Betriebsdaten (Demo). 2023 weicht bewusst von der BWA ab (zeigt Regel W-10),
+# Februar 2024 hat einen negativen Kontostand (zeigt "profitabel, aber illiquide").
+_ABSCHLUSS = {
+    2022: dict(umsatz=3_420_000, bestandsveraenderung=15_000, materialaufwand=1_150_000, fremdleistungen=310_000,
+               personalaufwand=1_330_000, kfz_aufwand=120_000, abschreibungen=135_000, ebit=225_000, zinsaufwand=28_000,
+               steuern=60_000, jahresueberschuss=137_000, bilanzsumme=1_900_000, eigenkapital=560_000,
+               vorraete=260_000, forderungen_lul=520_000, liquide_mittel=180_000, verbindlichkeiten_lul=210_000,
+               erhaltene_anzahlungen=90_000, verbindlichkeiten_kurzfristig=520_000, bankverbindlichkeiten=520_000,
+               operativer_cashflow=260_000, investitionen=150_000),
+    2023: dict(umsatz=3_650_000, bestandsveraenderung=-20_000, materialaufwand=1_240_000, fremdleistungen=330_000,
+               personalaufwand=1_390_000, kfz_aufwand=128_000, abschreibungen=140_000, ebit=250_000, zinsaufwand=26_000,
+               steuern=68_000, jahresueberschuss=156_000, bilanzsumme=2_010_000, eigenkapital=630_000,
+               vorraete=275_000, forderungen_lul=560_000, liquide_mittel=150_000, verbindlichkeiten_lul=230_000,
+               erhaltene_anzahlungen=110_000, verbindlichkeiten_kurzfristig=560_000, bankverbindlichkeiten=480_000,
+               operativer_cashflow=240_000, investitionen=170_000),
+    2024: dict(umsatz=3_900_000, bestandsveraenderung=25_000, materialaufwand=1_320_000, fremdleistungen=350_000,
+               personalaufwand=1_450_000, kfz_aufwand=134_000, abschreibungen=145_000, ebit=285_000, zinsaufwand=24_000,
+               steuern=78_000, jahresueberschuss=183_000, bilanzsumme=2_120_000, eigenkapital=700_000,
+               vorraete=290_000, forderungen_lul=610_000, liquide_mittel=120_000, verbindlichkeiten_lul=250_000,
+               erhaltene_anzahlungen=120_000, verbindlichkeiten_kurzfristig=600_000, bankverbindlichkeiten=430_000,
+               operativer_cashflow=255_000, investitionen=160_000,
+               koepfe=28, produktive_fte=21, anwesenheitsstunden_produktiv=33_600, verrechenbare_stunden=26_900,
+               abgerechnete_stunden=24_800, lohnerloese=1_540_000, lohneinzelkosten=1_050_000, angebote_anzahl=610,
+               auftraege_anzahl=340, angebote_wert=6_100_000, auftraege_wert=3_700_000,
+               auftragsbestand_gewichtet=1_350_000, wiederkehrender_umsatz=820_000, wartungsvertraege_bestand=410,
+               wartungsvertraege_kuendigungen=18, fahrzeuge_anzahl=16, azubis=3, abgaenge=2,
+               belegschaft_durchschnitt=27.5),
+}
+_SAISON = (0.75, 0.80, 0.95, 1.05, 1.10, 1.10, 1.05, 0.95, 1.05, 1.10, 1.05, 1.05)
+_BWA_FAKTOR = {2022: 1.0, 2023: 0.93, 2024: 1.01}
+
+
+def _demo_finanzen(a, nutzer):
+    for jahr, werte in _ABSCHLUSS.items():
+        for feld, x in werte.items():
+            F.jahr_wert_setzen(a, jahr, feld, W.wert(float(x), herkunft="dokument", sicherheit="hoch",
+                                                     beleg=f"Jahresabschluss {jahr} (Demo)", von=nutzer),
+                               nutzer=nutzer, rolle="finanz")
+    summe = sum(_SAISON)
+    konto = 160_000.0
+    for jahr, fak in _BWA_FAKTOR.items():
+        u_jahr = _ABSCHLUSS[jahr]["umsatz"] * fak
+        for m, s in enumerate(_SAISON, 1):
+            u = round(u_jahr * s / summe, 2)
+            konto += (s - 1.0) * 180_000 + 2_000
+            k = -25_000.0 if (jahr, m) == (2024, 2) else round(konto, 2)
+            F.bwa_setzen(a, f"{jahr}-{m:02d}", {"umsatz": u, "materialaufwand": round(u * 0.34, 2),
+                                                 "personalaufwand": round(_ABSCHLUSS[jahr]["personalaufwand"] / 12, 2),
+                                                 "kontostand": k, "ust_umsatz": u},
+                         herkunft="dokument", beleg=f"BWA {jahr} (Demo)", nutzer=nutzer, rolle="finanz")
+    doku = "dokument"
+    listen = {
+        "FIN-05": [{"Gläubigerart": "Hausbank", "Restschuld €": "300.000", "Zins %": "3,8", "Tilgung €/Jahr": "60.000",
+                    "Laufzeit bis": "2029-06", "Sicherheiten": "Grundschuld (Demo)", "Change of Control": "ja"},
+                   {"Gläubigerart": "Förderbank", "Restschuld €": "130.000", "Zins %": "1,9",
+                    "Tilgung €/Jahr": "26.000", "Laufzeit bis": "2026-09", "Sicherheiten": "Haftungsfreistellung",
+                    "Change of Control": "nein"}],
+        "FIN-06": [{"Gegenstand": "Transporter (4 Stück)", "Rate €/Monat": "2.400", "Laufzeit bis": "2027-03",
+                    "Restwert €": "36.000"},
+                   {"Gegenstand": "Kehrmaschine", "Rate €/Monat": "350", "Laufzeit bis": "2026-01", "Restwert €": "2.000"}],
+        "FIN-07": [{"Bank": "Hausbank", "Linie €": "250.000", "Ø Ausnutzung €": "60.000", "Max. Ausnutzung €": "190.000",
+                    "Kündbarkeit": "jederzeit"}],
+        "FIN-08": [{"Gesellschafter-Kennung": "G-1", "Höhe €": "80.000", "Rangrücktritt": "ja", "Zins %": "0"}],
+        "PER-01": [{"Kennung": f"MA-{i:02d}", "Funktion": f, "Qualifikation": q, "Vollzeitanteil": "1",
+                    "produktiv": "ja" if p else "nein", "Eintrittsjahr": str(2000 + i % 23), "Altersband": b,
+                    "Arbeitgeberkosten": str(k)}
+                   for i, (f, q, p, b, k) in enumerate(
+                       [("Meister", "Meister", True, "45–54", 78_000)] * 3 + [("Monteur", "Geselle", True, "35–44", 54_000)] * 16
+                       + [("Helfer", "Helfer", True, "25–34", 38_000)] * 2 + [("Azubi", "Azubi", True, "<25", 18_000)] * 3
+                       + [("Büro", "kaufmännisch", False, "45–54", 52_000)] * 3 + [("Kundendienst", "Techniker", True, "55–59", 64_000)], 1)],
+        "ANL-03": [{"Typ": "Transporter", "Baujahr": str(2016 + i % 8), "km": str(40_000 + 9_000 * i), "Antrieb": "Diesel",
+                    "Eigentum/Leasing": "Leasing" if i < 4 else "Eigentum", "TÜV/UVV": "gültig"} for i in range(16)],
+    }
+    for fid, w in listen.items():
+        P.antwort_setzen(a, fid, W.wert(w, herkunft=doku, beleg="Unterlagen Demo", von=nutzer), nutzer=nutzer, rolle="finanz")
+    P.antwort_setzen(a, "FIN-20", W.wert(True, herkunft="aussage_inhaber", von=nutzer), nutzer=nutzer, rolle="finanz")
+    P.antwort_setzen(a, "WC-04", W.wert(85_000.0, herkunft="aussage_inhaber", von=nutzer), nutzer=nutzer, rolle="finanz")
