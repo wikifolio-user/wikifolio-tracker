@@ -117,3 +117,6 @@ erscheinen in der Aufgabenliste der verantwortlichen Rolle.
 - **Monitoring** (Stufe 10): monatliche Erfassung von Umsatz, Ergebnis,
   Liquidität, Auftragsbestand, Personal und Synergien gegen den Plan;
   Frühwarnregeln (z. B. Liquidität < 1 Monatskosten, Abweichung Umsatz > 15 %).
+
+**Umgesetzt in Etappe 3c:** Die Freigabe von Stufe 4 setzt zusätzlich voraus, dass jede ausgelöste Red Flag
+R-01 … R-23 im Register klassifiziert ist (Klasse, Status, Begründung; Bereich „Risiken & Scoring“).

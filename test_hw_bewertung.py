@@ -238,7 +238,7 @@ class StatusUndFreigabe(unittest.TestCase):
         teil["zeitwerte"] = [{"bezeichnung": "Halle", "wert": 300_000.0, "herkunft": "Gutachten"}]
         s = BW.status(a, teil)
         self.assertEqual(set(s), {"verfahren", "kapitalbedarf", "grenzpreis", "finanzierung", "awh_verifiziert",
-                                  "am"})
+                                  "am", "pre_noten", "liquidation_ueber_fortfuehrung"})
         self.assertFalse(any(isinstance(v, float) for v in s.values()))   # keine Betraege im Pruefteil
         a["bewertung_status"] = s
         self.assertEqual(BW.offene_kriterien(a), [])

@@ -130,6 +130,9 @@ def neue_akte(name, gewerk, *, aufnahmeform="uebernahme_100", nutzer="", rolle="
                          "baustellen": [], "beobachtungen": []},
         "bewertung_blob": None,
         "bewertung_status": None,
+        "kriterien": {},
+        "redflags": [],
+        "kultur_aussagen": {},
         "audit": [],
     }
     audit.anhaengen(a["audit"], nutzer=nutzer, rolle=rolle, objekt="akte", aktion="angelegt",
@@ -146,6 +149,9 @@ def migrieren(a):
     a.setdefault("bereinigungen", [])
     a.setdefault("fuehrung", {"rollen": [], "bedarf": []})
     a.setdefault("bewertung_status", None)
+    a.setdefault("kriterien", {})                          # Etappe 3c
+    a.setdefault("redflags", [])
+    a.setdefault("kultur_aussagen", {})
     a.setdefault("anlagen", [])
     a.setdefault("besichtigung", {"betrieb": {"datum": "", "pruefer": "", "unterschrieben_von": "",
                                               "unterschrieben_am": ""}, "baustellen": [], "beobachtungen": []})

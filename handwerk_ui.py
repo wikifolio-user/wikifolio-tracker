@@ -6,7 +6,8 @@ Unterlagenanforderung, Rueckfragen, Fragebogen-Export/-Import fuer den Inhaber, 
 Audit Trail, Demo-Akte. Etappe 2a: Finanzen und Detailpruefung der Stufe 4 (handwerk_finanzen_ui.py).
 Etappe 2b: Bereinigung E1-E6, Anlagen/Investitionsstau, Besichtigung Stufe 5 (handwerk_pruefung_ui.py).
 Etappe 3a: Inhaber & Organisation (handwerk_organisation_ui.py). Etappe 3b: Bewertungsteil mit Verfahren, Bruecke,
-Kapitalbedarf 36 Monate und Grenzpreis, Stufe 6 (handwerk_bewertung_ui.py).
+Kapitalbedarf 36 Monate und Grenzpreis, Stufe 6 (handwerk_bewertung_ui.py). Etappe 3c: Risiken & Scoring mit
+Kriteriennoten, Datenqualitaet, Klassifizierung und Red Flags (handwerk_scoring_ui.py).
 Spaetere Etappen erscheinen als graue Karten "In Etappe n geplant".
 
 DATENSCHUTZ: Kein KI- und kein Netzwerkaufruf. Daten liegen nur verschluesselt in der Datei beim Nutzer und
@@ -35,10 +36,9 @@ AUTOMATISCH = {"VQ-01", "VQ-03"}          # schreibt die Vorqualifizierung
 BEREICHE = ["Übersicht", "Stammdaten (Stufe 1)", "Vorqualifizierung (Stufe 2)",
             "Vertraulichkeit & Unterlagen (Stufe 3)", "Finanzen (Stufe 4)", "Detailprüfung (Stufe 4)",
             "Inhaber & Organisation", "Bereinigung E1–E6", "Anlagen & Investitionsstau", "Besichtigung (Stufe 5)",
-            "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
+            "Risiken & Scoring", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
             "Bewertungsteil 🔒", "Verlauf (Audit)"]
 GEPLANT = [("Personal und Kultur (Auswertung)", "3"),
-           ("Scoring, Datenqualität, Red Flags", "3"),
            ("Recht, Steuern, Versicherungen, Markt", "4"), ("Synergien, Szenarien, Maßnahmenplan", "4"),
            ("Beteiligungsmodelle, Entscheidung, Integration", "5"), ("Vergleich, Holding-Dashboard, Abschlussbericht", "5"),
            ("Monitoring nach Aufnahme", "6")]
@@ -153,7 +153,8 @@ def seite():
      "Detailprüfung (Stufe 4)": _stufe4, "Inhaber & Organisation": _organisation, "Bereinigung E1–E6": _bereinigung,
      "Anlagen & Investitionsstau": _anlagen, "Besichtigung (Stufe 5)": _besichtigung,
      "Inhaber-Fragebogen": _fragebogen,
-     "Rückfragen": _rueckfragen, "Stufen & Freigaben": _freigaben, "Bewertungsteil 🔒": _bewertungsteil,
+     "Rückfragen": _rueckfragen, "Stufen & Freigaben": _freigaben, "Risiken & Scoring": _scoring,
+     "Bewertungsteil 🔒": _bewertungsteil,
      "Verlauf (Audit)": _verlauf}[bereich](a)
 
 
@@ -624,6 +625,18 @@ def _pruef_karten(a):
         karten.append(_karte("Mängel (Besichtigung)", z["je_art"]["dokumentierter_mangel"],
                              f"Priorität hoch: {z['maengel_kosten']['hoch']:,.0f} €".replace(",", "."),
                              "warn" if z["maengel_kosten"]["hoch"] or z["maengel_ohne_kosten"] else ""))
+    from handwerk import scoring as SC
+    sc = SC.bewerten(a, _profil())
+    if sc["score"] is not None:
+        lo, hi = sc["bandbreite"]
+        karten.append(_karte("Score" + (" (vorläufig)" if sc["nicht_abschliessend"] else ""), f"{sc['score']:.0f} / 100",
+                             f"Bandbreite {lo:.0f}–{hi:.0f} · {sc['klasse']}", "warn" if sc["nicht_abschliessend"]
+                             or sc["deckel"] else "ok"))
+    rf = sc["redflags"]
+    if rf["k1_bestaetigt"] or rf["k1_verdacht"] or rf["k2_offen"] or rf["unklassifiziert"]:
+        karten.append(_karte("Red Flags", f"K1 {len(rf['k1_bestaetigt'])} · K2 {len(rf['k2_offen'])}",
+                             f"Verdacht K1 {len(rf['k1_verdacht'])} · nicht klassifiziert {len(rf['unklassifiziert'])}",
+                             "warn"))
     bs = a.get("bewertung_status")
     if bs:                                              # nur Status, Betraege bleiben im Bewertungsteil
         karten.append(_karte("Bewertung (Stufe 6)", f"{len(bs['verfahren'])} Verfahren",
@@ -944,6 +957,11 @@ def _freigaben(a):
                     st.rerun()
             except P.ProzessFehler as e:
                 _fehler(e)
+
+
+def _scoring(a):
+    import handwerk_scoring_ui as SU
+    SU.seite(a)
 
 
 def _bewertungsteil(a):

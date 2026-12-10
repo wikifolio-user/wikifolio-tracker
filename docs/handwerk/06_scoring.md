@@ -173,7 +173,13 @@ W-08 vergleicht die Materialquote des letzten Jahres mit dem Mittel der eigenen 
 (> 5 Prozentpunkte, mindestens 3 Jahre); Branchenwerte und Bargeldquote liegen nicht vor. W-08
 erzeugt nur einen internen Prüfhinweis (Empfänger „intern“), nie eine Frage an den Inhaber.
 Freigabe von Stufe 5 setzt voraus, dass zu jeder ausgelösten Regel W-01 … W-08 eine Rückfrage
-angelegt ist. W-14 … W-16 folgen mit dem Scoring (Etappe 3c).
+angelegt ist.
+
+Umgesetzt in Etappe 3c: W-14 (Vertretung laut Aufgabenmatrix ist die Kennung einer Führungsrolle mit
+Vertretungsnote ≤ 1; Stufe 4), W-15 (Kulturmerkmale KUL-* mit Note 0–5 von Inhaber und Mitarbeitern im
+Kultur-Abgleich unter Besichtigung → Interviews; Mitarbeiter nur aggregiert ohne Namen; Differenz ≥ 2; Stufe 5),
+W-16 (verbindlicher Auftragsbestand AUF-01 > 1,5 × Umsatz des letzten Jahres; der Jahresumsatz dient als
+Näherung der Kapazität 12 Monate, weil keine Kapazitätsplanung vorliegt; Stufe 4).
 
 ## 6.6 Datenqualität und „NICHT ABSCHLIESSEND BEWERTBAR“
 
@@ -208,6 +214,36 @@ Der Score wird trotzdem angezeigt, aber deutlich als vorläufig markiert.
 
 Deckel: bestätigte Klasse 1 → „Nicht geeignet“; offene Klasse 2 → höchstens
 „Aufnahme unter Auflagen prüfen“.
+
+## Umgesetzt in Etappe 3c
+
+Code: [`handwerk/scoring.py`](../../handwerk/scoring.py), [`handwerk/redflags.py`](../../handwerk/redflags.py),
+Oberfläche [`handwerk_scoring_ui.py`](../../handwerk_scoring_ui.py) (Bereich „Risiken & Scoring“).
+
+- **Kriteriennoten:** 31 Kriterien haben eine deterministische Ableitung (ERT-01/02/03/05/06/07/08,
+  LIQ-01…05/07, INH-01/02/06, MIT-01/03, FUE-02/04, KUN-01/02, AUF-01/03, ANL-01/03, REC-02, STR-01/02 aus der
+  Vorqualifizierung, PRE-01/02/05). Die Formel und die Eingangswerte stehen beim Vorschlag. Fehlen Daten, bleibt
+  das Kriterium **unbekannt mit Grund** – es wird nie eine Note erfunden. Für weitere Kriterien
+  (`OFFEN_GRUND`) ist die Ableitung derzeit nicht möglich (Grund wird angezeigt); alle übrigen sind manuell.
+- **Eintrag des Prüfers:** bewertet (Note 0–5, Grundlage = Herkunft, Nachweis, Sicherheit), unbekannt oder
+  n. a.; Begründung immer Pflicht. Weicht die Note vom Vorschlag ab, heißt sie „übersteuert“; das Audit hält
+  alte, neue und automatische Note fest. **n. a.** braucht bei Kriteriengewicht ≥ 2 und in REC, LIQ, INH die
+  Freigabe einer zweiten Person; bis dahin zählt das Kriterium als unbekannt.
+- **PRE-01/02/05** kommen nur als Noten aus dem Bewertungsteil 🔒 (Preis ÷ Grenzpreis, Preis ÷ EK-Wert, DSCR beim
+  angesetzten Preis); Beträge bleiben verschlüsselt. Bei Kooperation ohne Kapital entfällt
+  PRE, KOO zählt mit Gewicht 5.
+- **Gewichte:** Basisgewicht × Clusterfaktor (04 · 4.2), bei Mischbetrieben anteilig nach Umsatzanteilen.
+- **Datenqualität:** w_k ist der Anteil des Kriteriums am Score (Bereichsgewicht × Kriteriengewicht ÷ Summe der
+  Kriteriengewichte im Bereich); q aus der Herkunft der Eingangswerte (bei Ableitungen die schwächste).
+- **Red Flags:** R-01 … R-23 sind Vorschläge; erst mit Klasse, Status und Begründung stehen sie im Register.
+  Klasse 2 braucht eine Maßnahme und gilt erst mit Nachweis als erledigt. R-09/R-13 lassen sich nur mit Nennung
+  eines Fachmanns (Steuerberater, Anwalt) bestätigen. Regelteile, die auf Prüfpunkt-Status (RE-*, ST-*) beruhen
+  (R-02, R-04, R-13, Teile von R-03), sind bis Etappe 4 „nicht prüfbar“; manuelle Erfassung ist jederzeit möglich.
+  R-18 schlägt Klasse 2 vor, wenn der größte Kunde ohne Vertrag ist, sonst Klasse 3.
+- **Teilscores:** Der Risikoscore folgt mit dem Risikoregister in Etappe 4. Der Inhaberabhängigkeitsindex wird
+  nicht invertiert (hoch = abhängig).
+- **Entscheidungsstatus 6.8** folgt mit Stufe 7 (Etappe 5).
+- Alle Schwellen sind Vorgaben ohne Branchenquelle.
 
 ## 6.8 Entscheidungsstatus
 

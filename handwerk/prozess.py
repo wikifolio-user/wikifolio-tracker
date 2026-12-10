@@ -122,16 +122,19 @@ def offene_kriterien(a, stufe):
         from handwerk import regeln as R
         if not any(F.roh(a, j, "umsatz") is not None and F.wert(a, j, "ebit")[0] is not None for j in F.jahre(a)):
             offen.append("Es ist noch kein Geschäftsjahr mit Umsatz und EBIT erfasst (Bereich Finanzen).")
+        from handwerk import redflags as RF
         n = len(R.offene_treffer(a, 4))
         if n:
             offen.append(f"{n} Prüfregel-Treffer ohne Rückfrage (Bereich Finanzen → Prüfregeln).")
+        offen += RF.offene_kriterien(a)
     if stufe == 5:
         from handwerk import besichtigung as B
         from handwerk import regeln as R
         offen += B.offene_kriterien(a)
         n = len(R.offene_treffer(a, 5))
         if n:
-            offen.append(f"{n} Rückfrage-Regel(n) W-01 … W-08 ohne Rückfrage (Bereich Besichtigung → Interviews).")
+            offen.append(f"{n} Rückfrage-Regel(n) W-01 … W-08 bzw. W-15 ohne Rückfrage (Bereich Besichtigung → "
+                         "Interviews).")
     if stufe == 6:
         from handwerk import bewertung as BW
         offen += BW.offene_kriterien(a)

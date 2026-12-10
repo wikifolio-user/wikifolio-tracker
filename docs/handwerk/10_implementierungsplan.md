@@ -31,7 +31,7 @@ Risikotreiber (Finanzen, Inhaber, Bewertung, Red Flags).
 | `handwerk/normalisierung.py`, `anlagen.py`, `besichtigung.py`, `handwerk_pruefung_ui.py` | Bereinigung E1–E6, Anlagen/Investitionsstau, Besichtigung und Baustellenbogen (umgesetzt) | 2b |
 | `handwerk/organisation.py`, `geschaeft.py`, `handwerk_organisation_ui.py` | Aufgabenmatrix, Index, Ausfallsimulation, Führungsebene, Kunden/Aufträge/Projekte/Gewährleistung, W-01 … W-08 (umgesetzt) | 3a |
 | `handwerk/bewertung.py`, `handwerk_bewertung_ui.py` | Bewertungsverfahren mit Spanne, Brücke, Kapitalbedarf 36 Monate (Base), Grenzpreis mit DSCR, Stufe 6 (umgesetzt) | 3b |
-| `handwerk/scoring.py`, `redflags.py`, `regeln.py` | Scoring, Datenqualität, Red Flags, W-14 … W-16 | 3c |
+| `handwerk/scoring.py`, `redflags.py`, `regeln.py` | Scoring, Datenqualität, Red Flags, W-14 … W-16; Oberfläche `handwerk_scoring_ui.py` (umgesetzt) | 3c |
 | `handwerk/szenarien.py`, `synergien.py`, `massnahmen.py` | Etappe 4 | 4 |
 | `handwerk/bericht_pdf.py`, `bericht_excel.py`, `verbund.py` | Etappe 5 | 5 |
 | `handwerk/monitoring.py` | Etappe 6 | 6 |

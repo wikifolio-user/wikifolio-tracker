@@ -403,7 +403,7 @@ def _regeln(a, stufe=4):
 
 
 def regeln_anzeigen(a, stufe):
-    """Treffer der Pruefregeln einer Stufe (4: W-10 … W-13, 5: W-01 … W-08) mit Rueckfrage-Knopf."""
+    """Treffer der Pruefregeln einer Stufe (4: W-10 … W-14, W-16; 5: W-01 … W-08, W-15) mit Rueckfrage-Knopf."""
     darf = _darf()
     st.caption("Die Regeln vergleichen Angaben aus verschiedenen Quellen. Ein Treffer ist ein Hinweis, kein Urteil – "
                "er wird über eine Rückfrage geklärt. Werte werden nie automatisch geändert.")

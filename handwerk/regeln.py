@@ -27,10 +27,16 @@ REGELN = {
     "W-11": "Personalaufwand Abschluss vs. Σ Arbeitgeberkosten der Mitarbeiterliste (PER-01)",
     "W-12": "Umsatz laut BWA vs. Umsatzsteuer-Voranmeldungen (FIN-20)",
     "W-13": "Mitarbeiterzahl (STA-14) vs. Mitarbeiterliste (PER-01)",
+    "W-14": "Aufgabenmatrix nennt eine Vertretung, deren Vertretungsnote (FUE-04 der Rolle) ≤ 1 ist",
+    "W-15": "Inhaber- und Mitarbeiteraussage zum gleichen Kulturmerkmal weichen um ≥ 2 Noten ab",
+    "W-16": "Verbindlicher Auftragsbestand > verfügbare Kapazität × 1,5",
 }
+SCHWELLE_W14 = 1       # Vertretungsnote der genannten Person hoechstens
+SCHWELLE_W15 = 2       # Notendifferenz Inhaber vs. Mitarbeiter
+SCHWELLE_W16 = 1.5     # verbindlicher Bestand ÷ Kapazitaet 12 Monate (= Umsatz des letzten Jahres)
 
 
-STUFE = {**{f"W-0{i}": 5 for i in range(1, 9)}, **{f"W-1{i}": 4 for i in range(4)}}
+STUFE = {**{f"W-0{i}": 5 for i in range(1, 9)}, **{f"W-1{i}": 4 for i in range(5)}, "W-15": 5, "W-16": 4}
 
 
 def _abw(a, b):
@@ -237,7 +243,66 @@ def pruefen(a):
                                       "ruhende Arbeitsverhältnisse).", "an": "inhaber"})
     else:
         ok.append(f"W-13: {len(liste)} Mitarbeiter")
+    _scoring_regeln(a, treffer, ok, offen)
     return {"treffer": treffer, "ok": ok, "nicht_pruefbar": offen}
+
+
+def _scoring_regeln(a, treffer, ok, offen):
+    """W-14 ... W-16 (Etappe 3c)."""
+    from handwerk import geschaeft as G
+    from handwerk import organisation as O
+    # W-14: Vertretung laut Aufgabenmatrix gegen die Vertretungsnote der Fuehrungsrolle mit dieser Kennung
+    rollen = {str(r.get("kennung") or "").strip().upper(): r for r in O.fuehrung(a)["rollen"]}
+    vertretungen = [(f["id"], x["vertretung"].strip().upper()) for f, x, _ in O.matrix(a)
+                    if x and str(x.get("vertretung") or "").strip()]
+    if not vertretungen:
+        offen.append("W-14: braucht Vertretungen in der Aufgabenmatrix.")
+    else:
+        schwach, ohne = [], []
+        for fid, k in vertretungen:
+            r = rollen.get(k)
+            if r is None or r.get("vertretung") is None:
+                ohne.append(f"{fid}→{k}")
+            elif r["vertretung"] <= SCHWELLE_W14:
+                schwach.append(f"{fid}→{k} (Note {r['vertretung']})")
+        if schwach:
+            treffer.append({"regel": "W-14", "text": "Vertretung mit Vertretungsnote ≤ 1: " + ", ".join(schwach) + ".",
+                            "rueckfrage": "Die genannte Vertretung wird als kaum vertretungsfähig eingeschätzt. Wer "
+                                          "übernimmt diese Aufgaben tatsächlich, wenn Sie ausfallen?", "an": "inhaber"})
+        else:
+            ok.append("W-14")
+        if ohne:
+            offen.append("W-14: keine Führungsrolle mit Vertretungsnote für " + ", ".join(ohne) + ".")
+    # W-15: Kulturmerkmale Inhaber vs. Mitarbeiter (Interviews)
+    ka = a.get("kultur_aussagen") or {}
+    paare = [(k, v["inhaber"], v["mitarbeiter"]) for k, v in sorted(ka.items())
+             if v.get("inhaber") is not None and v.get("mitarbeiter") is not None]
+    if not paare:
+        offen.append("W-15: braucht Inhaber- und Mitarbeiteraussagen zum gleichen Kulturmerkmal (Besichtigung → "
+                     "Interviews).")
+    else:
+        ab = [f"{k} (Inhaber {i}, Mitarbeiter {m})" for k, i, m in paare if abs(i - m) >= SCHWELLE_W15]
+        if ab:
+            treffer.append({"regel": "W-15", "text": "Abweichung ≥ 2 Noten: " + ", ".join(ab) + ".",
+                            "rueckfrage": "Zu diesen Punkten schätzen Mitarbeiter die Lage anders ein. Woran machen Sie "
+                                          "Ihre Einschätzung fest (konkrete Beispiele)?", "an": "inhaber"})
+        else:
+            ok.append(f"W-15: {len(paare)} Merkmal(e)")
+    # W-16: verbindlicher Bestand gegen Kapazitaet 12 Monate (= Umsatz des letzten Jahres)
+    au = G.auftragsbestand(a)
+    jahr, umsatz = G.letzter_umsatz(a)
+    if not au["vorhanden"] or not umsatz:
+        offen.append("W-16: braucht den Auftragsbestand (AUF-01) und den Umsatz des letzten Jahres.")
+    else:
+        verb = au["je_klasse"].get("verbindlich") or 0.0
+        if verb > umsatz * SCHWELLE_W16:
+            treffer.append({"regel": "W-16", "text": f"Verbindlicher Bestand {_fmt(verb)} > 1,5 × Jahresumsatz {jahr} "
+                                                     f"({_fmt(umsatz)}).",
+                            "rueckfrage": "Der verbindliche Auftragsbestand übersteigt die Jahresleistung deutlich. Mit "
+                                          "welcher Kapazität (eigene Leute, Subunternehmer) und bis wann wird er "
+                                          "abgearbeitet?", "an": "inhaber"})
+        else:
+            ok.append("W-16")
 
 
 def offene_treffer(a, stufe=None):
