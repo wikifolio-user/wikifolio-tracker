@@ -1,0 +1,49 @@
+# Handwerk Business Assessment System – Spezifikation
+
+Aufnahme-, Prüf-, Bewertungs- und Beteiligungssystem für Handwerksbetriebe. Es wird als Ansicht
+**„🔨 Handwerksbewertung“** in die bestehende Finanz-App (Streamlit) eingebaut.
+
+**Status:** Spezifikation (Etappe 0). Es gibt noch keinen Anwendungscode. Was in welcher Etappe umgesetzt wird, steht
+in [10 Implementierungsplan](10_implementierungsplan.md).
+
+## Festgelegte Rahmenbedingungen (Entscheidung des Auftraggebers, 10.12.2026)
+
+| Thema | Entscheidung | Folge |
+|---|---|---|
+| Plattform | Eigene Ansicht in der bestehenden App | Login, Benutzerverwaltung, Freigaben, PDF-Bausteine und die Bilanzauswertung werden weiterverwendet. Sichtbar für Admin oder per Freigabe. |
+| Speicherung | **Verschlüsselte Aktendatei** je Unternehmen | Auf keinem Server liegen Firmendaten. Die Akte wird mit Passwort verschlüsselt heruntergeladen und zum Weiterarbeiten wieder hochgeladen. Das Verbundprofil ist eine eigene verschlüsselte Datei. |
+| KI | **Keine KI.** Nur Regeln, deterministisch und lokal | Abschnitt 47 wird regelbasiert umgesetzt: Widersprüche, Lücken, Red Flags, Rückfragen, Berichte aus Textbausteinen. Kein Netzwerkaufruf in den Modulen (wird per Test erzwungen). |
+| Inhaber | **Nur intern** | Kein Inhaber-Login. Fragebögen und Unterlagenlisten werden als Excel oder PDF exportiert und ausgefüllt wieder importiert. Der Export enthält nie interne Bewertungen. |
+
+## Dokumente
+
+| Nr. | Dokument | Inhalt |
+|---|---|---|
+| 1 | [Anforderungsspezifikation](01_anforderungen.md) | Ziele, Funktionsumfang je Abschnitt 1–50, Grundsätze, Abgrenzung, ergänzte Aspekte |
+| 2 | [Datenmodell](02_datenmodell.md) | Aktendatei, Verbundprofil, Entitäten, Felder, Herkunftskennzeichnung, Audit Trail |
+| 3 | [Fragenkatalog](03_fragenkatalog.md) + [`katalog/fragen.csv`](../../handwerk/katalog/fragen.csv) | Alle Fragen mit Typ, Stufe, Pflicht, Gewerkefilter und Kriterium |
+| 4 | [Gewerke-Bewertungsmatrix](04_gewerkematrix.md) + [`katalog/gewerke.csv`](../../handwerk/katalog/gewerke.csv) | Geschäftsmodell-Cluster, Gewerke, Kennzahlen, Risiken, Prüfanforderungen, Gewichte |
+| 5 | [Berechnungsmodell](05_berechnungsmodell.md) | Formeln: Kennzahlen, Normalisierung (6 Stufen), Bewertung, Kapitalbedarf, Szenarien, Indizes |
+| 6 | [Scoringmodell](06_scoring.md) + [`katalog/kriterien.csv`](../../handwerk/katalog/kriterien.csv) | 14 Bereiche, Einzelkriterien 0–5, Unbekannt/n.a., Ausschlusskriterien, Klassifizierung |
+| 7 | [Aufnahmeprozess](07_aufnahmeprozess.md) + [`katalog/dokumente.csv`](../../handwerk/katalog/dokumente.csv) | 10 Stufen mit Status, Verantwortlichen, Pflichtfeldern, Freigabekriterien; Dokumentenanforderung |
+| 8 | [Benutzeroberfläche](08_oberflaeche.md) | Navigation, Unternehmensakte, Holding-Dashboard, Vergleich, Berichte |
+| 9 | [Berechtigungen und Sicherheit](09_sicherheit.md) | Rollen, Verschlüsselung, Datenschutz, Audit Trail, Grenzen der Lösung |
+| 10 | [Implementierungsplan](10_implementierungsplan.md) | Etappen mit Umfang, Abhängigkeiten, Kennzeichnung offener Funktionen |
+| 11 | [Test- und Validierungsplan](11_testplan.md) | Rechentests, Golden Cases, Plausibilität, Sicherheit, Oberfläche, fachliche Validierung |
+
+## Grundsätze (gelten für alle Teile)
+
+1. **Herkunft vor Ergebnis.** Jeder Wert trägt eine Herkunft: Dokument, Aussage des Inhabers, Aussage von
+   Mitarbeitern oder Dritten, Beobachtung des Prüfers, Berechnung, Annahme, Prognose oder Verdacht.
+2. **Nichts erfinden.** Fehlende Zahlen, Benchmarks, Multiplikatoren und Quellen werden nicht ergänzt.
+   „Unbekannt“ bleibt unbekannt und senkt die Datenqualität, nie die Strenge.
+3. **Deterministisch rechnen.** Alle finanziellen Berechnungen sind getestete, reine Python-Funktionen ohne
+   Zufall und ohne Netzwerk.
+4. **Ausschlusskriterien schlagen den Score.** Zwingende Aufnahmehindernisse und existenzbedrohende Einzelrisiken
+   werden über dem Score angezeigt und begrenzen das Ergebnis.
+5. **Keine Doppelzählung.** Jede Bereinigung, Verbindlichkeit und Investition wird genau einmal berücksichtigt:
+   entweder im Ergebnis, in der Wertbrücke oder im Kapitalbedarf. Das wird je Posten gekennzeichnet und geprüft.
+6. **Der Mensch entscheidet.** Das System bereitet die Entscheidung vor. Freigaben und Aufnahmeentscheidungen
+   treffen berechtigte Personen, und das wird protokolliert.
+7. **Rechtliche Aussagen sind Prüfhinweise.** Handwerks-, Arbeits-, Steuer- und Gesellschaftsrecht werden als
+   Checklisten geführt. Kritische Punkte verlangen eine Freigabe durch Fachleute (Feld „fachlich bestätigt von“).

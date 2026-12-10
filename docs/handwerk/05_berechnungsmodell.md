@@ -1,0 +1,251 @@
+# 05 – Berechnungsmodell
+
+Alle Berechnungen sind reine, deterministische Funktionen ohne Netzwerk und ohne
+Zufall. Jede Funktion bekommt Wert-Objekte und gibt ein Ergebnis-Objekt zurück:
+`wert`, `status` (`berechnet` / `unbekannt`), `fehlende_eingaben`, `formel`
+(Klartext für den Bericht) und `herkunft = berechnet`. Fehlt eine Eingabe, wird
+**nicht** mit 0 gerechnet, sondern das Ergebnis ist `unbekannt`. Davon gibt es
+eine Ausnahme: In der Szenario- bzw. Bandbreitenrechnung darf der Prüfer eine
+Annahme setzen, die dann mit Herkunft `annahme` sichtbar bleibt.
+
+Vorhandene Funktionen in `bilanz.py`/`firmenwert.py` (Kennzahlen, Ertragswert,
+DCF, Multiplikatoren, Substanzwert) werden **wiederverwendet**, wo sie fachlich
+passen; neue Module liegen unter `handwerk/`.
+
+## 5.1 Begriffe und Vorzeichen
+
+- Beträge in €, Jahresbasis, Geschäftsjahr laut Abschluss.
+- Aufwand positiv, Ertrag positiv; Bereinigungen tragen ein Vorzeichen
+  (+ erhöht das Ergebnis).
+- `Ø3J` = Mittelwert der letzten drei Jahre; mit Gewichtung 1/2/3
+  (neuestes Jahr = 3), wenn im Verbundprofil eingestellt.
+
+## 5.2 Kennzahlen (Abschnitt 10)
+
+| Kennzahl | Formel | Rohdaten |
+|---|---|---|
+| Umsatz je Mitarbeiter | Umsatz ÷ Köpfe | FIN, STA-14 |
+| Umsatz je produktivem Mitarbeiter | Umsatz ÷ produktive FTE | KPI-01 |
+| Rohertrag | Umsatz ± Bestandsveränderung − Material − Fremdleistungen | Abschluss |
+| Rohertrag je produktiver Stunde | Rohertrag ÷ verrechenbare Stunden | KPI-03 |
+| Personalkostenquote | Personalaufwand ÷ Gesamtleistung | Abschluss |
+| Materialquote | Materialaufwand ÷ Gesamtleistung | Abschluss |
+| Fremdleistungsquote | Fremdleistungen ÷ Gesamtleistung | Abschluss |
+| Produktivitätsquote | verrechenbare Stunden ÷ Anwesenheitsstunden produktiv | KPI-02/03 |
+| Abrechnungsquote | abgerechnete Stunden ÷ verrechenbare Stunden | KPI-03/04 |
+| Realisierter Stundenverrechnungssatz | Lohnerlöse ÷ abgerechnete Stunden | KPI-04, Erlöse |
+| Deckungsbeitrag je Stunde | (Erlös − Material − Fremdleistung − Lohneinzelkosten) ÷ abgerechnete Stunden | PRJ-08 |
+| Nachtragsquote | genehmigte Nachträge ÷ Hauptauftragswert | PRJ-04 |
+| Reklamationsquote | Reklamationskosten ÷ Umsatz | KUN-07 |
+| Angebots-Erfolgsquote | Aufträge (Anzahl bzw. Wert) ÷ Angebote | KPI-08 |
+| Auftragsreichweite (Monate) | gewichteter Auftragsbestand ÷ (Umsatz Ø3J ÷ 12) | AUF-01 |
+| Wiederkehrender Umsatz | Umsatz aus Wartungs-, Service-, Rahmen- und Objektverträgen ÷ Umsatz | KUN-05, KPI-11 |
+| Wartungsvertrags-Kündigungsquote | Kündigungen ÷ Bestand Jahresanfang | KPI-11 |
+| DSO | Forderungen aLuL ÷ Umsatz × 365 | Abschluss |
+| DPO | Verbindlichkeiten aLuL ÷ Material+Fremdleistung × 365 | Abschluss |
+| DIO | Vorräte ÷ Material × 365 | Abschluss |
+| Cash Conversion | operativer Cashflow ÷ EBITDA | Abschluss |
+| Fahrzeugkosten je Fahrzeug | Kfz-Aufwand ÷ Anzahl Fahrzeuge | ANL-03 |
+| Ø Fahrzeugalter | Mittel (Stichtag − Baujahr) | ANL-03 |
+| Investitionsquote | Investitionen ÷ Abschreibungen | Abschluss |
+| Ausbildungsquote | Azubis ÷ Beschäftigte | PER-10 |
+| Fluktuation | Abgänge ÷ Ø Belegschaft | PER-03 |
+
+Eine **Bewertung** dieser Kennzahlen gegen „branchenüblich“ erfolgt nur, wenn
+Vergleichsdaten mit Quelle hinterlegt sind (siehe 04 · 4.3).
+
+## 5.3 Bereinigungskatalog und Ergebnisstufen E1–E6 (Abschnitt 9)
+
+Jede Bereinigung `B` hat genau **eine** Stufe und genau **ein** Ziel `wirkt_auf`:
+`ergebnis` (verändert EBIT), `bruecke` (verändert nur die Brücke EV → EK-Wert)
+oder `kapitalbedarf` (nur einmaliger Bedarf). Eine Position darf nicht in
+zwei Zielen zugleich stehen. Der Code prüft das (Testfall T-NOR-04).
+
+| Stufe | Bezeichnung | Inhalt |
+|---|---|---|
+| E1 | ausgewiesen | EBIT laut Abschluss |
+| E2 | historisch bereinigt | E1 ± private Aufwendungen, Einmaleffekte, außergewöhnliche Projektgewinne/-verluste, nicht marktgerechte Angehörigen-Gehälter und Mieten, Subventionen (nicht wiederkehrend), verbundene Unternehmen (NOR-03…NOR-19 außer 15/16/17) |
+| E3 | nachhaltig eigenständig | E2 − kalkulatorischer Unternehmerlohn (NOR-01/02) − normalisierte Instandhaltung (NOR-15) − Rückstellungs-Nachholbedarf (NOR-16/17, wenn wiederkehrend) − fehlende Verwaltung (NOR-20); Abschreibung ersetzt durch nachhaltigen Reinvestitionsbedarf (NOR-27) |
+| E4 | nach Inhaberausscheiden | E3 − (Vollkosten der nötigen Führungskräfte NOR-21…23 − bereits in E3 abgezogener Unternehmerlohn) − DB-Verlust aus Kundenabwanderung (KUN-11 × DB-Quote) − weitere Mehrkosten (NOR-24…26) |
+| E5 | nach Aufnahme | E4 − Verbundkosten (NOR-28) + vertraglich gesicherte Synergien (NOR-29) |
+| E6 | nach Integration | E5 + Σ(erwartete Synergie × Wahrscheinlichkeit) − Σ(negative Synergien) − laufende Integrationskosten (NOR-30, SYN-01/02) |
+
+Die Überleitung wird als Wasserfall E1 → E6 angezeigt; jede Position verlinkt
+auf Beleg und Begründung. **Für die Bewertung „Kaufpreis“ gilt E4.** E5/E6
+fließen nur in den Grenzpreis bzw. die Wertsteigerung ein (5.7, 5.11).
+
+### Doppelzählungs-Regeln
+
+- Unternehmerlohn: E3 zieht ihn ab, E4 ersetzt ihn – es zählt nur die Differenz.
+- Investitionsstau: als nachhaltige Instandhaltung im Ergebnis **oder** als
+  einmaliger Nachholbedarf in Kapitalbedarf/Brücke, nie beides für denselben Posten.
+- Gewährleistungsrisiko: fehlende Rückstellung einmalig in der Brücke;
+  wiederkehrende Reklamationskosten im Ergebnis.
+- Synergien: in E5/E6, nie zusätzlich im Multiplikator oder Kapitalisierungszins.
+
+## 5.4 Bewertungsverfahren (Abschnitt 28)
+
+Für jedes Verfahren werden **niedrig / mittel / hoch** berechnet. Die Spanne
+entsteht aus den hinterlegten Parameter-Spannen (Zins, Wachstum, Multiplikator,
+Kundenhaltequote), nicht aus pauschalen ±-Prozenten.
+
+| Verfahren | Formel | Status |
+|---|---|---|
+| **Ertragswert (vereinfacht)** | EV = E4-Ergebnis nach Steuern ÷ (i − g); i = Basiszins + Marktrisikoprämie × Beta + Zuschläge (Größe, Inhaberabhängigkeit, Fungibilität) | Parameter konfigurierbar |
+| **AWH-Standard** | Ertragswert auf Basis des nachhaltigen Überschusses nach kalkulatorischem Unternehmerlohn und individuellen Risikozuschlägen | **Struktur umgesetzt, Parameter gegen Handbuch V5.3 zu verifizieren** (siehe 5.4.1) |
+| **DCF** | EV = Σ FCF_t ÷ (1+WACC)^t + TV; FCF = EBIT·(1−s) + AfA − Invest − ΔNWC; TV = FCF_{n+1} ÷ (WACC − g) | Planung aus FIN-04 oder Szenario |
+| **Multiplikatoren** | EV = E4-EBIT bzw. E4-EBITDA × Multiplikator | **Nur mit erfasster Vergleichstransaktion inkl. Quelle**; sonst gesperrt |
+| **Substanzwert** | Zeitwerte betriebsnotwendiger Anlagen + Vorräte + Forderungen − Schulden | Zeitwerte mit Herkunft (Gutachten / Prüfer) |
+| **Liquidationswert** | Σ Veräußerungswerte − Schulden − Sozialplan/Abwicklungskosten | Untergrenze |
+
+Ist der Liquidationswert höher als der Ertragswert, erscheint ein Hinweis
+(Fortführung wirtschaftlich nicht begründet).
+
+### 5.4.1 AWH-Standard – Verifizierungsstand
+
+Bekannt aus öffentlichen Quellen: Der ZDH veröffentlicht das AWH-Handbuch,
+aktuell **Version 5.3 (Stand 22.10.2025)**. Das Verfahren ist ein
+Ertragswertverfahren auf Basis eines bereinigten, nachhaltigen Ergebnisses mit
+kalkulatorischem Unternehmerlohn und individuellen Zu- und Abschlägen
+(u. a. für Inhaberabhängigkeit). Die **genauen Parameter** (Basiszins-Quelle,
+Zuschläge, Gewichtung der Vergangenheitsjahre, Ableitung des Unternehmerlohns)
+konnten in dieser Umgebung **nicht** aus dem Handbuch gelesen werden, weil die
+Seite des ZDH nicht erreichbar war. Deshalb:
+
+- Alle AWH-Parameter liegen im Verbundprofil und sind mit
+  `quelle = "zu verifizieren gegen AWH-Handbuch V5.3"` vorbelegt.
+- Das Ergebnis trägt den Hinweis „AWH-Parameter nicht verifiziert“, bis eine
+  berechtigte Person die Parameter mit Quelle bestätigt.
+
+## 5.5 Brücke Unternehmenswert → Eigenkapitalwert
+
+```
+Eigenkapitalwert = Enterprise Value
+                 − Nettofinanzverschuldung (Darlehen + Kontokorrent + Leasing nach Einstufung − freie Liquidität)
+                 − Pensionsrückstellungen (Barwert laut Gutachten, nicht Buchwert, sofern vorhanden)
+                 − Gewährleistungs-Nachholbedarf (Kataster, wahrscheinlicher Wert)
+                 − Investitionsstau (nur Anteil, der nicht im Ergebnis normalisiert ist)
+                 − Steuer- und SV-Risiken (wahrscheinlicher Wert)
+                 − Gesellschafterdarlehen (ohne Rangrücktritt)
+                 ± Abweichung Working Capital vom Normalniveau (Ø 12 Monate)
+                 + nicht betriebsnotwendiges Vermögen (Verkehrswert)
+```
+
+Jede Position trägt min / wahrscheinlich / max. Daraus entsteht die
+Eigenkapitalwert-Spanne.
+
+## 5.6 Kapitalbedarf 36 Monate (Abschnitt 29)
+
+Monatsraster 1–36 mit:
+Kaufpreis (Raten, Earn-out nach Bedingung) · Transaktionskosten (Beratung, Notar,
+Steuern) · Ablösung Darlehen bei Change of Control · Investitionsstau 12/24/36 ·
+Ersatzinvestitionen · Wachstumsinvestitionen · Führungskräfte (Recruiting,
+Einarbeitung, Überlappung) · Bindungsprämien · IT-Migration · Integrationskosten ·
+Working-Capital-Aufbau · Liquiditätsreserve (konfigurierbar, z. B. 2 Monatskosten) ·
+Verlustausgleich im Bear-Szenario − operativer Cashflow (szenarioabhängig).
+
+Ergebnis: Kapitalbedarf je Monat, kumuliert, **Spitzenbedarf** und Monat der
+Spitze; je Szenario.
+
+## 5.7 Grenzpreis (maximal vertretbarer Kaufpreis)
+
+```
+Grenzpreis = Eigenkapitalwert (Base, auf Basis E4)
+           + Anteil gesicherter Synergien (Parameter, Vorgabe 0 %)
+           − einmalige Aufnahmekosten (Transaktion, Integration, Führungsaufbau)
+```
+
+Zusätzlich muss die **Finanzierungsprüfung** bestehen: Schuldendienstdeckung
+(DSCR = (EBITDA − Steuern − Erhaltungsinvest) ÷ Zins+Tilgung) ≥ 1,3 im
+Bear-Szenario (konfigurierbar). Sonst wird der Grenzpreis so weit gesenkt, bis
+die Bedingung erfüllt ist (Bisektion, deterministisch).
+
+Kaufpreisvorstellung (STA-23) > Grenzpreis → Hinweis „Preis über Grenzpreis“ und
+Kriterium PRE-01 = 0.
+
+## 5.8 Inhaberabhängigkeitsindex 0–100 (Abschnitt 6)
+
+```
+Index = 100 × Σ_k (g_k × a_k) ÷ Σ_k g_k        (nur bekannte Komponenten)
+```
+
+| Komponente k | Gewicht g_k | a_k (0 = unabhängig, 1 = voll abhängig) |
+|---|---|---|
+| Aufgabenmatrix (17 Aufgaben) | 35 | Anteil Aufgaben „nur Inhaber, keine Vertretung“ (gewichtet: undokumentiert 1,0; teilweise 0,7; dokumentiert 0,4) |
+| Inhabergebundener Kundenumsatz (INH-13) | 20 | INH-13 ÷ 100 |
+| Fachliche Qualifikation nur beim Inhaber (INH-A14, RE-04) | 15 | 1, wenn die Betriebsleitung nur über den Inhaber gesichert ist; 0,5 bei Ersatz in Aussicht; 0 sonst |
+| Operativer Anteil (INH-02) | 10 | INH-02 ÷ 100 |
+| Fehlende Vertretung (FUE-04, bestes Teammitglied) | 10 | 1 − Note ÷ 5 |
+| Kein Notfallhandbuch/Vollmachten (INH-14/15) | 10 | 1 / 0,5 / 0 |
+
+Gewichte sind Vorgaben ohne Quelle und konfigurierbar. Ist weniger als 70 % des
+Gewichts bekannt, wird der Index als „vorläufig“ gekennzeichnet.
+
+Einstufung: 0–20 gering · 21–40 mäßig · 41–60 erheblich · 61–80 hoch ·
+81–100 kritisch.
+
+### Ausfallsimulation
+
+Für jede Ausfalldauer (1 Woche, 1 Monat, 3 Monate, 6 Monate, 12 Monate, dauerhaft)
+wird je Aufgabe geprüft, ob eine Vertretung existiert. Ergebnis je Dauer:
+
+- Aufgaben ohne Vertretung (Liste)
+- Umsatz-Risiko = inhabergebundener Kundenumsatz × Abwanderungsfaktor(Dauer)
+- Kosten-Risiko = Interimsmanagement bzw. externe Leistung × Dauer
+- Liquiditätsrisiko, wenn Rechnungsstellung oder Mahnwesen ohne Vertretung
+  (verzögerter Zahlungseingang = DSO + Ausfalldauer)
+
+Die Abwanderungsfaktoren je Dauer (Vorgabe 0 / 5 / 15 / 30 / 50 / 70 % des
+inhabergebundenen Umsatzes) sind **Annahmen** und im Verbundprofil änderbar.
+
+## 5.9 Zweite Führungsebene
+
+Abdeckungsgrad = Anteil der Inhaberaufgaben, die einer Person mit FUE-04 ≥ 3
+zugeordnet werden können. Fehlende Rollen → Führungsbedarf (FUE-11): Rolle × FTE
+× Vollkosten (Gehalt + 25 % Lohnnebenkosten, konfigurierbar) + Recruiting
+(Vorgabe 25 % Jahresgehalt) + Einarbeitung (Überlappungsmonate × Monatskosten).
+Laufende Kosten gehen nach E4, einmalige in den Kapitalbedarf.
+
+## 5.10 Szenarien und Schocks (Abschnitt 37)
+
+8 Szenarien laut Aufgabe: **Worst Case, Krisenszenario, Bear, Base, Bull,
+Integrationsszenario, Wachstumsszenario, Sanierungsszenario**. Jedes Szenario
+ist ein benannter Satz von Parameterabweichungen auf die Base-Planung (Umsatz,
+Marge, Personal, DSO, Investitionen, Synergien, Zins). Die Vorgabewerte sind
+Annahmen ohne Quelle und im Verbundprofil änderbar.
+
+17 Einzelschocks laut Aufgabe (Stärke je Schock einstellbar):
+S-01 Ausscheiden des Inhabers (Ausfallsimulation „dauerhaft“, 5.8) ·
+S-02 Verlust des Betriebsleiters · S-03 Verlust mehrerer Monteure (Anzahl) ·
+S-04 Verlust des größten Kunden · S-05 Umsatzrückgang (%) ·
+S-06 Materialpreissteigerung (%) · S-07 Lohnsteigerung (%) ·
+S-08 Forderungsausfälle (% Forderungen) · S-09 Gewährleistungsschäden
+(Kataster max.) · S-10 verzögerte Baustellen (DSO + Tage, Vertragsstrafen) ·
+S-11 Investitionsbedarf (vorgezogen) · S-12 Ausfall wichtiger Fahrzeuge ·
+S-13 Rückgang der Bautätigkeit (Umsatz Neubau-Anteil %) · S-14 Verlust von
+Aufträgen (Anteil Auftragsbestand) · S-15 verzögerte Integration (Monate) ·
+S-16 nicht realisierte Synergien (%) · S-17 zusätzlich notwendige
+Geschäftsführung (Vollkosten).
+
+Ausgabe je Szenario bzw. Schock: Umsatz, Ergebnis, Cashflow, Liquidität,
+Kapitalbedarf, Verschuldung, Unternehmenswert, Beteiligungsrendite,
+zusätzliche Finanzierungsnotwendigkeit, DSCR.
+
+**Belastungsgrenze**: Für jeden Schock wird per Bisektion die Stärke ermittelt,
+bei der DSCR < 1,0 oder die Liquidität negativ wird („der Betrieb hält einen
+Umsatzrückgang bis −23 % aus“).
+
+## 5.11 Synergien und Rendite
+
+- Synergiewert = Σ(Zusatzgewinn × Wahrscheinlichkeit) − Umsetzungskosten,
+  getrennt nach Status (Idee, geprüft, geplant, vertraglich gesichert, realisiert).
+- Negative Synergien werden immer mit Wahrscheinlichkeit 100 % angesetzt, wenn
+  nicht begründet anders erfasst.
+- Rendite: IRR und Amortisationsdauer aus Kapitalbedarf (5.6) und Cashflows je
+  Szenario; Wertsteigerung = EK-Wert (E6) − EK-Wert (E4).
+
+## 5.12 Rundung und Anzeige
+
+Gerechnet wird ungerundet (float, Beträge in Cent nur in Exporten gerundet).
+Anzeige: Beträge auf volle 1.000 € bei Werten > 100.000 €, Prozent mit einer
+Nachkommastelle, Indizes ganzzahlig.

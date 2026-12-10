@@ -1,0 +1,366 @@
+﻿id;modul;stufe;frage;antworttyp;optionen;pflicht_fuer_freigabe;erwartete_herkunft;gewerkefilter;kriterium
+STA-01;Stammdaten;1;Unternehmensname (laut Register);text;;S1;dokument;alle;
+STA-02;Stammdaten;1;"Ansprechpartner (Funktion; Name nur intern)";text;;S1;aussage_inhaber;alle;
+STA-03;Stammdaten;1;Kontaktdaten (Telefon, E-Mail);text;;S1;aussage_inhaber;alle;
+STA-04;Stammdaten;1;Rechtsform;auswahl;Einzelunternehmen,GbR,OHG,KG,GmbH & Co. KG,GmbH,UG,AG,Sonstige;S1;dokument;alle;
+STA-05;Stammdaten;1;Handelsregisternummer und Registergericht;text;;S1;dokument;alle;
+STA-06;Stammdaten;1;Gründungsjahr;jahr;;S1;dokument;alle;
+STA-07;Stammdaten;1;Hauptstandort (PLZ, Ort);text;;S1;dokument;alle;
+STA-08;Stammdaten;1;Weitere Standorte (PLZ, Ort, Nutzung);liste;;-;aussage_inhaber;alle;
+STA-09;Stammdaten;1;Tätigkeitsgebiet (Radius in km oder Landkreise);text;;S1;aussage_inhaber;alle;
+STA-10;Stammdaten;1;Hauptgewerk (Katalog);auswahl;siehe gewerke.csv;S1;aussage_inhaber;alle;
+STA-11;Stammdaten;1;Weitere Gewerke mit Umsatzanteil in %;liste;;-;aussage_inhaber;alle;
+STA-12;Stammdaten;1;Spezialisierungen und Alleinstellungsmerkmale;text;;-;aussage_inhaber;alle;
+STA-13;Stammdaten;1;Umsatzanteile je Geschäftsmodell (Neubau, Sanierung, Wartung, Service/Notdienst, Industrie, Fertigung, Handel) in %;liste;;S1;aussage_inhaber;alle;
+STA-14;Stammdaten;1;Anzahl Mitarbeiter (Köpfe) inklusive Auszubildende;zahl;;S1;aussage_inhaber;alle;
+STA-15;Stammdaten;1;Umsatzgrößenordnung letztes Geschäftsjahr;auswahl;<0,5 Mio.,0,5–1 Mio.,1–2,5 Mio.,2,5–5 Mio.,5–10 Mio.,10–25 Mio.,>25 Mio.;S1;aussage_inhaber;alle;
+STA-16;Stammdaten;1;Anzahl der Inhaber bzw. Gesellschafter;zahl;;S1;dokument;alle;
+STA-17;Stammdaten;1;Beteiligungsverhältnisse (Gesellschafter-Kennung und Anteil in %);liste;;S1;dokument;alle;
+STA-18;Stammdaten;1;Bestehende Gesellschaftsstruktur (Holding, Besitz-/Betriebsgesellschaft, Schwesterfirmen, Beteiligungen);text;;S1;dokument;alle;
+STA-19;Stammdaten;1;Anlass der Kontaktaufnahme;auswahl;Nachfolge,Wachstum,Kapitalbedarf,Entlastung des Inhabers,Krise,Strategische Partnerschaft,Sonstiges;S1;aussage_inhaber;alle;
+STA-20;Stammdaten;1;Motivation zur Aufnahme in den Verbund;text;;S1;aussage_inhaber;alle;
+STA-21;Stammdaten;1;Verkaufsabsicht;auswahl;Vollverkauf,Mehrheitsverkauf,Minderheitsverkauf,Kein Verkauf (Kooperation),Offen;S1;aussage_inhaber;alle;
+STA-22;Stammdaten;1;Beteiligungsbereitschaft des Inhabers (Rückbeteiligung, Verbleib mit Anteil);auswahl;Ja,Nein,Verhandelbar,Unbekannt;-;aussage_inhaber;alle;
+STA-23;Stammdaten;1;Kaufpreisvorstellung des Inhabers in €;betrag;;-;aussage_inhaber;alle;PRE-01
+STA-24;Stammdaten;1;Grundlage der Kaufpreisvorstellung (Gutachten, Berater, eigene Schätzung);text;;-;aussage_inhaber;alle;
+STA-25;Stammdaten;1;Gewünschter Zeitpunkt der Übergabe bzw. Beteiligung;datum;;S1;aussage_inhaber;alle;
+STA-26;Stammdaten;1;Gewünschte zukünftige Rolle des Inhabers;auswahl;Sofortiger Ausstieg,Übergangsphase bis 12 Monate,Übergangsphase 1–3 Jahre,Geschäftsführer mit Anteil,Berater,Offen;S1;aussage_inhaber;alle;INH-04
+STA-27;Stammdaten;1;Gewünschte Aufnahmeform aus Sicht des Verbunds;auswahl;Übernahme 100 %,Mehrheit,Minderheit,Stufenweise,Kapitalerhöhung,Nachfolge,Kooperation ohne Kapital;S1;einschaetzung_pruefer;alle;
+STA-28;Stammdaten;1;Quelle des Kontakts (Kammer, Berater, Netzwerk, Direktansprache);text;;-;aussage_inhaber;alle;
+STA-29;Stammdaten;1;Interessenkonflikt eines Prüfers zu diesem Betrieb?;janein;;S1;einschaetzung_pruefer;alle;
+VQ-01;Vorqualifizierung;2;Gewerk passt zur Unternehmensstrategie (Abgleich Zielprofil);janein;;S2;berechnet;alle;STR-01
+VQ-02;Vorqualifizierung;2;Entfernung zum nächsten Verbundstandort in km;zahl;;S2;berechnet;alle;STR-02
+VQ-03;Vorqualifizierung;2;Größe innerhalb der Zielkriterien (Umsatz, Mitarbeiter);janein;;S2;berechnet;alle;
+VQ-04;Vorqualifizierung;2;Erkennbares wirtschaftliches Entwicklungspotenzial;note05;;S2;einschaetzung_pruefer;alle;
+VQ-05;Vorqualifizierung;2;Betrieb grundsätzlich übergabefähig (Führung, Zulassung, Bereitschaft);note05;;S2;einschaetzung_pruefer;alle;
+VQ-06;Vorqualifizierung;2;Realistisches gemeinsames Zukunftsmodell erkennbar;note05;;S2;einschaetzung_pruefer;alle;
+VQ-07;Vorqualifizierung;2;Offensichtliche Ausschlusskriterien aus dem Zielprofil erfüllt;mehrfach;siehe Zielprofil;S2;berechnet;alle;
+VQ-08;Vorqualifizierung;2;Wesentliche Unterlagen grundsätzlich verfügbar (Jahresabschlüsse 3 Jahre, BWA, Mitarbeiterliste);janein;;S2;aussage_inhaber;alle;
+VQ-09;Vorqualifizierung;2;Wirtschaftliche Kennzahlen aus vorliegenden Abschlüssen (Umsatz, EBIT, EK-Quote);liste;;-;dokument;alle;
+NDA-01;Vertraulichkeit;3;Vertraulichkeitsvereinbarung versendet am;datum;;S3;dokument;alle;
+NDA-02;Vertraulichkeit;3;Vertraulichkeitsvereinbarung beidseitig unterzeichnet am;datum;;S3;dokument;alle;
+NDA-03;Vertraulichkeit;3;Laufzeit und Umfang der Vertraulichkeit (inkl. Abwerbeverbot);text;;-;dokument;alle;
+NDA-04;Vertraulichkeit;3;Anforderungsliste (Unterlagen) versendet am, Frist;datum;;S3;dokument;alle;
+NDA-05;Vertraulichkeit;3;Rechtsgrundlage und Zweck der Verarbeitung personenbezogener Daten dokumentiert;janein;;S3;einschaetzung_pruefer;alle;
+NDA-06;Vertraulichkeit;3;Ansprechpartner des Betriebs für Rückfragen und Steuerberater des Betriebs (Funktion);text;;-;aussage_inhaber;alle;
+INH-A01;Inhaberabhängigkeit;4;Wer akquiriert neue Kunden?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A02;Inhaberabhängigkeit;4;Wer erstellt Angebote?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A03;Inhaberabhängigkeit;4;Wer führt Preisverhandlungen?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A04;Inhaberabhängigkeit;4;Wer kalkuliert Projekte?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A05;Inhaberabhängigkeit;4;Wer plant den Mitarbeitereinsatz?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A06;Inhaberabhängigkeit;4;Wer überwacht Baustellen bzw. Aufträge?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A07;Inhaberabhängigkeit;4;Wer trifft technische Entscheidungen?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A08;Inhaberabhängigkeit;4;Wer bestellt Material?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A09;Inhaberabhängigkeit;4;Wer betreut Schlüsselkunden?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A10;Inhaberabhängigkeit;4;Wer löst Reklamationen?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A11;Inhaberabhängigkeit;4;Wer stellt Rechnungen?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A12;Inhaberabhängigkeit;4;Wer überwacht Zahlungseingänge und Mahnwesen?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A13;Inhaberabhängigkeit;4;Wer übernimmt die Personalführung?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A14;Inhaberabhängigkeit;4;Wer besitzt die erforderliche fachliche Qualifikation (Meister, Betriebsleiter nach HwO)?;aufgabe;;S4;dokument;alle;INH-03
+INH-A15;Inhaberabhängigkeit;4;Wer verfügt über das wesentliche technische Wissen?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A16;Inhaberabhängigkeit;4;Wer entscheidet bei Problemen?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-A17;Inhaberabhängigkeit;4;Wer hält die entscheidenden Lieferantenbeziehungen?;aufgabe;;S4;aussage_inhaber;alle;INH-01
+INH-01;Inhaberabhängigkeit;4;Tatsächliche wöchentliche Arbeitszeit des Inhabers (Stunden);zahl;;S4;aussage_inhaber;alle;
+INH-02;Inhaberabhängigkeit;4;Anteil operativer Tätigkeit (Baustelle, Werkstatt, Kunde) an der Arbeitszeit in %;prozent;;S4;aussage_inhaber;alle;
+INH-03;Inhaberabhängigkeit;4;Strategische Aufgaben des Inhabers (Liste);text;;-;aussage_inhaber;alle;
+INH-04;Inhaberabhängigkeit;4;Delegationsfähigkeit: Welche Aufgaben wurden in den letzten 2 Jahren nachweislich abgegeben?;text;;S4;aussage_inhaber;alle;INH-05
+INH-05;Inhaberabhängigkeit;4;Bereitschaft zur Zusammenarbeit mit der Gruppe (Aussage und Beleg);note05;;S4;aussage_inhaber;alle;KUL-05
+INH-06;Inhaberabhängigkeit;4;Bereitschaft zur Digitalisierung;note05;;-;aussage_inhaber;alle;KUL-01
+INH-07;Inhaberabhängigkeit;4;Bereitschaft zur Veränderung (Standards, Berichtswesen);note05;;-;aussage_inhaber;alle;KUL-01
+INH-08;Inhaberabhängigkeit;4;Motivation für Verkauf oder Beteiligung (in eigenen Worten);text;;S4;aussage_inhaber;alle;
+INH-09;Inhaberabhängigkeit;4;Persönliche Zukunftsplanung (Ruhestand, neue Tätigkeit, gesundheitliche Gründe nur falls freiwillig genannt);text;;-;aussage_inhaber;alle;
+INH-10;Inhaberabhängigkeit;4;Zugesagte Dauer der Übergangsphase in Monaten;zahl;;S6;aussage_inhaber;alle;INH-04
+INH-11;Inhaberabhängigkeit;4;Bereitschaft zur Know-how-Übertragung (Dokumentation, Einarbeitung);note05;;S4;aussage_inhaber;alle;INH-05
+INH-12;Inhaberabhängigkeit;4;Realistische Nachfolgeoptionen intern (MA-Kennung, Qualifikation, Bereitschaft);liste;;S4;aussage_inhaber;alle;FUE-01
+INH-13;Inhaberabhängigkeit;4;Umsatzanteil mit Kunden, die ausschließlich vom Inhaber betreut werden, in %;prozent;;S4;aussage_inhaber;alle;INH-02
+INH-14;Inhaberabhängigkeit;4;Existiert ein Notfallhandbuch (Vollmachten, Zugänge, Bank, Schlüssel)?;janein;;S4;dokument;alle;INH-05
+INH-15;Inhaberabhängigkeit;4;Bankvollmachten und Zeichnungsberechtigungen außer dem Inhaber;text;;S4;dokument;alle;
+INH-16;Inhaberabhängigkeit;4;Persönliche Haftungen und Bürgschaften des Inhabers für den Betrieb;liste;;S4;dokument;alle;
+INH-17;Inhaberabhängigkeit;4;Inhaberbezüge gesamt (Gehalt, Tantieme, Sachbezüge, Pension) je Jahr in €;betrag;;S4;dokument;alle;ERT-01
+FUE-01;Führungsebene;4;Besetzung der Führungsrollen (Geschäftsführer, Betriebsleiter, Meister, technische Leitung, Projektleitung, Bauleitung, Obermonteur, Vorarbeiter, kaufmännische Leitung, Disposition, Einkauf, Personal, Vertrieb) je MA-Kennung;liste;;S4;dokument;alle;FUE-01
+FUE-02;Führungsebene;4;Je Rolle: tatsächliche Verantwortung (Budget, Personal, Entscheidung);note05;;S4;aussage_mitarbeiter;alle;FUE-03
+FUE-03;Führungsebene;4;Je Rolle: Entscheidungskompetenz ohne Rückfrage beim Inhaber;note05;;S4;aussage_mitarbeiter;alle;FUE-03
+FUE-04;Führungsebene;4;Je Rolle: Vertretungsfähigkeit für den Inhaber;note05;;S4;beobachtung_pruefer;alle;FUE-02
+FUE-05;Führungsebene;4;Je Rolle: fachliche Kompetenz (Nachweise);note05;;-;dokument;alle;FUE-03
+FUE-06;Führungsebene;4;Je Rolle: Führungskompetenz (beobachtbar: Teamführung, Einsatzplanung, Konflikte);note05;;-;beobachtung_pruefer;alle;FUE-03
+FUE-07;Führungsebene;4;Je Rolle: Aufgabenbeschreibung dokumentiert;janein;;-;dokument;alle;FUE-05
+FUE-08;Führungsebene;4;Je Rolle: Nachfolgefähigkeit für Inhaberaufgaben;note05;;-;einschaetzung_pruefer;alle;FUE-01
+FUE-09;Führungsebene;4;Je Rolle: Bindung (Vertrag, Laufzeit, Bindungsprämie geplant);text;;-;dokument;alle;MIT-05
+FUE-10;Führungsebene;4;Je Rolle: Abwanderungsrisiko (mit Begründung);auswahl;gering,mittel,hoch,unbekannt;S4;einschaetzung_pruefer;alle;MIT-05
+FUE-11;Führungsebene;4;Zusätzlich benötigte Führungskräfte bei Inhaberausscheiden (Rolle, FTE, Vollkosten, Quelle der Gehaltsannahme);liste;;S6;annahme;alle;FUE-04
+FUE-12;Führungsebene;4;Monatliches Berichtswesen vorhanden (Kennzahlen, Projektübersicht, Liquidität);janein;;-;dokument;alle;FUE-06
+FIN-01;Finanzen;4;Jahresabschlüsse importiert (Jahre);liste;;S4;dokument;alle;ERT-01
+FIN-02;Finanzen;4;Monatliche BWA der letzten 36 Monate importiert;janein;;S4;dokument;alle;LIQ-07
+FIN-03;Finanzen;4;Summen- und Saldenliste aktuelles Jahr importiert;janein;;-;dokument;alle;
+FIN-04;Finanzen;4;Planung laufendes und folgendes Jahr (Umsatz, Ergebnis, Liquidität);liste;;-;prognose;alle;
+FIN-05;Finanzen;4;Bankverbindlichkeiten und Darlehen (Gläubigerart, Rest, Zins, Tilgung, Laufzeit, Sicherheiten, Change of Control);liste;;S4;dokument;alle;LIQ-01
+FIN-06;Finanzen;4;Leasingverträge (Gegenstand, Rate, Laufzeit, Restwert);liste;;S4;dokument;alle;LIQ-01
+FIN-07;Finanzen;4;Kontokorrentlinien (Höhe, Ausnutzung im Jahresverlauf, Kündbarkeit);liste;;S4;dokument;alle;LIQ-06
+FIN-08;Finanzen;4;Gesellschafterdarlehen (Höhe, Rangrücktritt, Verzinsung);liste;;S4;dokument;alle;LIQ-02
+FIN-09;Finanzen;4;Bürgschaften und Eventualverbindlichkeiten;liste;;S4;dokument;alle;REC-02
+FIN-10;Finanzen;4;Rückstellungsübersicht (Art, Höhe, Methode);liste;;S4;dokument;alle;
+FIN-11;Finanzen;4;Pensionszusagen (Begünstigte-Kennung, Barwert laut Gutachten, Rückdeckung);liste;;S4;dokument;alle;LIQ-01
+FIN-12;Finanzen;4;Debitorenliste mit Altersstruktur (offene Posten nach 0–30/31–60/61–90/>90 Tagen);liste;;S4;dokument;alle;LIQ-05
+FIN-13;Finanzen;4;Kreditorenliste mit Fälligkeiten;liste;;S4;dokument;alle;LIQ-06
+FIN-14;Finanzen;4;Forderungsausfälle der letzten 3 Jahre in €;betrag;;-;dokument;alle;KUN-04
+FIN-15;Finanzen;4;Liquiditätsplanung vorhanden (13 Wochen oder 12 Monate);janein;;-;dokument;alle;LIQ-06
+FIN-16;Finanzen;4;Außergewöhnliche Geschäftsjahre oder Großprojekte mit Einmaleffekt (Jahr, Betrag, Grund);liste;;S4;aussage_inhaber;alle;ERT-06
+FIN-17;Finanzen;4;Saisonverlauf: Monate mit niedrigster Liquidität;text;;-;dokument;alle;LIQ-07
+FIN-18;Finanzen;4;Privatentnahmen bzw. Ausschüttungen je Jahr in €;betrag;;S4;dokument;alle;
+FIN-19;Finanzen;4;Steuerbescheide und Betriebsprüfungsberichte der letzten Prüfung (Befunde);text;;-;dokument;alle;REC-08
+FIN-20;Finanzen;4;Umsatzsteuer-Voranmeldungen gegen Umsatz laut BWA abgestimmt;janein;;-;berechnet;alle;
+NOR-01;Normalisierung;6;Geschäftsführer- bzw. Inhabergehalt marktgerecht? Marktvergleich mit Quelle;betrag;;S6;annahme;alle;ERT-01
+NOR-02;Normalisierung;6;Fehlender kalkulatorischer Unternehmerlohn (Einzelunternehmen, Personengesellschaft);betrag;;S6;annahme;alle;ERT-01
+NOR-03;Normalisierung;6;Unentgeltliche Mitarbeit von Familienangehörigen (Stunden, Marktwert);betrag;;S6;aussage_inhaber;alle;
+NOR-04;Normalisierung;6;Nicht marktgerechte Gehälter von Angehörigen (Differenz zum Markt);betrag;;S6;dokument;alle;
+NOR-05;Normalisierung;6;Private Fahrzeugnutzung über den Betrieb;betrag;;-;dokument;alle;
+NOR-06;Normalisierung;6;Privat veranlasste Betriebsausgaben;betrag;;-;dokument;alle;
+NOR-07;Normalisierung;6;Nicht marktgerechte Miete (Ist gegen Marktmiete mit Quelle);betrag;;S6;annahme;alle;ANL-05
+NOR-08;Normalisierung;6;Außergewöhnliche Rechtskosten;betrag;;-;dokument;alle;
+NOR-09;Normalisierung;6;Einmalige Beratungsleistungen;betrag;;-;dokument;alle;
+NOR-10;Normalisierung;6;Subventionen und Zuschüsse (wiederkehrend ja/nein);betrag;;-;dokument;alle;
+NOR-11;Normalisierung;6;Außergewöhnliche Projektgewinne;betrag;;-;dokument;alle;ERT-06
+NOR-12;Normalisierung;6;Außergewöhnliche Projektverluste;betrag;;-;dokument;alle;ERT-06
+NOR-13;Normalisierung;6;Sonstige nicht wiederkehrende Aufwendungen und Erträge;betrag;;-;dokument;alle;
+NOR-14;Normalisierung;6;Außergewöhnliche Reparaturkosten;betrag;;-;dokument;alle;
+NOR-15;Normalisierung;6;Unterlassene Instandhaltung (nachhaltiger Mehraufwand je Jahr);betrag;;S6;einschaetzung_pruefer;alle;ANL-01
+NOR-16;Normalisierung;6;Nicht ausreichende Rückstellungen (Nachholbedarf);betrag;;-;einschaetzung_pruefer;alle;
+NOR-17;Normalisierung;6;Fehlende Gewährleistungsrückstellung (aus Kataster);betrag;;-;berechnet;alle;REC-02
+NOR-18;Normalisierung;6;Ungewöhnliche Bestandsveränderungen und unfertige Leistungen;betrag;;-;dokument;alle;
+NOR-19;Normalisierung;6;Nicht marktgerechte Verrechnung mit verbundenen Unternehmen;betrag;;-;dokument;alle;
+NOR-20;Normalisierung;6;Fehlende Kosten professioneller Verwaltung (Buchhaltung, Controlling, Personal);betrag;;S6;annahme;alle;
+NOR-21;Normalisierung;6;Künftige Kosten neue Geschäftsführung (Vollkosten);betrag;;S6;annahme;alle;FUE-04
+NOR-22;Normalisierung;6;Künftige Kosten technische Betriebsleitung;betrag;;S6;annahme;alle;INH-03
+NOR-23;Normalisierung;6;Künftige Kosten kaufmännische Leitung;betrag;;-;annahme;alle;
+NOR-24;Normalisierung;6;Künftige Mehrkosten IT und Digitalisierung (laufend);betrag;;-;annahme;alle;PRZ-03
+NOR-25;Normalisierung;6;Künftige Mehrkosten Controlling, Personalverwaltung;betrag;;-;annahme;alle;
+NOR-26;Normalisierung;6;Künftige Mehrkosten Versicherungen, Compliance, Arbeitsschutz;betrag;;-;annahme;alle;
+NOR-27;Normalisierung;6;Nachhaltiger Reinvestitionsbedarf je Jahr (statt Abschreibung);betrag;;S6;berechnet;alle;ANL-01
+NOR-28;Normalisierung;6;Verbundkosten (Umlage, Berichtswesen) nach Aufnahme;betrag;;-;annahme;alle;
+NOR-29;Normalisierung;6;Vertraglich gesicherte Synergien (nur Status „vertraglich gesichert“);betrag;;-;berechnet;alle;STR-03
+NOR-30;Normalisierung;6;Erwartete Synergien nach Integration (gewichtet mit Wahrscheinlichkeit);betrag;;-;prognose;alle;STR-03
+KPI-01;Handwerkskennzahlen;4;Produktive Mitarbeiter (FTE) und Monteure (FTE);zahl;;S4;dokument;alle;MIT-01
+KPI-02;Handwerkskennzahlen;4;Anwesenheitsstunden produktiv je Jahr;zahl;;-;dokument;alle;
+KPI-03;Handwerkskennzahlen;4;Verrechenbare Stunden je Jahr (laut Zeiterfassung);zahl;;-;dokument;alle;AUF-04
+KPI-04;Handwerkskennzahlen;4;Tatsächlich abgerechnete Stunden je Jahr;zahl;;-;dokument;alle;AUF-04
+KPI-05;Handwerkskennzahlen;4;Nacharbeitsstunden, Fahrtzeiten, Rüstzeiten, Ausfallzeiten je Jahr;liste;;-;dokument;alle;
+KPI-06;Handwerkskennzahlen;4;Kalkulierter Stundenverrechnungssatz (€/h) und Kalkulationsschema;betrag;;S4;dokument;alle;PRZ-04
+KPI-07;Handwerkskennzahlen;4;Realisierter Stundenverrechnungssatz (Lohnerlöse ÷ abgerechnete Stunden);betrag;;-;berechnet;alle;
+KPI-08;Handwerkskennzahlen;4;"Anzahl Anfragen, Angebote, Aufträge je Jahr; Angebots- und Auftragswert";liste;;-;dokument;alle;AUF-07
+KPI-09;Handwerkskennzahlen;4;Durchschnittliche Bearbeitungszeit Anfrage bis Angebot (Tage);zahl;;-;aussage_mitarbeiter;alle;
+KPI-10;Handwerkskennzahlen;4;Umsatz aus Empfehlungen in % (Schätzung mit Herkunft);prozent;;-;aussage_inhaber;alle;
+KPI-11;Handwerkskennzahlen;4;Anzahl Wartungsverträge, Vertragsvolumen, Kündigungen und Verlängerungen je Jahr;liste;;-;dokument;TGA,WS,DL,KFZ;ERT-05
+KPI-12;Handwerkskennzahlen;4;Serviceeinsätze je Jahr, Reaktionszeit, Erstlösungsquote, Notdienstauslastung;liste;;-;dokument;TGA,WS,KFZ;
+KPI-13;Handwerkskennzahlen;4;Kundenakquisitionskosten (Marketing, Vertrieb) je Jahr;betrag;;-;dokument;alle;
+KPI-14;Handwerkskennzahlen;4;Filialen bzw. Verkaufsstellen: Umsatz je Filiale, Personalquote je Filiale;liste;;-;dokument;LM;
+KPI-15;Handwerkskennzahlen;4;Werkstattdurchlauf: Aufträge je Tag, Durchlaufzeit, Auslastung Hebebühnen bzw. Maschinen;liste;;-;dokument;KFZ,WF;
+KPI-16;Handwerkskennzahlen;4;Objektverträge: Fläche bzw. Objekte, Preis je Stunde bzw. m², Laufzeit, Indexklausel;liste;;-;dokument;DL;
+PER-01;Personal;4;Anonymisierte Mitarbeiterliste (Kennung, Funktion, Qualifikation, Vollzeitanteil, produktiv, Eintrittsjahr, Altersband, Arbeitgeberkosten);liste;;S4;dokument;alle;MIT-01
+PER-02;Personal;4;Leiharbeitnehmer und Subunternehmer (Anzahl, Volumen, Freistellungsbescheinigungen);liste;;S4;dokument;alle;REC-04
+PER-03;Personal;4;Fluktuation je Jahr (Abgänge ÷ Ø Belegschaft), letzte 3 Jahre;prozent;;S4;dokument;alle;MIT-03
+PER-04;Personal;4;Krankenquote je Jahr, nur aggregiert;prozent;;-;dokument;alle;MIT-06
+PER-05;Personal;4;Überstundensalden und Resturlaub gesamt (Stunden, Tage);liste;;S4;dokument;alle;MIT-07
+PER-06;Personal;4;Unbesetzte Stellen und Dauer der Vakanz;liste;;-;aussage_inhaber;alle;
+PER-07;Personal;4;Tarifbindung bzw. Orientierung am Tarif, Lohnstruktur gegen Tarif;text;;S4;dokument;alle;MIT-08
+PER-08;Personal;4;Zusatzleistungen (Fahrzeug, bAV, Prämien) und Bindungsvereinbarungen;text;;-;dokument;alle;
+PER-09;Personal;4;Weiterbildung: Tage je Mitarbeiter und Jahr, Budget;zahl;;-;dokument;alle;
+PER-10;Personal;4;Ausbildung: Ausbildungsberechtigung, Azubis je Lehrjahr, Übernahmequote;liste;;-;dokument;alle;MIT-04
+PER-11;Personal;4;Schlüsselmitarbeiter (Kennung, Grund, Ersetzbarkeit in Monaten, Abwanderungsrisiko mit Begründung);liste;;S4;einschaetzung_pruefer;alle;MIT-05
+PER-12;Personal;4;Abhängigkeit von Einzelqualifikationen (Schweißzertifikat, Elektrofachkraft, Kälteschein, Prüfbefähigung …);liste;;-;dokument;alle;MIT-05
+PER-13;Personal;4;Erwartete Ruhestandsabgänge in 5 Jahren (aus Altersband, nur Annahme);zahl;;-;berechnet;alle;MIT-02
+PER-14;Personal;4;Mitarbeiterzufriedenheit: Belege (Befragung, Gespräche, Fluktuation);text;;-;aussage_mitarbeiter;alle;
+PER-15;Personal;4;Betriebsrat vorhanden?;janein;;S4;dokument;alle;
+PER-16;Personal;4;Arbeitsrechtliche Streitigkeiten der letzten 3 Jahre;liste;;-;dokument;alle;REC-04
+KUL-01;Kultur;5;Führungsstil (beobachtete Situationen);note05;;-;beobachtung_pruefer;alle;KUL-02
+KUL-02;Kultur;5;Verantwortungsbewusstsein;note05;;-;beobachtung_pruefer;alle;KUL-03
+KUL-03;Kultur;5;Transparenz (Zahlen, Entscheidungen werden geteilt);note05;;-;aussage_mitarbeiter;alle;KUL-02
+KUL-04;Kultur;5;Kommunikationskultur (Besprechungen, Informationswege);note05;;-;aussage_mitarbeiter;alle;KUL-02
+KUL-05;Kultur;5;Teamzusammenhalt;note05;;-;aussage_mitarbeiter;alle;KUL-02
+KUL-06;Kultur;5;Konfliktmanagement;note05;;-;aussage_mitarbeiter;alle;KUL-02
+KUL-07;Kultur;5;Fehlerkultur (Umgang mit Reklamationen und Fehlern);note05;;-;beobachtung_pruefer;alle;KUL-03
+KUL-08;Kultur;5;Eigeninitiative;note05;;-;aussage_mitarbeiter;alle;KUL-02
+KUL-09;Kultur;5;Qualitätsbewusstsein;note05;;-;beobachtung_pruefer;alle;KUL-03
+KUL-10;Kultur;5;Kundenorientierung;note05;;-;aussage_dritter;alle;KUL-03
+KUL-11;Kultur;5;Sicherheitsbewusstsein (Schutzausrüstung, Unterweisungen);note05;;-;beobachtung_pruefer;alle;KUL-03
+KUL-12;Kultur;5;Veränderungsbereitschaft;note05;;-;aussage_mitarbeiter;alle;KUL-01
+KUL-13;Kultur;5;Digitalisierungsoffenheit;note05;;-;beobachtung_pruefer;alle;KUL-01
+KUL-14;Kultur;5;Lernbereitschaft;note05;;-;aussage_mitarbeiter;alle;KUL-01
+KUL-15;Kultur;5;Verlässlichkeit (Termine, Zusagen);note05;;-;aussage_dritter;alle;KUL-03
+KUL-16;Kultur;5;Zusammenarbeit zwischen Abteilungen;note05;;-;aussage_mitarbeiter;alle;KUL-02
+KUL-17;Kultur;5;Zusammenarbeit mit anderen Betrieben (ARGE, Subunternehmer);note05;;-;dokument;alle;KUL-05
+KUL-18;Kultur;5;Bereitschaft zur Standardisierung;note05;;-;aussage_inhaber;alle;KUL-05
+KUL-19;Kultur;5;Bereitschaft zur gemeinsamen Unternehmensstrategie;note05;;-;aussage_inhaber;alle;KUL-04
+KUN-01;Kunden;4;Anzahl aktiver Kunden (Umsatz in den letzten 12 Monaten);zahl;;S4;dokument;alle;
+KUN-02;Kunden;4;Neukunden und Bestandskunden je Jahr;liste;;-;dokument;alle;
+KUN-03;Kunden;4;Umsatzanteile je Segment (privat, gewerblich, Industrie, öffentlich, Bauträger, GU, Hausverwaltung, Versicherung) in %;liste;;S4;dokument;alle;KUN-05
+KUN-04;Kunden;4;Top-10-Kunden (Kennung, Segment, Umsatz je Jahr, Vertrag, Laufzeit, Inhabergebunden, Bonität);liste;;S4;dokument;alle;KUN-01
+KUN-05;Kunden;4;Rahmen-, Wartungs- und Serviceverträge (Anzahl, Volumen, Laufzeit, Kündigungsfrist, Change of Control);liste;;S4;dokument;alle;KUN-03
+KUN-06;Kunden;4;Zahlungsverzögerungen: Ø Zahlungsdauer je Segment (Tage);zahl;;-;berechnet;alle;LIQ-05
+KUN-07;Kunden;4;Reklamationen je Jahr (Anzahl, Kosten);liste;;-;dokument;alle;KUN-07
+KUN-08;Kunden;4;Kundenbewertungen (Portal, Durchschnitt, Anzahl, Stand);text;;-;aussage_dritter;alle;KUN-07
+KUN-09;Kunden;4;Regionale Kundenverteilung (Umsatz je Landkreis oder Entfernungsband);liste;;-;dokument;alle;
+KUN-10;Kunden;4;Cross-Selling-Potenzial mit Verbundgewerken (Kundensegmente mit Bedarf);text;;-;einschaetzung_pruefer;alle;STR-03
+KUN-11;Kunden;4;Erwartete Kundenhaltequote nach Inhaberwechsel je Kundengruppe (Begründung);liste;;S6;einschaetzung_pruefer;alle;KUN-06
+AUF-01;Auftragsbestand;4;Auftragsliste mit Verbindlichkeitsklasse (verbindlich, Rahmen ohne Abruf, mündlich, offenes Angebot, erwartet, Anfrage);liste;;S4;dokument;alle;AUF-01
+AUF-02;Auftragsbestand;4;Je Auftrag: Volumen, erwarteter DB, Stunden, Material, Laufzeit, Zahlungsbedingungen, Bonität, Stornorisiko, Vertragsstrafe, Preisgleitklausel;liste;;S4;dokument;alle;AUF-02
+AUF-03;Auftragsbestand;4;Verfügbare produktive Kapazität in Stunden je Monat (nächste 12 Monate);zahl;;S4;berechnet;alle;AUF-05
+AUF-04;Auftragsbestand;4;Personalengpässe nach Qualifikation (Monate);text;;-;aussage_inhaber;alle;
+AUF-05;Auftragsbestand;4;Aufträge mit Festpreis ohne Preisgleitung über 6 Monate Laufzeit;liste;;-;dokument;alle;AUF-02
+PRJ-01;Projekte;4;Liste laufender Projekte über Wesentlichkeitsgrenze (Auftragswert, Fertigstellungsgrad);liste;;S4;dokument;alle;AUF-03
+PRJ-02;Projekte;4;Angebots-, Material- und Stundenkalkulation je Projekt vorhanden;janein;;S4;dokument;alle;AUF-04
+PRJ-03;Projekte;4;Bisherige Kosten, erwartete Restkosten, abgerechnete Leistungen, Abschläge je Projekt;liste;;S4;dokument;alle;AUF-03
+PRJ-04;Projekte;4;Nachträge genehmigt und nicht genehmigt je Projekt;liste;;S4;dokument;alle;AUF-06
+PRJ-05;Projekte;4;Abnahmestatus, Sicherheitseinbehalte, Bürgschaften je Projekt;liste;;-;dokument;alle;
+PRJ-06;Projekte;4;Terminüberschreitungen und Vertragsstrafenrisiko je Projekt;liste;;-;dokument;alle;AUF-03
+PRJ-07;Projekte;4;Rechtsstreitigkeiten aus Projekten;liste;;S4;dokument;alle;REC-03
+PRJ-08;Projekte;4;Nachkalkulationen abgeschlossener Projekte der letzten 2 Jahre (Plan-Ist Stunden, Material, Marge);liste;;-;dokument;alle;AUF-04
+PRJ-09;Projekte;4;Unfertige Leistungen in der Bilanz je Projekt und Bewertungsmethode;liste;;-;dokument;alle;
+GEW-01;Gewährleistung/Haftung;4;Projekte in laufender Gewährleistung (Anzahl, Volumen, Fristende);liste;;S4;dokument;alle;REC-02
+GEW-02;Gewährleistung/Haftung;4;Offene Mängel und Reklamationen (Projekt, Beschreibung, Schätzung min/wahrscheinlich/max);liste;;S4;dokument;alle;REC-02
+GEW-03;Gewährleistung/Haftung;4;Wiederkehrende Fehlerbilder (z. B. Abdichtung, Hydraulik, Brandschutzabschottung);text;;-;aussage_mitarbeiter;alle;REC-02
+GEW-04;Gewährleistung/Haftung;4;Schadensfälle der letzten 5 Jahre (Wasser, Brand, Personen, Vermögen) mit Regulierung;liste;;S4;dokument;alle;REC-06
+GEW-05;Gewährleistung/Haftung;4;Haftungsansprüche, Produkthaftung, Planungs- und Montagefehler;liste;;-;dokument;alle;REC-02
+GEW-06;Gewährleistung/Haftung;4;Versicherungsausschlüsse und Selbstbehalte je Schadensart;liste;;-;dokument;alle;REC-06
+GEW-07;Gewährleistung/Haftung;4;Rückbauverpflichtungen;liste;;-;dokument;alle;
+LIE-01;Lieferanten/Einkauf;4;Hauptlieferanten (Kennung, Kategorie, Volumen, Anteil);liste;;S4;dokument;alle;STR-03
+LIE-02;Lieferanten/Einkauf;4;Konditionen je Hauptlieferant (Rabatt, Bonus, Skonto, Zahlungsziel, Rückvergütung);liste;;-;dokument;alle;STR-03
+LIE-03;Lieferanten/Einkauf;4;Exklusivvereinbarungen, Mindestabnahmen, Herstellerbindungen, Einkaufsgemeinschaften;liste;;S4;dokument;alle;
+LIE-04;Lieferanten/Einkauf;4;Eigentumsvorbehalte und Übertragbarkeit der Konditionen bei Gesellschafterwechsel;liste;;-;dokument;alle;
+LIE-05;Lieferanten/Einkauf;4;Lieferzuverlässigkeit und Materialverfügbarkeit (Probleme der letzten 24 Monate);text;;-;aussage_mitarbeiter;alle;
+ANL-01;Anlagen;4;Anlagenverzeichnis importiert und mit Bestand abgeglichen;janein;;S4;dokument;alle;ANL-02
+ANL-02;Anlagen;4;Je wesentlichem Anlagegut: Zustand, Wartung, Restnutzung, Eigentum, Prüfpflicht, Reparaturbedarf, Auslastung;liste;;S5;beobachtung_pruefer;alle;ANL-02
+ANL-03;Anlagen;4;Fahrzeugliste (Typ, Baujahr, km, Antrieb, Eigentum/Leasing, TÜV/UVV);liste;;S4;dokument;alle;ANL-03
+ANL-04;Anlagen;4;Prüfpflichtige Geräte (Leitern, Gerüste, Hebebühnen, elektrische Betriebsmittel, Messgeräte) mit letzter Prüfung;liste;;S4;dokument;alle;ANL-04
+ANL-05;Anlagen;4;Geplante notwendige Ersatzinvestitionen 12/24/36 Monate und 5 Jahre;liste;;S6;einschaetzung_pruefer;alle;ANL-01
+ANL-06;Anlagen;4;Geplante Wachstumsinvestitionen (getrennt);liste;;-;prognose;alle;
+ANL-07;Anlagen;4;Betriebsnotwendige Gegenstände im Privatvermögen des Inhabers;liste;;S4;aussage_inhaber;alle;ANL-05
+IMM-01;Immobilien/Standort;4;Betriebsimmobilien je Standort: Eigentum, Mietvertrag, Laufzeit, Optionen, Kündigungsrechte;liste;;S4;dokument;alle;ANL-05
+IMM-02;Immobilien/Standort;4;Ist-Miete und marktübliche Miete (Quelle);liste;;S6;annahme;alle;ANL-05
+IMM-03;Immobilien/Standort;4;Instandhaltungsbedarf, Energieeffizienz, Altlastenverdacht;liste;;-;beobachtung_pruefer;alle;
+IMM-04;Immobilien/Standort;4;Genehmigung der betrieblichen Nutzung (Bauordnung, Immissionsschutz);janein;;S4;dokument;alle;REC-01
+IMM-05;Immobilien/Standort;4;"Flächen: Werkstatt, Lager, Büro, Parken; Erweiterungsmöglichkeiten";liste;;-;beobachtung_pruefer;alle;
+IMM-06;Immobilien/Standort;4;Standortqualität: Verkehrsanbindung, Erreichbarkeit für Mitarbeiter, Nähe zu Kunden;note05;;-;einschaetzung_pruefer;alle;MAR-01
+IMM-07;Immobilien/Standort;4;Sicherung des Standorts nach Eigentümerwechsel (langfristiger Mietvertrag mit Inhaber, Kaufoption);janein;;S6;dokument;alle;ANL-05
+WC-01;Lager/Working Capital;4;Inventur: Buchbestand gegen gezählten Bestand, Differenz;liste;;-;dokument;alle;LIQ-03
+WC-02;Lager/Working Capital;4;Veraltetes, beschädigtes oder unverkäufliches Material (Wert);betrag;;-;beobachtung_pruefer;alle;
+WC-03;Lager/Working Capital;4;Konsignationslager und Eigentumsvorbehalte;liste;;-;dokument;alle;
+WC-04;Lager/Working Capital;4;Noch nicht abgerechnete Leistungen (Wert, Alter);betrag;;S4;dokument;alle;LIQ-05
+WC-05;Lager/Working Capital;4;Erhaltene Anzahlungen (Wert, zugehörige Projekte);betrag;;S4;dokument;alle;
+WC-06;Lager/Working Capital;4;Monatliche Spitzen des Finanzierungsbedarfs (aus BWA bzw. Kontoauszügen);liste;;-;berechnet;alle;LIQ-07
+PRZ-01;Prozesse;5;Prozessbewertung P-01 bis P-25 (Dokumentation, Standardisierung, Effizienz, Fehleranfälligkeit, Digitalisierung, Verantwortlichkeit, Vertretbarkeit, Skalierbarkeit);matrix;;S5;beobachtung_pruefer;alle;PRZ-01
+PRZ-02;Prozesse;5;Prozesse, die nur im Kopf einer Person existieren (Prozess, Person-Kennung);liste;;S5;beobachtung_pruefer;alle;PRZ-02
+PRZ-03;Prozesse;5;Verbesserungspotenziale je Prozess (Maßnahme, Aufwand, Wirkung);liste;;-;einschaetzung_pruefer;alle;
+IT-01;Digitalisierung/IT;4;Eingesetzte Software je Kategorie (Handwerkersoftware, ERP, CRM, Buchhaltung, Zeiterfassung, Auftragsverwaltung, Baustellenakte, DMS, E-Signatur, mobile App, Lager, Fahrzeuge, Einsatzplanung, Angebot, Kalkulation);liste;;S4;dokument;alle;PRZ-03
+IT-02;Digitalisierung/IT;4;Schnittstellen und Datenexport (Formate, vollständiger Export möglich);liste;;-;dokument;alle;PRZ-05
+IT-03;Digitalisierung/IT;4;Datensicherung (Verfahren, letzter Wiederherstellungstest);text;;S4;dokument;alle;PRZ-06
+IT-04;Digitalisierung/IT;4;IT-Sicherheit (Updates, Virenschutz, Mehrfaktor, Rechte, Vorfälle);text;;-;dokument;alle;PRZ-06
+IT-05;Digitalisierung/IT;4;Lizenzen: Übertragbarkeit, Laufzeiten, Kosten;liste;;-;dokument;alle;PRZ-05
+IT-06;Digitalisierung/IT;4;Internetauftritt, Online-Sichtbarkeit, Anfragen über Web je Jahr;text;;-;beobachtung_pruefer;alle;
+IT-07;Digitalisierung/IT;4;Kompatibilität mit Verbundsystemen, Migrationsaufwand (Personentage), Schulungsbedarf;liste;;S6;einschaetzung_pruefer;alle;STR-05
+IT-08;Digitalisierung/IT;4;Automatisierungspotenziale (ohne KI-Dienste mit Firmendaten);text;;-;einschaetzung_pruefer;alle;
+RE-01;Recht/Handwerksrecht;4;Gewerbeanmeldung aktuell und vollständig;pruefpunkt;;S4;dokument;alle;REC-01
+RE-02;Recht/Handwerksrecht;4;Handelsregisterauszug aktuell, Gesellschafterliste übereinstimmend;pruefpunkt;;S4;dokument;alle;REC-01
+RE-03;Recht/Handwerksrecht;4;Eintragung in die Handwerksrolle bzw. das Verzeichnis (Anlage A/B) für alle ausgeübten Gewerke;pruefpunkt;;S4;dokument;alle;REC-01
+RE-04;Recht/Handwerksrecht;4;Qualifikationsgrundlage der Betriebsleitung (Meister, Ausnahmebewilligung, Ausübungsberechtigung) und tatsächliche Ausübung;pruefpunkt;;S4;dokument;alle;INH-03
+RE-05;Recht/Handwerksrecht;4;Folgen eines Gesellschafterwechsels bzw. Ausscheidens des Inhabers für Handwerksrolle, Betriebsleitung und Zulassungen;pruefpunkt;;S6;einschaetzung_pruefer;alle;REC-01
+RE-06;Recht/Handwerksrecht;4;Fachbetriebszulassungen, Installateurverzeichnisse (Netzbetreiber), Herstellerzertifikate, Sachkundenachweise;pruefpunkt;;S4;dokument;TGA,WS;REC-01
+RE-07;Recht/Handwerksrecht;4;Betriebsgenehmigungen und Umweltauflagen (Lackieranlage, Gefahrstoffe, Abwasser, Kältemittel);pruefpunkt;;-;dokument;AB,WF,KFZ,TGA;REC-01
+RE-08;Recht/Handwerksrecht;4;Arbeitsrecht: Arbeitsverträge, Arbeitszeit, Mindestlohn, Tarifbindung;pruefpunkt;;S4;dokument;alle;REC-04
+RE-09;Recht/Handwerksrecht;4;Sozialkassen- und Bau-Pflichten (z. B. SOKA-BAU) soweit einschlägig;pruefpunkt;;S4;dokument;BH,AB;REC-04
+RE-10;Recht/Handwerksrecht;4;Berufsgenossenschaft: Beiträge, Unfallgeschehen, Auflagen;pruefpunkt;;-;dokument;alle;REC-05
+RE-11;Recht/Handwerksrecht;4;Arbeitsschutz: Gefährdungsbeurteilungen, Unterweisungen, Fachkraft für Arbeitssicherheit, Betriebsarzt;pruefpunkt;;S4;dokument;alle;REC-05
+RE-12;Recht/Handwerksrecht;4;Scheinselbstständigkeit, Subunternehmer, Arbeitnehmerüberlassung;pruefpunkt;;S4;dokument;alle;REC-04
+RE-13;Recht/Handwerksrecht;4;Bauabzugsteuer und Freistellungsbescheinigungen;pruefpunkt;;-;dokument;BH,AB,TGA;REC-08
+RE-14;Recht/Handwerksrecht;4;Vertragsmuster: VOB/B, BGB-Werkvertrag, AGB, Verbraucherverträge;pruefpunkt;;-;dokument;alle;REC-02
+RE-15;Recht/Handwerksrecht;4;Betriebsübergang nach § 613a BGB (bei Asset Deal) und Informationspflichten;pruefpunkt;;-;einschaetzung_pruefer;alle;REC-04
+RE-16;Recht/Handwerksrecht;4;Kartellrechtliche Anforderungen (Fusionskontrolle, Absprachen in Ausschreibungen);pruefpunkt;;-;einschaetzung_pruefer;alle;
+RE-17;Recht/Handwerksrecht;4;Anhängige und angedrohte Rechtsverfahren (Streitwert, Einschätzung Anwalt);pruefpunkt;;S4;dokument;alle;REC-03
+RE-18;Recht/Handwerksrecht;4;Datenschutz: Verzeichnis der Verarbeitungen, Auftragsverarbeitung, Löschkonzept;pruefpunkt;;-;dokument;alle;REC-07
+RE-19;Recht/Handwerksrecht;4;Change-of-Control-Klauseln in Miet-, Leasing-, Rahmen-, Lieferanten- und Herstellerverträgen;pruefpunkt;;S6;dokument;alle;REC-01
+RE-20;Recht/Handwerksrecht;4;Wettbewerbsverbot und Abwerbeverbot des Verkäufers (Entwurf);pruefpunkt;;S8;dokument;alle;
+ST-01;Steuern;4;Steuerrückstände (Art, Betrag, Stundung);pruefpunkt;;S4;dokument;alle;REC-08
+ST-02;Steuern;4;Laufende oder angekündigte Betriebsprüfungen, Lohnsteuer-Außenprüfung, Prüfung der Sozialversicherung;pruefpunkt;;S4;dokument;alle;REC-08
+ST-03;Steuern;4;Risiken aus verdeckten Gewinnausschüttungen, Privatentnahmen, Gesellschafterdarlehen;pruefpunkt;;-;einschaetzung_pruefer;alle;REC-08
+ST-04;Steuern;4;Nicht dokumentierte Leistungen, Bargeschäfte, Kassenführung;pruefpunkt;;-;einschaetzung_pruefer;alle;REC-08
+ST-05;Steuern;4;Steuerliche Verlustvorträge und deren Nutzbarkeit nach Anteilserwerb;pruefpunkt;;-;einschaetzung_pruefer;alle;
+ST-06;Steuern;4;Steuerliche Folgen der Erwerbsform (Anteilskauf, Asset Deal, Kapitalerhöhung) – Stellungnahme Steuerberater;pruefpunkt;;S6;einschaetzung_pruefer;alle;
+ST-07;Steuern;4;Grunderwerbsteuer bei Immobilien bzw. Anteilsübertragung;pruefpunkt;;-;einschaetzung_pruefer;alle;
+VER-01;Versicherungen;4;Policen je Art (Betriebshaftpflicht, Berufshaftpflicht, Umwelt, Produkt, Kfz, Maschinen, Inhalt, Gebäude, Betriebsunterbrechung, Cyber, Rechtsschutz, D&O, Schlüsselperson): Deckung, Selbstbehalt, Ausschlüsse;liste;;S4;dokument;alle;REC-06
+VER-02;Versicherungen;4;Schadenshistorie und Schadenquote der letzten 5 Jahre;liste;;-;dokument;alle;REC-06
+VER-03;Versicherungen;4;Unversicherte Tätigkeiten (z. B. Planung, Arbeiten an Dächern, Heißarbeiten);liste;;-;einschaetzung_pruefer;alle;REC-06
+VER-04;Versicherungen;4;Nachhaftung und Wirkung des Eigentümerwechsels auf die Verträge;pruefpunkt;;-;dokument;alle;REC-06
+MAR-01;Markt/Standort;4;Regionales Marktpotenzial (Bevölkerung, Bautätigkeit, Sanierungsbedarf) – Quelle angeben;text;;-;dokument;alle;MAR-01
+MAR-02;Markt/Standort;4;Wettbewerber im Einzugsgebiet (Anzahl, Größe, Preisniveau);liste;;-;einschaetzung_pruefer;alle;MAR-02
+MAR-03;Markt/Standort;4;Fachkräfteverfügbarkeit und regionales Lohnniveau – Quelle angeben;text;;-;dokument;alle;MAR-05
+MAR-04;Markt/Standort;4;Abhängigkeit von Fördermitteln (z. B. Heizungs- oder Sanierungsförderung) in % Umsatz;prozent;;-;einschaetzung_pruefer;TGA,AB;MAR-03
+MAR-05;Markt/Standort;4;Öffentliche Investitionen, Infrastruktur, Industrieansiedlungen in der Region;text;;-;dokument;alle;
+ZUK-01;Zukunftsfähigkeit;5;Perspektive 1/3/5/10 Jahre je Treiber (Fachkräfte, Demografie, Digitalisierung, KI, Automatisierung, Energiewende, E-Mobilität, Sanierung, Bauwirtschaft, Recht, Materialpreise, Lohnkosten, Wettbewerb, Technologie, Kundenbedürfnisse): Wirkung −2 bis +2;matrix;;S6;einschaetzung_pruefer;alle;MAR-04
+ZUK-02;Zukunftsfähigkeit;5;Für Wettbewerbsfähigkeit notwendige Investitionen (Thema, Betrag, Zeitpunkt);liste;;S6;einschaetzung_pruefer;alle;MAR-04
+SYN-01;Synergien/Strategie;6;Synergieregister (Bereich, Beschreibung, Einsparung, Zusatzumsatz, Zusatzgewinn, Umsetzungskosten, Dauer, Wahrscheinlichkeit, Verantwortlich, Abhängigkeiten, Risiken, Status);liste;;S6;prognose;alle;STR-03
+SYN-02;Synergien/Strategie;6;Negative Synergien (Bürokratie, Verwaltungskosten, Konflikte, Kannibalisierung, Abwanderung, Kulturverlust, Führungsaufwand, IT-Umstellung, Verlust von Konditionen);liste;;S6;prognose;alle;STR-03
+SYN-03;Synergien/Strategie;6;Überschneidungen mit bestehenden Beteiligungen (Kunden, Region, Gewerk);liste;;S6;berechnet;alle;STR-04
+SYN-04;Synergien/Strategie;6;Benötigte Integrationskapazität (Personentage je Phase) gegen freie Kapazität des Verbunds;zahl;;S6;berechnet;alle;STR-05
+SYN-05;Synergien/Strategie;6;Strategischer Beitrag (Gewerkeergänzung, Region, Kompetenzen, Kundengruppen, Großprojekte, Auslastung, Fachkräfte, Ausbildung, wiederkehrende Umsätze, Diversifikation);matrix;;S6;einschaetzung_pruefer;alle;STR-06
+MOD-01;Beteiligungsmodell;6;Vom Verkäufer akzeptierte Modelle (Mehrfachauswahl aus 14 Modellen);mehrfach;Vollständige Übernahme,Mehrheitsbeteiligung,Minderheitsbeteiligung,Schrittweise Übernahme,Kapitalerhöhung,Verkäuferdarlehen,Earn-out,Erfolgsabhängige Kaufpreiszahlung,Rückbeteiligung,Managementbeteiligung,Gewinnbeteiligung,Strategische Partnerschaft,Gemeinsame Servicegesellschaft,Kooperation ohne Kapital;S6;aussage_inhaber;alle;
+MOD-02;Beteiligungsmodell;6;Bei Kooperation: Leistungsstandards, gegenseitige Verpflichtungen, Haftung, Exklusivität, Kündigung;liste;;S6;dokument;alle;KOO-02
+MOD-03;Beteiligungsmodell;6;Kaufpreismechanik (cash-free/debt-free, Normal-Working-Capital, Locked Box oder Closing Accounts, Einbehalt, Escrow);text;;S8;einschaetzung_pruefer;alle;
+MOD-04;Beteiligungsmodell;6;Gewünschte Garantien und Freistellungen (Steuern, Gewährleistung, Altlasten), W&I-Versicherung;liste;;S8;einschaetzung_pruefer;alle;
+BES-01;Besichtigung Betrieb;5;Erster Eindruck (Außenwirkung, Empfang);note05;;S5;beobachtung_pruefer;alle;
+BES-02;Besichtigung Betrieb;5;Zustand der Betriebsstätte;note05;;S5;beobachtung_pruefer;alle;ANL-02
+BES-03;Besichtigung Betrieb;5;Ordnung und Sauberkeit;note05;;S5;beobachtung_pruefer;alle;KUL-03
+BES-04;Besichtigung Betrieb;5;Werkstattorganisation;note05;;-;beobachtung_pruefer;AB,TGA,WF,KFZ,BH;PRZ-01
+BES-05;Besichtigung Betrieb;5;Lagerorganisation und Materialkennzeichnung;note05;;-;beobachtung_pruefer;alle;PRZ-01
+BES-06;Besichtigung Betrieb;5;Fahrzeugzustand;note05;;S5;beobachtung_pruefer;alle;ANL-03
+BES-07;Besichtigung Betrieb;5;Werkzeug- und Maschinenzustand, Wartungszustand;note05;;S5;beobachtung_pruefer;alle;ANL-02
+BES-08;Besichtigung Betrieb;5;Arbeitssicherheit, Schutzkleidung, Mitarbeiterausstattung;note05;;S5;beobachtung_pruefer;alle;REC-05
+BES-09;Besichtigung Betrieb;5;Büroorganisation und Dokumentation;note05;;-;beobachtung_pruefer;alle;PRZ-01
+BES-10;Besichtigung Betrieb;5;Technische Infrastruktur (IT, Netzwerk, Server);note05;;-;beobachtung_pruefer;alle;PRZ-06
+BES-11;Besichtigung Betrieb;5;Kundenbereiche bzw. Verkaufsräume;note05;;-;beobachtung_pruefer;LM,KFZ,AB;
+BES-12;Besichtigung Betrieb;5;Unproduktive Lagerflächen, Altbestände;note05;;-;beobachtung_pruefer;alle;
+BES-13;Besichtigung Betrieb;5;Sichtbarer Investitionsstau (Liste mit Kostenschätzung);liste;;S5;beobachtung_pruefer;alle;ANL-01
+BES-14;Besichtigung Betrieb;5;Tatsächliche Personalkapazität am Besichtigungstag (anwesend, auf Baustellen);zahl;;-;beobachtung_pruefer;alle;
+BES-15;Besichtigung Betrieb;5;Organisation laufender Baustellen aus Sicht des Büros (Einsatzplan sichtbar, Dokumentation);note05;;-;beobachtung_pruefer;BH,AB,TGA;PRZ-01
+BES-16;Besichtigung Betrieb;5;Hygiene, Kühlkette, Lebensmittelüberwachung (Befunde);note05;;S5;dokument;LM;REC-01
+BAU-01;Besichtigung Baustelle;5;Baustelle (Projekt-ID), Datum, Gewerk, Bauabschnitt;text;;S5;beobachtung_pruefer;BH,AB,TGA;
+BAU-02;Besichtigung Baustelle;5;Baustelleneinrichtung und Ordnung;note05;;S5;beobachtung_pruefer;BH,AB,TGA;PRZ-01
+BAU-03;Besichtigung Baustelle;5;Arbeitssicherheit (Absturzsicherung, Gerüst, PSA, Elektro);note05;;S5;beobachtung_pruefer;BH,AB,TGA;REC-05
+BAU-04;Besichtigung Baustelle;5;Fortschritt gegenüber Terminplan;note05;;S5;beobachtung_pruefer;BH,AB,TGA;AUF-03
+BAU-05;Besichtigung Baustelle;5;Ausführungsqualität (sichtbare Mängel mit Foto);note05;;S5;beobachtung_pruefer;BH,AB,TGA;REC-02
+BAU-06;Besichtigung Baustelle;5;Dokumentation vor Ort (Pläne, Aufmaß, Bautagebuch, Fotos);note05;;-;beobachtung_pruefer;BH,AB,TGA;PRZ-01
+BAU-07;Besichtigung Baustelle;5;Personal vor Ort (eigene, Subunternehmer, Leiharbeit) und Ausweise (SOKA, Sozialversicherungsausweis);liste;;S5;beobachtung_pruefer;BH,AB,TGA;REC-04
+BAU-08;Besichtigung Baustelle;5;Material- und Geräteeinsatz, Lagerung, Diebstahlschutz;note05;;-;beobachtung_pruefer;BH,AB,TGA;
+BAU-09;Besichtigung Baustelle;5;Zusammenarbeit mit Auftraggeber und anderen Gewerken (Aussage Bauleitung);note05;;-;aussage_dritter;BH,AB,TGA;KUL-03
+INT-01;Inhaberinterview;5;Warum möchten Sie sich dem Unternehmensverbund anschließen?;text;;S5;aussage_inhaber;alle;
+INT-02;Inhaberinterview;5;Warum möchten Sie verkaufen oder Anteile abgeben?;text;;S5;aussage_inhaber;alle;
+INT-03;Inhaberinterview;5;Was funktioniert im Unternehmen besonders gut?;text;;S5;aussage_inhaber;alle;
+INT-04;Inhaberinterview;5;Was funktioniert derzeit nicht?;text;;S5;aussage_inhaber;alle;
+INT-05;Inhaberinterview;5;Welche Probleme würden Sie zuerst lösen?;text;;-;aussage_inhaber;alle;
+INT-06;Inhaberinterview;5;Welche Aufgaben können ausschließlich Sie erledigen?;text;;S5;aussage_inhaber;alle;INH-01
+INT-07;Inhaberinterview;5;Welche Kunden würden bei Ihrem Ausscheiden möglicherweise verloren gehen?;text;;S5;aussage_inhaber;alle;KUN-06
+INT-08;Inhaberinterview;5;Welche Mitarbeiter sind unverzichtbar?;text;;S5;aussage_inhaber;alle;MIT-05
+INT-09;Inhaberinterview;5;Welche Mitarbeiter könnten das Unternehmen verlassen?;text;;S5;aussage_inhaber;alle;MIT-05
+INT-10;Inhaberinterview;5;Welche Projekte bereiten Ihnen Sorgen?;text;;S5;aussage_inhaber;alle;AUF-03
+INT-11;Inhaberinterview;5;Welche Verpflichtungen sind nicht unmittelbar in der Bilanz sichtbar?;text;;S5;aussage_inhaber;alle;REC-02
+INT-12;Inhaberinterview;5;Welche Investitionen wurden bisher aufgeschoben?;text;;S5;aussage_inhaber;alle;ANL-01
+INT-13;Inhaberinterview;5;Welche Fehler wurden in der Vergangenheit gemacht?;text;;-;aussage_inhaber;alle;
+INT-14;Inhaberinterview;5;Welche Umsätze sind nicht dauerhaft wiederholbar?;text;;S5;aussage_inhaber;alle;ERT-06
+INT-15;Inhaberinterview;5;Wie kalkulieren Sie Ihre Angebote?;text;;S5;aussage_inhaber;alle;PRZ-04
+INT-16;Inhaberinterview;5;Wie kontrollieren Sie die Rentabilität Ihrer Baustellen bzw. Aufträge?;text;;S5;aussage_inhaber;alle;AUF-04
+INT-17;Inhaberinterview;5;Welche Konflikte bestehen innerhalb des Unternehmens?;text;;-;aussage_inhaber;alle;KUL-02
+INT-18;Inhaberinterview;5;Welche Abhängigkeiten bestehen von Lieferanten?;text;;-;aussage_inhaber;alle;
+INT-19;Inhaberinterview;5;Welche Risiken sehen Sie in den nächsten fünf Jahren?;text;;S5;aussage_inhaber;alle;MAR-04
+INT-20;Inhaberinterview;5;Was erwarten Sie von der Unternehmensgruppe?;text;;S5;aussage_inhaber;alle;KUL-04
+INT-21;Inhaberinterview;5;Welche Entscheidungen möchten Sie weiterhin selbst treffen?;text;;S5;aussage_inhaber;alle;KUL-04
+INT-22;Inhaberinterview;5;Welche Veränderungen würden Sie ablehnen?;text;;S5;aussage_inhaber;alle;KUL-04
+INT-23;Inhaberinterview;5;Welche Rolle möchten Sie in Zukunft einnehmen?;text;;S5;aussage_inhaber;alle;INH-04
+INT-24;Inhaberinterview;5;Wie lange möchten Sie im Unternehmen mitarbeiten?;zahl;;S5;aussage_inhaber;alle;INH-04
+INT-25;Inhaberinterview;5;Wer könnte Ihre Aufgaben übernehmen?;text;;S5;aussage_inhaber;alle;FUE-01
+INT-26;Inhaberinterview;5;Was würde passieren, wenn Sie ab morgen nicht mehr arbeiten könnten?;text;;S5;aussage_inhaber;alle;INH-06
+INT-27;Inhaberinterview;5;Gibt es Zahlungen, Absprachen oder Leistungen, die nicht über die Buchhaltung laufen?;text;;S5;aussage_inhaber;alle;REC-08
+INT-28;Inhaberinterview;5;Welche Verträge enden in den nächsten 24 Monaten oder können bei einem Eigentümerwechsel gekündigt werden?;text;;S5;aussage_inhaber;alle;REC-01
+MIT-01;Mitarbeitergespräch;5;Welche Entscheidungen treffen Sie heute selbstständig?;text;;-;aussage_mitarbeiter;alle;FUE-03
+MIT-02;Mitarbeitergespräch;5;Wobei brauchen Sie heute die Zustimmung des Inhabers?;text;;-;aussage_mitarbeiter;alle;INH-01
+MIT-03;Mitarbeitergespräch;5;Wie erfahren Sie, ob ein Auftrag wirtschaftlich gut gelaufen ist?;text;;-;aussage_mitarbeiter;alle;AUF-04
+MIT-04;Mitarbeitergespräch;5;Was würde sich ändern, wenn der Inhaber vier Wochen nicht erreichbar wäre?;text;;-;aussage_mitarbeiter;alle;INH-06
+MIT-05;Mitarbeitergespräch;5;Was würden Sie im Betrieb sofort verbessern?;text;;-;aussage_mitarbeiter;alle;
+MIT-06;Mitarbeitergespräch;5;Können Sie sich vorstellen, mehr Verantwortung zu übernehmen? Unter welchen Bedingungen?;text;;-;aussage_mitarbeiter;alle;FUE-01
