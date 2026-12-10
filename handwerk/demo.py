@@ -3,8 +3,11 @@ Die Oberflaeche zeigt auf jeder Seite und in jedem Export "DEMO-DATEN - nicht re
 import datetime
 
 from handwerk import akte as A
+from handwerk import anlagen as AN
+from handwerk import besichtigung as BS
 from handwerk import dokumente as D
 from handwerk import finanzen as F
+from handwerk import normalisierung as N
 from handwerk import prozess as P
 from handwerk import werte as W
 
@@ -51,6 +54,7 @@ def demo_akte(nutzer="demo"):
     P.rueckfrage_anlegen(a, "Bitte die Wartungsverträge mit Laufzeiten als Liste nachreichen.", an="inhaber",
                          frage_id="KUN-05", nutzer=nutzer, rolle="bm")
     _demo_finanzen(a, nutzer)
+    _demo_pruefung(a, nutzer)
     return a
 
 
@@ -131,3 +135,52 @@ def _demo_finanzen(a, nutzer):
         P.antwort_setzen(a, fid, W.wert(w, herkunft=doku, beleg="Unterlagen Demo", von=nutzer), nutzer=nutzer, rolle="finanz")
     P.antwort_setzen(a, "FIN-20", W.wert(True, herkunft="aussage_inhaber", von=nutzer), nutzer=nutzer, rolle="finanz")
     P.antwort_setzen(a, "WC-04", W.wert(85_000.0, herkunft="aussage_inhaber", von=nutzer), nutzer=nutzer, rolle="finanz")
+
+
+
+def _demo_pruefung(a, nutzer):
+    """Bereinigungen, Anlagen und Besichtigung (erfunden). Die Besichtigung ist bewusst nicht abgeschlossen."""
+    for b in [
+        dict(art="NOR-06", jahr="nachhaltig", betrag=12_000, stufe="E2", wirkt_auf="ergebnis", herkunft="dokument",
+             beleg="Kontenblatt 4900 (Demo)", begruendung="Private Reisekosten über den Betrieb gebucht (Demo)"),
+        dict(art="NOR-12", jahr=2023, betrag=40_000, stufe="E2", wirkt_auf="ergebnis", herkunft="dokument",
+             beleg="Nachkalkulation Projekt P-17 (Demo)", begruendung="Einmaliger Verlust Großprojekt (Demo)"),
+        dict(art="NOR-01", jahr="nachhaltig", betrag=-95_000, stufe="E3", wirkt_auf="ergebnis", herkunft="annahme",
+             begruendung="Kalkulatorischer Unternehmerlohn, Inhaber ohne marktgerechtes Gehalt (Demo-Annahme)"),
+        dict(art="NOR-27", jahr="nachhaltig", betrag=170_000, stufe="E3", wirkt_auf="ergebnis",
+             herkunft="einschaetzung_pruefer", begruendung="Fuhrpark und Werkzeuge: Ø Ersatzbedarf (Demo)"),
+        dict(art="NOR-21", jahr="nachhaltig", betrag=-125_000, stufe="E4", wirkt_auf="ergebnis", herkunft="annahme",
+             begruendung="Neue Geschäftsführung, Vollkosten (Demo-Annahme)"),
+        dict(art="NOR-15", jahr="nachhaltig", betrag=-60_000, stufe="E3", wirkt_auf="kapitalbedarf",
+             herkunft="beobachtung_pruefer", posten="Investitionsstau Fuhrpark",
+             begruendung="Zwei Transporter überfällig (Demo)"),
+    ]:
+        N.anlegen(a, b, nutzer=nutzer, rolle="finanz")
+    AN.fahrzeuge_uebernehmen(a, nutzer=nutzer, rolle="technik")
+    zeilen = [dict(x) for x in AN.liste(a)]
+    for i, x in enumerate(zeilen):
+        x.update(wiederbeschaffungswert=42_000, zustand=2 if i < 2 else 3, restnutzung_jahre=max(0, (x["baujahr"] or 2020) - 2018))
+    zeilen += [
+        dict(kategorie="Maschine", bezeichnung="Rohrbiegemaschine", baujahr=2009, wiederbeschaffungswert=18_000,
+             zustand=2, restnutzung_jahre=1, reparaturbedarf=2_500, eigentum="eigen", notwendig=True,
+             herkunft="beobachtung_pruefer"),
+        dict(kategorie="Messgerät", bezeichnung="Abgasmessgerät", baujahr=2021, wiederbeschaffungswert=6_500, zustand=4,
+             restnutzung_jahre=5, eigentum="eigen", notwendig=True, herkunft="dokument", beleg="Prüfprotokoll (Demo)"),
+        dict(kategorie="IT", bezeichnung="Mobile Zeiterfassung (geplant)", wiederbeschaffungswert=25_000,
+             notwendig=False, eigentum="eigen", herkunft="aussage_inhaber"),
+        dict(kategorie="Hebebühne", bezeichnung="Scherenarbeitsbühne", baujahr=2012, eigentum="miete", notwendig=True,
+             herkunft="beobachtung_pruefer"),
+    ]
+    AN.setzen(a, zeilen, nutzer=nutzer, rolle="technik")
+    BS.beobachtung_anlegen(a, dict(ort="Betrieb", bereich="Lager", art="dokumentierter_mangel", prioritaet="mittel",
+                                   text="Regale ohne Standsicherheitsprüfung", beleg="Prüfbuch fehlt (Demo)",
+                                   kosten_schaetzung=3_500), nutzer=nutzer, rolle="technik")
+    BS.beobachtung_anlegen(a, dict(ort="Betrieb", bereich="Werkstatt", art="subjektiver_eindruck", prioritaet="gering",
+                                   text="Werkstatt wirkt beengt, Abläufe kreuzen sich"), nutzer=nutzer, rolle="technik")
+    BS.beobachtung_anlegen(a, dict(ort="Betrieb", bereich="Fahrzeuge", art="positiv", prioritaet="gering",
+                                   text="Fahrzeuge einheitlich bestückt, Bestandslisten im Fahrzeug"),
+                           nutzer=nutzer, rolle="technik")
+    nr = BS.baustelle_anlegen(a, nutzer=nutzer, rolle="technik")
+    BS.baustelle_antwort_setzen(a, nr, "BAU-01", W.wert("P-23, Heizungstausch MFH, Bauabschnitt 2 (Demo)",
+                                                        herkunft="beobachtung_pruefer"), nutzer=nutzer, rolle="technik")
+    BS.baustelle_antwort_setzen(a, nr, "BAU-02", W.wert(4, herkunft="beobachtung_pruefer"), nutzer=nutzer, rolle="technik")

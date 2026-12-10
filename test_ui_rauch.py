@@ -46,6 +46,7 @@ from test_youtube_beobachtung import BeobachtungOberflaeche as YoutubeBeobachtun
 from test_youtube_analyse import AnalyseOberflaeche as YoutubeAnalyseOberflaeche  # noqa: E402,F401
 from test_hw_ui import Oberflaeche as HandwerkOberflaeche  # noqa: E402,F401
 from test_hw_akte import Akte as HandwerkAkte, InhaberExport as HandwerkExport  # noqa: E402,F401
+from test_hw_besichtigung import Fotos as HandwerkFotos  # noqa: E402,F401
 from test_youtube_konzepte import KonzepteOberflaeche as YoutubeKonzepteOberflaeche  # noqa: E402,F401
 from test_youtube_nische import NischeOberflaeche as YoutubeNischeOberflaeche  # noqa: E402,F401
 

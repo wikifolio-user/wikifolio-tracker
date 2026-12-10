@@ -4,6 +4,7 @@ Etappe 1 (docs/handwerk/10_implementierungsplan.md): verschluesselte Akte, Verbu
 Rollen, Stufen 1-3 mit Pflichtfeldern und Freigaben, Vorqualifizierung mit vorlaeufigem Score,
 Unterlagenanforderung, Rueckfragen, Fragebogen-Export/-Import fuer den Inhaber, geschuetzter Bewertungsteil,
 Audit Trail, Demo-Akte. Etappe 2a: Finanzen und Detailpruefung der Stufe 4 (handwerk_finanzen_ui.py).
+Etappe 2b: Bereinigung E1-E6, Anlagen/Investitionsstau, Besichtigung Stufe 5 (handwerk_pruefung_ui.py).
 Spaetere Etappen erscheinen als graue Karten "In Etappe n geplant".
 
 DATENSCHUTZ: Kein KI- und kein Netzwerkaufruf. Daten liegen nur verschluesselt in der Datei beim Nutzer und
@@ -31,10 +32,10 @@ STATUS_WAHL = {"erfasst": "erfasst", "unbekannt": "unbekannt", "nicht_anwendbar"
 AUTOMATISCH = {"VQ-01", "VQ-03"}          # schreibt die Vorqualifizierung
 BEREICHE = ["Übersicht", "Stammdaten (Stufe 1)", "Vorqualifizierung (Stufe 2)",
             "Vertraulichkeit & Unterlagen (Stufe 3)", "Finanzen (Stufe 4)", "Detailprüfung (Stufe 4)",
+            "Bereinigung E1–E6", "Anlagen & Investitionsstau", "Besichtigung (Stufe 5)",
             "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
             "Bewertungsteil 🔒", "Verlauf (Audit)"]
-GEPLANT = [("Normalisierung E1–E6 (Bereinigungen)", "2"), ("Anlagen & Investitionsstau", "2"),
-           ("Besichtigung & Baustellenbogen", "2"), ("Inhaberabhängigkeit & Ausfallsimulation", "3"),
+GEPLANT = [("Inhaberabhängigkeit & Ausfallsimulation", "3"),
            ("Führung, Personal, Kultur", "3"), ("Kunden, Aufträge, Projekte, Gewährleistung", "3"),
            ("Unternehmenswert, Grenzpreis, Kapitalbedarf", "3"), ("Scoring, Datenqualität, Red Flags", "3"),
            ("Recht, Steuern, Versicherungen, Markt", "4"), ("Synergien, Szenarien, Maßnahmenplan", "4"),
@@ -147,7 +148,9 @@ def seite():
     bereich = st.selectbox("Bereich", BEREICHE, key=S + "bereich")
     {"Übersicht": _uebersicht, "Stammdaten (Stufe 1)": _stufe1, "Vorqualifizierung (Stufe 2)": _stufe2,
      "Vertraulichkeit & Unterlagen (Stufe 3)": _stufe3, "Finanzen (Stufe 4)": _finanzen,
-     "Detailprüfung (Stufe 4)": _stufe4, "Inhaber-Fragebogen": _fragebogen,
+     "Detailprüfung (Stufe 4)": _stufe4, "Bereinigung E1–E6": _bereinigung,
+     "Anlagen & Investitionsstau": _anlagen, "Besichtigung (Stufe 5)": _besichtigung,
+     "Inhaber-Fragebogen": _fragebogen,
      "Rückfragen": _rueckfragen, "Stufen & Freigaben": _freigaben, "Bewertungsteil 🔒": _bewertungsteil,
      "Verlauf (Audit)": _verlauf}[bereich](a)
 
@@ -429,20 +432,23 @@ def _roh_zu_wert(f, roh, alt_wo):
     return (s or None), None
 
 
-def _fragen_formular(a, fragen, key, pflicht_stufe=None):
-    """Formular fuer eine Fragenliste: Antwort, Status, Herkunft, Beleg/Begruendung. Speichert mit Audit."""
+def _fragen_formular(a, fragen, key, pflicht_stufe=None, antworten=None, setzer=None):
+    """Formular fuer eine Fragenliste: Antwort, Status, Herkunft, Beleg/Begruendung. Speichert mit Audit.
+    `antworten`/`setzer` erlauben eine andere Ablage als a["antworten"] (z. B. Baustellenbogen):
+    setzer(fid, wert_objekt_oder_None) -> bool (geaendert)."""
     darf = bool(_rollen())
+    quelle = a["antworten"] if antworten is None else antworten
     t = _token()
     werte = {}
     with st.form(f"{S}form_{key}_{t}"):
         for f in fragen:
-            wo = a["antworten"].get(f["id"])
+            wo = quelle.get(f["id"])
             pflicht = " \\*" if f["pflicht_stufe"] == pflicht_stufe and pflicht_stufe else ""
             herk = W.HERKUNFT.get(wo["herkunft"], "") if wo else ""
             st.markdown(f"**{f['id']}** · {html.escape(f['frage'])}{pflicht}"
                         + (f"  <span style='color:#A9ACB0;font-size:.78rem'>({herk})</span>" if herk else ""),
                         unsafe_allow_html=True)
-            k = f"{S}q_{f['id']}_{t}"
+            k = f"{S}q_{key}_{f['id']}_{t}"
             roh = _eingabe(f, wo, k + "_w", darf)
             c1, c2, c3 = st.columns([1, 1.4, 2.2])
             stat = c1.selectbox("Status", list(STATUS_WAHL), list(STATUS_WAHL).index(wo["status"]) if wo else 0,
@@ -456,14 +462,15 @@ def _fragen_formular(a, fragen, key, pflicht_stufe=None):
             werte[f["id"]] = (f, roh, stat, herkunft, zusatz)
         abgeschickt = st.form_submit_button("💾 Antworten übernehmen", disabled=not darf, type="primary")
     if abgeschickt:
-        _formular_anwenden(a, werte)
+        _formular_anwenden(a, werte, quelle, setzer)
 
 
-def _formular_anwenden(a, werte):
+def _formular_anwenden(a, werte, quelle=None, setzer=None):
     nutzer, rolle = _nutzer_name(), _rolle_text()
+    quelle = a["antworten"] if quelle is None else quelle
     fehler, n = [], 0
     for fid, (f, roh, stat, herkunft, zusatz) in werte.items():
-        alt = a["antworten"].get(fid)
+        alt = quelle.get(fid)
         try:
             if stat == "erfasst":
                 wert, fe = _roh_zu_wert(f, roh, alt)
@@ -472,14 +479,17 @@ def _formular_anwenden(a, werte):
                     continue
                 if wert is None:
                     if alt and alt.get("status") == "erfasst":
-                        n += P.antwort_loeschen(a, fid, nutzer=nutzer, rolle=rolle, begruendung="Feld geleert")
+                        n += (setzer(fid, None) if setzer else
+                              P.antwort_loeschen(a, fid, nutzer=nutzer, rolle=rolle, begruendung="Feld geleert"))
                     continue
                 alt_begr = alt.get("begruendung", "") if alt and alt.get("status") == "erfasst" else ""
                 wo = W.wert(wert, herkunft=herkunft, beleg=zusatz, von=nutzer, begruendung=alt_begr,
                             sicherheit=(alt or {}).get("sicherheit", "mittel"))
             else:
                 wo = W.wert(status=stat, herkunft=herkunft, begruendung=zusatz, von=nutzer)
-            if P.antwort_setzen(a, fid, wo, nutzer=nutzer, rolle=rolle):
+            if setzer:
+                n += bool(setzer(fid, wo))
+            elif P.antwort_setzen(a, fid, wo, nutzer=nutzer, rolle=rolle):
                 n += 1
                 if fid == "STA-10" and wo["status"] == "erfasst":
                     P.kopf_setzen(a, "gewerk_haupt", wo["wert"], nutzer=nutzer, rolle=rolle)
@@ -524,7 +534,7 @@ def _uebersicht(a):
                "nur Stufe 2, Abdeckung 5 Kriterien" if vq else "Vorqualifizierung noch nicht berechnet",
                "warn" if vq and vq["ko"] else ""),
         _karte("Offene Rückfragen", len(rf), f"an Inhaber: {sum(r['an'] == 'inhaber' for r in rf)}"),
-    ] + _finanz_karten(a)
+    ] + _finanz_karten(a) + _pruef_karten(a)
     _raster(karten)
     if vq and vq["ko"]:
         st.warning("Ausschlusskriterium aus dem Zielprofil erfüllt: " +
@@ -553,6 +563,31 @@ def _finanz_karten(a):
                "warn" if lw["status"] == "ja" else ""),
         _karte("Prüfregel-Treffer", len(tr), " · ".join(t["regel"] for t in tr), "warn" if tr else "ok"),
     ]
+
+
+def _pruef_karten(a):
+    from handwerk import anlagen as AN
+    from handwerk import besichtigung as BS
+    from handwerk import finanzen as F
+    from handwerk import kennzahlen as KZ
+    from handwerk import normalisierung as N
+    karten = []
+    js = F.jahre(a)
+    if js and N.liste(a):
+        e4 = N.wasserfall(a, js[-1])["stufen"]["E4"]
+        karten.append(_karte(f"E4 {js[-1]} (Kaufpreisbasis)", "—" if e4 is None else f"{e4:,.0f} €".replace(",", "."),
+                             f"{len(N.liste(a))} Bereinigung(en)"))
+    if AN.liste(a):
+        inv = AN.investitionsstau(a, KZ.stichtag(a))
+        karten.append(_karte("Investitionsstau 12 Monate", f"{inv['horizonte'][12]:,.0f} €".replace(",", "."),
+                             f"überfällig {len(inv['ueberfaellig'])} · unvollständig {len(inv['unvollstaendig'])}",
+                             "warn" if inv["ueberfaellig"] else ""))
+    z = BS.zusammenfassung(a)
+    if z["anzahl"]:
+        karten.append(_karte("Mängel (Besichtigung)", z["je_art"]["dokumentierter_mangel"],
+                             f"Priorität hoch: {z['maengel_kosten']['hoch']:,.0f} €".replace(",", "."),
+                             "warn" if z["maengel_kosten"]["hoch"] or z["maengel_ohne_kosten"] else ""))
+    return karten
 
 
 def _stufe1(a):
@@ -633,6 +668,21 @@ def _finanzen(a):
 def _stufe4(a):
     import handwerk_finanzen_ui as FU
     FU.detailpruefung(a)
+
+
+def _bereinigung(a):
+    import handwerk_pruefung_ui as PU
+    PU.bereinigung(a)
+
+
+def _anlagen(a):
+    import handwerk_pruefung_ui as PU
+    PU.anlagen(a)
+
+
+def _besichtigung(a):
+    import handwerk_pruefung_ui as PU
+    PU.besichtigung(a)
 
 
 def _stufe3(a):

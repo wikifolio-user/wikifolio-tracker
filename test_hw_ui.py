@@ -102,6 +102,46 @@ class Oberflaeche(unittest.TestCase):
             at.selectbox(key="hw_s4_modul").set_value(m).run()
             self.assertFalse(at.exception, m)
 
+    def test_pruefung_rundgang(self):
+        """Etappe 2b: Bereinigung, Anlagen, Besichtigung mit der Demo-Akte."""
+        import handwerk_pruefung_ui as PU
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        self.assertFalse(at.exception)
+        # Bereinigung: Wasserfall ohne Fehler, Doppelzaehlung wird abgelehnt
+        at.selectbox(key="hw_bereich").set_value("Bereinigung E1–E6").run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertTrue(any("Kaufpreisbasis" in m.value for m in at.markdown))
+        # Anlagen: Editor unveraendert uebernehmen -> keine Aenderung
+        at.selectbox(key="hw_bereich").set_value("Anlagen & Investitionsstau").run()
+        self.assertFalse(at.exception)
+        vorher = len(at.session_state["hw_akte"]["audit"])
+        [b for b in at.button if b.label == "💾 Anlagen übernehmen"][0].click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(len(at.session_state["hw_akte"]["audit"]), vorher)
+        at.button(key="hw_anl_kfz").click().run()               # Fahrzeuge schon uebernommen -> 0
+        self.assertFalse(at.exception)
+        self.assertEqual(len(at.session_state["hw_akte"]["audit"]), vorher)
+        # Besichtigung: alle Teile, Baustelle anlegen
+        at.selectbox(key="hw_bereich").set_value("Besichtigung (Stufe 5)").run()
+        for t in PU.BESICHTIGUNG_TEILE:
+            at.radio(key="hw_bes_teil").set_value(t).run()
+            self.assertFalse(at.exception, t)
+            self.assertFalse(at.error, t)
+        at.radio(key="hw_bes_teil").set_value("Baustellen").run()
+        n = len(at.session_state["hw_akte"]["besichtigung"]["baustellen"])
+        at.button(key="hw_bau_neu").click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual(len(at.session_state["hw_akte"]["besichtigung"]["baustellen"]), n + 1)
+        at.selectbox(key="hw_bau_nr").set_value(n + 1).run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        at.selectbox(key="hw_bereich").set_value("Übersicht").run()
+        self.assertFalse(at.exception)
+        self.assertTrue(any("Kaufpreisbasis" in str(m.value) for m in at.markdown))
+
     def test_finanzen_ohne_daten(self):
         import handwerk_finanzen_ui as FU
         at = AppTest.from_function(_app, default_timeout=60).run()

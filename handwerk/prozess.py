@@ -37,7 +37,7 @@ STUFEN_ROLLEN = {
     9: (("integration",), ("gf",), "5"),
     10: (("bm", "finanz"), ("gf",), "6"),
 }
-UMGESETZT_BIS = 4                   # Etappe 1: Stufen 1-3, Etappe 2a: Stufe 4 bearbeitbar und freigebbar
+UMGESETZT_BIS = 5                   # Etappe 1: Stufen 1-3, Etappe 2a: Stufe 4, Etappe 2b: Stufe 5
 DOK_STATUS = ("Nicht angefordert", "Angefordert", "Eingegangen", "Unvollständig", "In Prüfung", "Geprüft",
               "Auffällig", "Veraltet", "Nicht verfügbar", "Nicht erforderlich")
 DATEI_TYPEN = {".pdf", ".xlsx", ".xls", ".csv", ".png", ".jpg", ".jpeg", ".txt"}
@@ -84,7 +84,9 @@ def antwort(a, fid):
 
 def offene_pflichtfragen(a, stufe):
     cl = cluster_der_akte(a)
-    return [f for f in K.fragen_fuer(pflicht_stufe=stufe, cluster=cl) if not W.ist_erledigt(antwort(a, f["id"]))]
+    # BAU-* werden je Baustelle im Baustellenbogen erfasst (handwerk.besichtigung), nicht als Einzelantwort
+    return [f for f in K.fragen_fuer(pflicht_stufe=stufe, cluster=cl)
+            if not f["id"].startswith("BAU-") and not W.ist_erledigt(antwort(a, f["id"]))]
 
 
 def _rechtsform(a):
@@ -123,6 +125,9 @@ def offene_kriterien(a, stufe):
         n = len(R.offene_treffer(a))
         if n:
             offen.append(f"{n} Prüfregel-Treffer ohne Rückfrage (Bereich Finanzen → Prüfregeln).")
+    if stufe == 5:
+        from handwerk import besichtigung as B
+        offen += B.offene_kriterien(a)
     return offen
 
 
