@@ -3,7 +3,8 @@
 Etappe 1 (docs/handwerk/10_implementierungsplan.md): verschluesselte Akte, Verbundprofil mit Zielprofil und
 Rollen, Stufen 1-3 mit Pflichtfeldern und Freigaben, Vorqualifizierung mit vorlaeufigem Score,
 Unterlagenanforderung, Rueckfragen, Fragebogen-Export/-Import fuer den Inhaber, geschuetzter Bewertungsteil,
-Audit Trail, Demo-Akte. Spaetere Etappen erscheinen als graue Karten "In Etappe n geplant".
+Audit Trail, Demo-Akte. Etappe 2a: Finanzen und Detailpruefung der Stufe 4 (handwerk_finanzen_ui.py).
+Spaetere Etappen erscheinen als graue Karten "In Etappe n geplant".
 
 DATENSCHUTZ: Kein KI- und kein Netzwerkaufruf. Daten liegen nur verschluesselt in der Datei beim Nutzer und
 waehrend der Sitzung im Speicher. Fehler werden nicht nach aussen gemeldet (siehe app.py).
@@ -29,9 +30,10 @@ S = "hw_"
 STATUS_WAHL = {"erfasst": "erfasst", "unbekannt": "unbekannt", "nicht_anwendbar": "n. a."}
 AUTOMATISCH = {"VQ-01", "VQ-03"}          # schreibt die Vorqualifizierung
 BEREICHE = ["Übersicht", "Stammdaten (Stufe 1)", "Vorqualifizierung (Stufe 2)",
-            "Vertraulichkeit & Unterlagen (Stufe 3)", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
+            "Vertraulichkeit & Unterlagen (Stufe 3)", "Finanzen (Stufe 4)", "Detailprüfung (Stufe 4)",
+            "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
             "Bewertungsteil 🔒", "Verlauf (Audit)"]
-GEPLANT = [("Finanzen & Normalisierung (E1–E6)", "2"), ("Kennzahlen, Working Capital, Anlagen", "2"),
+GEPLANT = [("Normalisierung E1–E6 (Bereinigungen)", "2"), ("Anlagen & Investitionsstau", "2"),
            ("Besichtigung & Baustellenbogen", "2"), ("Inhaberabhängigkeit & Ausfallsimulation", "3"),
            ("Führung, Personal, Kultur", "3"), ("Kunden, Aufträge, Projekte, Gewährleistung", "3"),
            ("Unternehmenswert, Grenzpreis, Kapitalbedarf", "3"), ("Scoring, Datenqualität, Red Flags", "3"),
@@ -144,7 +146,8 @@ def seite():
     _kopf(a)
     bereich = st.selectbox("Bereich", BEREICHE, key=S + "bereich")
     {"Übersicht": _uebersicht, "Stammdaten (Stufe 1)": _stufe1, "Vorqualifizierung (Stufe 2)": _stufe2,
-     "Vertraulichkeit & Unterlagen (Stufe 3)": _stufe3, "Inhaber-Fragebogen": _fragebogen,
+     "Vertraulichkeit & Unterlagen (Stufe 3)": _stufe3, "Finanzen (Stufe 4)": _finanzen,
+     "Detailprüfung (Stufe 4)": _stufe4, "Inhaber-Fragebogen": _fragebogen,
      "Rückfragen": _rueckfragen, "Stufen & Freigaben": _freigaben, "Bewertungsteil 🔒": _bewertungsteil,
      "Verlauf (Audit)": _verlauf}[bereich](a)
 
@@ -306,6 +309,8 @@ def _zielprofil_form(p, darf):
         formen = st.multiselect("Gewünschte Aufnahmeformen", list(A.AUFNAHMEFORMEN), zp["aufnahmeformen"],
                                 format_func=A.AUFNAHMEFORMEN.get, disabled=not darf)
         ko = st.text_area("Ausschlusskriterien (eines je Zeile)", "\n".join(zp["ausschlusskriterien"]), disabled=not darf)
+        gew3 = st.checkbox("Ø3J der Kennzahlen gewichtet (1/2/3, neuestes Jahr = 3)", bool(zp.get("gewichtung_3j")),
+                           disabled=not darf)
         vier = st.checkbox("Vier-Augen-Prinzip bei Freigaben", p.get("vier_augen", True), disabled=not darf,
                            help="Ausschalten nur im Einzelbetrieb – wird bei jeder Freigabe vermerkt.")
         rollen_df = pd.DataFrame([{"Benutzer": b, "Rollen": ", ".join(r)} for b, r in (p.get("rollen") or {}).items()]
@@ -325,7 +330,7 @@ def _zielprofil_form(p, darf):
             zp.update({"gewerke_kern": kern, "gewerke_ergaenzend": erg, "gewerke_ausgeschlossen": aus,
                        "max_entfernung_km": km, "umsatz_min": umin, "umsatz_max": umax, "ma_min": mmin,
                        "ma_max": mmax, "ebit_marge_min": marge, "ek_quote_min": ek,
-                       "nettoverschuldung_max_x_ebitda": nv, "aufnahmeformen": formen,
+                       "nettoverschuldung_max_x_ebitda": nv, "aufnahmeformen": formen, "gewichtung_3j": gew3,
                        "ausschlusskriterien": [x.strip() for x in ko.splitlines() if x.strip()]})
             _ss()[S + "verbund_datei"] = None
             st.success("Zielprofil übernommen – zum Aufbewahren die Profil-Datei erzeugen und herunterladen.")
@@ -504,7 +509,7 @@ def _stufen_leiste(a):
 
 def _uebersicht(a):
     _stufen_leiste(a)
-    offen = {n: len(P.offene_pflichtfragen(a, n)) for n in (1, 2, 3)}
+    offen = {n: len(P.offene_pflichtfragen(a, n)) for n in range(1, P.UMGESETZT_BIS + 1)}
     dz = D.zusammenfassung(a)
     vq = a.get("vorqualifizierung")
     rf = [r for r in a["rueckfragen"] if r["status"] == "offen"]
@@ -519,7 +524,7 @@ def _uebersicht(a):
                "nur Stufe 2, Abdeckung 5 Kriterien" if vq else "Vorqualifizierung noch nicht berechnet",
                "warn" if vq and vq["ko"] else ""),
         _karte("Offene Rückfragen", len(rf), f"an Inhaber: {sum(r['an'] == 'inhaber' for r in rf)}"),
-    ]
+    ] + _finanz_karten(a)
     _raster(karten)
     if vq and vq["ko"]:
         st.warning("Ausschlusskriterium aus dem Zielprofil erfüllt: " +
@@ -528,6 +533,26 @@ def _uebersicht(a):
     _raster([_karte(t, f"Etappe {e}", "In Etappe " + e + " geplant", "geplant") for t, e in GEPLANT])
     st.caption("Graue Karten sind noch nicht umgesetzt und haben keine Funktion. Schnittstellen zu ERP- oder "
                "Handwerkersoftware sind nicht vorhanden – Daten kommen über Dateien.")
+
+
+def _finanz_karten(a):
+    from handwerk import finanzen as F
+    from handwerk import kennzahlen as KZ
+    from handwerk import regeln as R
+    js = F.jahre(a)
+    if not js:
+        return [_karte("Finanzen", "—", "noch keine Jahreswerte (Bereich Finanzen)")]
+    kz = KZ.berechnen(a, js[-1])
+    m = kz["ebit_marge"]["wert"]
+    lw = KZ.liquiditaetswarnung(a)
+    tr = R.pruefen(a)["treffer"]
+    return [
+        _karte("Geschäftsjahre", f"{js[0]}–{js[-1]}" if len(js) > 1 else js[0], f"{len(js)} Jahr(e) erfasst"),
+        _karte(f"EBIT-Marge {js[-1]}", "—" if m is None else f"{m:.1f} %".replace(".", ","), "aus Jahreswerten"),
+        _karte("Profitabel, aber illiquide", lw["status"], "; ".join(lw["gruende"])[:80],
+               "warn" if lw["status"] == "ja" else ""),
+        _karte("Prüfregel-Treffer", len(tr), " · ".join(t["regel"] for t in tr), "warn" if tr else "ok"),
+    ]
 
 
 def _stufe1(a):
@@ -598,6 +623,16 @@ def _stufe2(a):
             P.stufe_feld_setzen(a, 2, "ausnahme_ko", neu.strip(), nutzer=_nutzer_name(), rolle=_rolle_text())
             _geaendert()
             st.rerun()
+
+
+def _finanzen(a):
+    import handwerk_finanzen_ui as FU
+    FU.seite(a)
+
+
+def _stufe4(a):
+    import handwerk_finanzen_ui as FU
+    FU.detailpruefung(a)
 
 
 def _stufe3(a):

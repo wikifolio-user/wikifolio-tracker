@@ -111,7 +111,7 @@ def fragen_fuer(stufe=None, cluster=None, pflicht_stufe=None):
 
 
 def spalten_fuer_liste(frage):
-    """Spalten einer Listen-Frage. Feste Vorgaben fuer die Listen der Stufen 1-3, sonst aus dem Klammerinhalt
+    """Spalten einer Listen-Frage. Feste Vorgaben fuer die Listen der Stufen 1-3 und der Finanzierung, sonst aus dem Klammerinhalt
     des Fragetextes, sonst eine Spalte."""
     fest = {
         "STA-08": ["PLZ", "Ort", "Nutzung"],
@@ -119,6 +119,11 @@ def spalten_fuer_liste(frage):
         "STA-13": ["Geschäftsmodell", "Umsatzanteil %"],
         "STA-17": ["Gesellschafter-Kennung", "Anteil %"],
         "VQ-09": ["Jahr", "Umsatz €", "EBITDA €", "EBIT €", "Eigenkapitalquote %", "Nettofinanzverschuldung €"],
+        "FIN-05": ["Gläubigerart", "Restschuld €", "Zins %", "Tilgung €/Jahr", "Laufzeit bis", "Sicherheiten",
+                   "Change of Control"],
+        "FIN-06": ["Gegenstand", "Rate €/Monat", "Laufzeit bis", "Restwert €"],
+        "FIN-07": ["Bank", "Linie €", "Ø Ausnutzung €", "Max. Ausnutzung €", "Kündbarkeit"],
+        "FIN-08": ["Gesellschafter-Kennung", "Höhe €", "Rangrücktritt", "Zins %"],
     }
     if frage["id"] in fest:
         return fest[frage["id"]]

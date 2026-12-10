@@ -37,7 +37,7 @@ STUFEN_ROLLEN = {
     9: (("integration",), ("gf",), "5"),
     10: (("bm", "finanz"), ("gf",), "6"),
 }
-UMGESETZT_BIS = 3                   # Etappe 1: Stufen 1-3 sind bearbeitbar und freigebbar
+UMGESETZT_BIS = 4                   # Etappe 1: Stufen 1-3, Etappe 2a: Stufe 4 bearbeitbar und freigebbar
 DOK_STATUS = ("Nicht angefordert", "Angefordert", "Eingegangen", "Unvollständig", "In Prüfung", "Geprüft",
               "Auffällig", "Veraltet", "Nicht verfügbar", "Nicht erforderlich")
 DATEI_TYPEN = {".pdf", ".xlsx", ".xls", ".csv", ".png", ".jpg", ".jpeg", ".txt"}
@@ -115,6 +115,14 @@ def offene_kriterien(a, stufe):
         ohne_frist = [d for d, v in dok.items() if v.get("status") == "Angefordert" and not v.get("frist")]
         if ohne_frist:
             offen.append(f"{len(ohne_frist)} angeforderte Unterlage(n) ohne Frist.")
+    if stufe == 4:
+        from handwerk import finanzen as F
+        from handwerk import regeln as R
+        if not any(F.roh(a, j, "umsatz") is not None and F.wert(a, j, "ebit")[0] is not None for j in F.jahre(a)):
+            offen.append("Es ist noch kein Geschäftsjahr mit Umsatz und EBIT erfasst (Bereich Finanzen).")
+        n = len(R.offene_treffer(a))
+        if n:
+            offen.append(f"{n} Prüfregel-Treffer ohne Rückfrage (Bereich Finanzen → Prüfregeln).")
     return offen
 
 
@@ -338,17 +346,17 @@ def datei_inhalt(a, h):
     return base64.b64decode(a["dateien"][h]["inhalt_b64"])
 
 
-def rueckfrage_anlegen(a, text, *, an="inhaber", frage_id="", nutzer, rolle=""):
+def rueckfrage_anlegen(a, text, *, an="inhaber", frage_id="", regel="", nutzer, rolle=""):
     if not str(text or "").strip():
         raise ProzessFehler("Rückfrage ohne Text.")
     if an not in ("inhaber", "intern"):
         raise ProzessFehler("Empfänger: inhaber oder intern.")
     nr = max([r["nr"] for r in a["rueckfragen"]] + [0]) + 1
-    r = {"nr": nr, "text": text.strip(), "an": an, "frage_id": frage_id, "status": "offen", "antwort": "",
+    r = {"nr": nr, "text": text.strip(), "an": an, "frage_id": frage_id, "regel": regel, "status": "offen", "antwort": "",
          "angelegt_am": W.jetzt(), "angelegt_von": nutzer}
     a["rueckfragen"].append(r)
     audit.anhaengen(a["audit"], nutzer=nutzer, rolle=rolle, objekt=f"rueckfrage/{nr}", aktion="angelegt",
-                    neu={"text": r["text"], "an": an})
+                    neu={"text": r["text"], "an": an, "regel": regel})
     return r
 
 
