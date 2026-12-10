@@ -2,7 +2,7 @@
 STA-01;Stammdaten;1;Unternehmensname (laut Register);text;;S1;dokument;alle;
 STA-02;Stammdaten;1;"Ansprechpartner (Funktion; Name nur intern)";text;;S1;aussage_inhaber;alle;
 STA-03;Stammdaten;1;Kontaktdaten (Telefon, E-Mail);text;;S1;aussage_inhaber;alle;
-STA-04;Stammdaten;1;Rechtsform;auswahl;Einzelunternehmen,GbR,OHG,KG,GmbH & Co. KG,GmbH,UG,AG,Sonstige;S1;dokument;alle;
+STA-04;Stammdaten;1;Rechtsform;auswahl;Einzelunternehmen|GbR|OHG|KG|GmbH & Co. KG|GmbH|UG|AG|Sonstige;S1;dokument;alle;
 STA-05;Stammdaten;1;Handelsregisternummer und Registergericht;text;;S1;dokument;alle;
 STA-06;Stammdaten;1;Gründungsjahr;jahr;;S1;dokument;alle;
 STA-07;Stammdaten;1;Hauptstandort (PLZ, Ort);text;;S1;dokument;alle;
@@ -13,19 +13,19 @@ STA-11;Stammdaten;1;Weitere Gewerke mit Umsatzanteil in %;liste;;-;aussage_inhab
 STA-12;Stammdaten;1;Spezialisierungen und Alleinstellungsmerkmale;text;;-;aussage_inhaber;alle;
 STA-13;Stammdaten;1;Umsatzanteile je Geschäftsmodell (Neubau, Sanierung, Wartung, Service/Notdienst, Industrie, Fertigung, Handel) in %;liste;;S1;aussage_inhaber;alle;
 STA-14;Stammdaten;1;Anzahl Mitarbeiter (Köpfe) inklusive Auszubildende;zahl;;S1;aussage_inhaber;alle;
-STA-15;Stammdaten;1;Umsatzgrößenordnung letztes Geschäftsjahr;auswahl;<0,5 Mio.,0,5–1 Mio.,1–2,5 Mio.,2,5–5 Mio.,5–10 Mio.,10–25 Mio.,>25 Mio.;S1;aussage_inhaber;alle;
+STA-15;Stammdaten;1;Umsatzgrößenordnung letztes Geschäftsjahr;auswahl;<0,5 Mio.|0,5–1 Mio.|1–2,5 Mio.|2,5–5 Mio.|5–10 Mio.|10–25 Mio.|>25 Mio.;S1;aussage_inhaber;alle;
 STA-16;Stammdaten;1;Anzahl der Inhaber bzw. Gesellschafter;zahl;;S1;dokument;alle;
 STA-17;Stammdaten;1;Beteiligungsverhältnisse (Gesellschafter-Kennung und Anteil in %);liste;;S1;dokument;alle;
 STA-18;Stammdaten;1;Bestehende Gesellschaftsstruktur (Holding, Besitz-/Betriebsgesellschaft, Schwesterfirmen, Beteiligungen);text;;S1;dokument;alle;
-STA-19;Stammdaten;1;Anlass der Kontaktaufnahme;auswahl;Nachfolge,Wachstum,Kapitalbedarf,Entlastung des Inhabers,Krise,Strategische Partnerschaft,Sonstiges;S1;aussage_inhaber;alle;
+STA-19;Stammdaten;1;Anlass der Kontaktaufnahme;auswahl;Nachfolge|Wachstum|Kapitalbedarf|Entlastung des Inhabers|Krise|Strategische Partnerschaft|Sonstiges;S1;aussage_inhaber;alle;
 STA-20;Stammdaten;1;Motivation zur Aufnahme in den Verbund;text;;S1;aussage_inhaber;alle;
-STA-21;Stammdaten;1;Verkaufsabsicht;auswahl;Vollverkauf,Mehrheitsverkauf,Minderheitsverkauf,Kein Verkauf (Kooperation),Offen;S1;aussage_inhaber;alle;
-STA-22;Stammdaten;1;Beteiligungsbereitschaft des Inhabers (Rückbeteiligung, Verbleib mit Anteil);auswahl;Ja,Nein,Verhandelbar,Unbekannt;-;aussage_inhaber;alle;
+STA-21;Stammdaten;1;Verkaufsabsicht;auswahl;Vollverkauf|Mehrheitsverkauf|Minderheitsverkauf|Kein Verkauf (Kooperation)|Offen;S1;aussage_inhaber;alle;
+STA-22;Stammdaten;1;Beteiligungsbereitschaft des Inhabers (Rückbeteiligung, Verbleib mit Anteil);auswahl;Ja|Nein|Verhandelbar|Unbekannt;-;aussage_inhaber;alle;
 STA-23;Stammdaten;1;Kaufpreisvorstellung des Inhabers in €;betrag;;-;aussage_inhaber;alle;PRE-01
 STA-24;Stammdaten;1;Grundlage der Kaufpreisvorstellung (Gutachten, Berater, eigene Schätzung);text;;-;aussage_inhaber;alle;
 STA-25;Stammdaten;1;Gewünschter Zeitpunkt der Übergabe bzw. Beteiligung;datum;;S1;aussage_inhaber;alle;
-STA-26;Stammdaten;1;Gewünschte zukünftige Rolle des Inhabers;auswahl;Sofortiger Ausstieg,Übergangsphase bis 12 Monate,Übergangsphase 1–3 Jahre,Geschäftsführer mit Anteil,Berater,Offen;S1;aussage_inhaber;alle;INH-04
-STA-27;Stammdaten;1;Gewünschte Aufnahmeform aus Sicht des Verbunds;auswahl;Übernahme 100 %,Mehrheit,Minderheit,Stufenweise,Kapitalerhöhung,Nachfolge,Kooperation ohne Kapital;S1;einschaetzung_pruefer;alle;
+STA-26;Stammdaten;1;Gewünschte zukünftige Rolle des Inhabers;auswahl;Sofortiger Ausstieg|Übergangsphase bis 12 Monate|Übergangsphase 1–3 Jahre|Geschäftsführer mit Anteil|Berater|Offen;S1;aussage_inhaber;alle;INH-04
+STA-27;Stammdaten;1;Gewünschte Aufnahmeform aus Sicht des Verbunds;auswahl;Übernahme 100 %|Mehrheit|Minderheit|Stufenweise|Kapitalerhöhung|Nachfolge|Kooperation ohne Kapital;S1;einschaetzung_pruefer;alle;
 STA-28;Stammdaten;1;Quelle des Kontakts (Kammer, Berater, Netzwerk, Direktansprache);text;;-;aussage_inhaber;alle;
 STA-29;Stammdaten;1;Interessenkonflikt eines Prüfers zu diesem Betrieb?;janein;;S1;einschaetzung_pruefer;alle;
 VQ-01;Vorqualifizierung;2;Gewerk passt zur Unternehmensstrategie (Abgleich Zielprofil);janein;;S2;berechnet;alle;STR-01
@@ -86,7 +86,7 @@ FUE-06;Führungsebene;4;Je Rolle: Führungskompetenz (beobachtbar: Teamführung,
 FUE-07;Führungsebene;4;Je Rolle: Aufgabenbeschreibung dokumentiert;janein;;-;dokument;alle;FUE-05
 FUE-08;Führungsebene;4;Je Rolle: Nachfolgefähigkeit für Inhaberaufgaben;note05;;-;einschaetzung_pruefer;alle;FUE-01
 FUE-09;Führungsebene;4;Je Rolle: Bindung (Vertrag, Laufzeit, Bindungsprämie geplant);text;;-;dokument;alle;MIT-05
-FUE-10;Führungsebene;4;Je Rolle: Abwanderungsrisiko (mit Begründung);auswahl;gering,mittel,hoch,unbekannt;S4;einschaetzung_pruefer;alle;MIT-05
+FUE-10;Führungsebene;4;Je Rolle: Abwanderungsrisiko (mit Begründung);auswahl;gering|mittel|hoch|unbekannt;S4;einschaetzung_pruefer;alle;MIT-05
 FUE-11;Führungsebene;4;Zusätzlich benötigte Führungskräfte bei Inhaberausscheiden (Rolle, FTE, Vollkosten, Quelle der Gehaltsannahme);liste;;S6;annahme;alle;FUE-04
 FUE-12;Führungsebene;4;Monatliches Berichtswesen vorhanden (Kennzahlen, Projektübersicht, Liquidität);janein;;-;dokument;alle;FUE-06
 FIN-01;Finanzen;4;Jahresabschlüsse importiert (Jahre);liste;;S4;dokument;alle;ERT-01
@@ -301,7 +301,7 @@ SYN-02;Synergien/Strategie;6;Negative Synergien (Bürokratie, Verwaltungskosten,
 SYN-03;Synergien/Strategie;6;Überschneidungen mit bestehenden Beteiligungen (Kunden, Region, Gewerk);liste;;S6;berechnet;alle;STR-04
 SYN-04;Synergien/Strategie;6;Benötigte Integrationskapazität (Personentage je Phase) gegen freie Kapazität des Verbunds;zahl;;S6;berechnet;alle;STR-05
 SYN-05;Synergien/Strategie;6;Strategischer Beitrag (Gewerkeergänzung, Region, Kompetenzen, Kundengruppen, Großprojekte, Auslastung, Fachkräfte, Ausbildung, wiederkehrende Umsätze, Diversifikation);matrix;;S6;einschaetzung_pruefer;alle;STR-06
-MOD-01;Beteiligungsmodell;6;Vom Verkäufer akzeptierte Modelle (Mehrfachauswahl aus 14 Modellen);mehrfach;Vollständige Übernahme,Mehrheitsbeteiligung,Minderheitsbeteiligung,Schrittweise Übernahme,Kapitalerhöhung,Verkäuferdarlehen,Earn-out,Erfolgsabhängige Kaufpreiszahlung,Rückbeteiligung,Managementbeteiligung,Gewinnbeteiligung,Strategische Partnerschaft,Gemeinsame Servicegesellschaft,Kooperation ohne Kapital;S6;aussage_inhaber;alle;
+MOD-01;Beteiligungsmodell;6;Vom Verkäufer akzeptierte Modelle (Mehrfachauswahl aus 14 Modellen);mehrfach;Vollständige Übernahme|Mehrheitsbeteiligung|Minderheitsbeteiligung|Schrittweise Übernahme|Kapitalerhöhung|Verkäuferdarlehen|Earn-out|Erfolgsabhängige Kaufpreiszahlung|Rückbeteiligung|Managementbeteiligung|Gewinnbeteiligung|Strategische Partnerschaft|Gemeinsame Servicegesellschaft|Kooperation ohne Kapital;S6;aussage_inhaber;alle;
 MOD-02;Beteiligungsmodell;6;Bei Kooperation: Leistungsstandards, gegenseitige Verpflichtungen, Haftung, Exklusivität, Kündigung;liste;;S6;dokument;alle;KOO-02
 MOD-03;Beteiligungsmodell;6;Kaufpreismechanik (cash-free/debt-free, Normal-Working-Capital, Locked Box oder Closing Accounts, Einbehalt, Escrow);text;;S8;einschaetzung_pruefer;alle;
 MOD-04;Beteiligungsmodell;6;Gewünschte Garantien und Freistellungen (Steuern, Gewährleistung, Altlasten), W&I-Versicherung;liste;;S8;einschaetzung_pruefer;alle;

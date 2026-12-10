@@ -1392,13 +1392,14 @@ ANSICHT_TA = "📐 Trading-Analyse"     # trading_analyse_ui.py - Chart-Analyse,
 ANSICHT_MOM = "🚀 Momentum-Systeme"   # momentum_ui.py - Qullamaggie/Martin Luk Forschung, nur Admin
 ANSICHT_IDX = "🧭 Index-Systeme"   # index_ui.py - Index-/Futures-Trader Forschung, nur Admin
 ANSICHT_BIL = "📑 Bilanzauswertung"   # bilanz_ui.py - Bilanz/GuV + Firmenbewertung (lokal, ohne KI), Admin oder per Freigabe
+ANSICHT_HW = "🔧 Handwerksbewertung"   # handwerk_ui.py - Aufnahme/Pruefung von Handwerksbetrieben (lokal, verschluesselt), Admin oder per Freigabe
 APP_URL = "https://zzvuvqwe6.streamlit.app"     # fuer Permanentlinks, falls die Adresse nicht ermittelbar ist
 # Permanentlinks: ?ansicht=<kuerzel> oeffnet direkt die Ansicht
 ANSICHT_LINKS = {"zins": ANSICHT_ZINS, "abfindung": ANSICHT_ABFINDUNG, "rente": ANSICHT_ATZ,
                  "durchschnittskurs": ANSICHT_DK, "pyramidenrechner": ANSICHT_PRR, "antizyklisch": ANSICHT_AZ,
                  "trading": ANSICHT_TI, "trading-analyse": ANSICHT_TA,
                  "momentum": ANSICHT_MOM, "index-systeme": ANSICHT_IDX,
-                 "bilanz": ANSICHT_BIL}
+                 "bilanz": ANSICHT_BIL, "handwerk": ANSICHT_HW}
 PFAD_MUSTERDEPOT = "state/musterdepot.json"
 ANSICHTEN = [
     ANSICHT_DEPOT,
@@ -1442,6 +1443,7 @@ ANSICHTEN = [
     ANSICHT_MOM,                # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_IDX,                # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_BIL,                # hinten anhaengen (Kachel-Keys haengen am Index)
+    ANSICHT_HW,                 # hinten anhaengen (Kachel-Keys haengen am Index)
 ]
 ANSICHT_KURZ = {
     ANSICHT_DEPOT: "🏠 Depot",
@@ -1485,6 +1487,7 @@ ANSICHT_KURZ = {
     ANSICHT_MOM: "🚀 Momentum",
     ANSICHT_IDX: "🧭 Index",
     ANSICHT_BIL: "📑 Bilanz",
+    ANSICHT_HW: "🔧 Handwerk",
 }
 # Anzeigenamen in Menue und Kopfleiste (die internen Schluessel bleiben gleich)
 NAV_NAMEN = {
@@ -1528,6 +1531,7 @@ NAV_NAMEN = {
     ANSICHT_MOM: "🚀 Momentum-Systeme",
     ANSICHT_IDX: "🧭 Index-Systeme",
     ANSICHT_BIL: "📑 Bilanzauswertung",
+    ANSICHT_HW: "🔧 Handwerksbewertung",
     ANSICHT_BENUTZER: "👥 Benutzer",
 }
 # Ausfuehrlicher Titel in der Kopfleiste (dort ist mehr Platz als auf der Kachel)
@@ -1557,7 +1561,7 @@ NAV_ZEILEN = [
                            "🔎 Investment-Scanner", "🏆 Watchlist Top 50", ANSICHT_BEWERTUNG]),
     ("Märkte", [ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_AZ, ANSICHT_TA]),             # Marktstimmung und Index-Werkzeuge
     ("Trading Intelligence", [ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX]),     # eigener Bereich: Signal-Agenten (nur Admin)
-    ("Geschäftsideen", [ANSICHT_EKS, ANSICHT_YT, ANSICHT_BIL]),      # eigene Gruppe - weitere Werkzeuge fuer Geschaeftsideen hier anhaengen
+    ("Geschäftsideen", [ANSICHT_EKS, ANSICHT_YT, ANSICHT_BIL, ANSICHT_HW]),      # eigene Gruppe - weitere Werkzeuge fuer Geschaeftsideen hier anhaengen
     ("Rechner", [ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_ATZ, ANSICHT_KO, ANSICHT_ETP, ANSICHT_DK, ANSICHT_PRR]),
     ("Gesundheit", [ANSICHT_GESUNDHEIT]),
     ("Hilfe", [ANSICHT_GLOSSAR]),
@@ -1569,7 +1573,7 @@ LEICHTE_ANSICHTEN = {ANSICHT_ANALYSE_DEPOT, "💼 Portfolio-Planer", ANSICHT_BUI
                      ANSICHT_BENUTZER, ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR,
                      ANSICHT_GESUNDHEIT, ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT,
                      ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI, ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX,
-                     ANSICHT_BIL}
+                     ANSICHT_BIL, ANSICHT_HW}
 
 # Ansichten mit breiten Tabellen: duerfen auf grossen Monitoren breiter werden als UI.INHALT_MAX
 BREITE_ANSICHTEN = {"🏆 Watchlist Top 50", ANSICHT_WIKI, ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2, ANSICHT_BENUTZER}
@@ -1579,7 +1583,7 @@ OHNE_KURSE = {"🏆 Watchlist Top 50", ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_
               "📝 Trader-Log (Trades & Kommentare)", ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2,
               ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR, ANSICHT_GESUNDHEIT,
               ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT, ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI,
-              ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_BIL}
+              ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_BIL, ANSICHT_HW}
 
 NAV_CSS = UI.CSS_NAV
 
@@ -2047,7 +2051,7 @@ def _sichtbar(ansicht):
         return True
     if ansicht in NUR_ADMIN:
         return bool(n) and n.get("rolle") == "admin"
-    if ansicht in (ANSICHT_WIKI, ANSICHT_BIL):   # eigene Handelsidee / Bilanz: Admin oder ausdruecklich vergebenes Recht
+    if ansicht in (ANSICHT_WIKI, ANSICHT_BIL, ANSICHT_HW):   # Handelsidee / Bilanz / Handwerk: Admin oder ausdruecklich vergebenes Recht
         return n is None or n.get("rolle") == "admin" or ansicht in (n.get("ansichten") or [])
     return login.darf(n, ansicht)
 
@@ -3122,6 +3126,20 @@ def render_dashboard():
             except Exception as e:
                 st.error(f"⚠️ Fehler in der Bilanzauswertung ({type(e).__name__}) – bitte Datei prüfen.")
         _render_bilanz()
+        lade_fertig()
+
+    # --- HANDWERKSBEWERTUNG (handwerk/*, handwerk_ui.py): Daten von Kaufkandidaten - alles lokal, verschluesselte
+    # Akten nur beim Nutzer, KEIN KI-/Netzwerkaufruf. Fehler bewusst NICHT per notify_app_error melden (Firmendaten).
+    if gewaehlte_ansicht == ANSICHT_HW:
+        @st.fragment
+        def _render_handwerk():
+            _zugang_pruefen(ANSICHT_HW)
+            try:
+                import handwerk_ui
+                handwerk_ui.seite()
+            except Exception as e:
+                st.error(f"⚠️ Fehler in der Handwerksbewertung ({type(e).__name__}) – bitte Eingaben prüfen.")
+        _render_handwerk()
         lade_fertig()
 
     if gewaehlte_ansicht == ANSICHT_AZ:
