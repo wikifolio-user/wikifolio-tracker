@@ -177,6 +177,49 @@ class Oberflaeche(unittest.TestCase):
         at.button(key="hw_rg_W-02_0").click().run()
         self.assertIn("W-02", [r.get("regel") for r in at.session_state["hw_akte"]["rueckfragen"]])
 
+    def test_bewertungsteil_rundgang(self):
+        """Etappe 3b: Bewertungsteil mit zweitem Passwort anlegen, alle Teile ohne Fehler, Status ohne Betraege."""
+        import handwerk_bewertung_ui as BU
+        from handwerk import akte as A
+        from handwerk import bewertung as BW
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Bewertungsteil 🔒").run()
+        self.assertFalse(at.exception)
+        pw = [t for t in at.text_input if t.label in ("Passwort Bewertungsteil", "Wiederholen")]
+        for t in pw:
+            t.input("Zweites-Passwort-2026!")
+        [b for b in at.button if b.label == "🔐 Bewertungsteil anlegen"][0].click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        akte = at.session_state["hw_akte"]
+        self.assertTrue(akte["bewertung_blob"])
+        self.assertIsNotNone(akte["bewertung_status"])
+        teil = at.session_state["hw_bewertung"]
+        BW.parameter_setzen(teil, {k: {"mittel": 5, "quelle": "Test"} for k in
+                                   ("basiszins", "marktrisikopraemie", "beta", "zuschlag_groesse", "zuschlag_inhaber",
+                                    "zuschlag_fungibilitaet", "steuersatz")} | {"wachstum": {"mittel": 1, "quelle": "T"}})
+        teil["zahlungen"] = [{"monat": 1, "art": "Kaufpreis", "betrag": 400_000.0, "bedingung": ""}]
+        for t in BU.TEILE:
+            at.radio(key="hw_bw_teil").set_value(t).run()
+            self.assertFalse(at.exception, t)
+            self.assertFalse(at.error, t)
+        at.radio(key="hw_bw_teil").set_value("Parameter").run()
+        [b for b in at.button if b.label == "💾 Parameter übernehmen"][0].click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        akte = at.session_state["hw_akte"]
+        neu = A.bewertung_entschluesseln(akte["bewertung_blob"], "Zweites-Passwort-2026!")
+        self.assertEqual(neu["parameter"]["beta"]["mittel"], 5)
+        self.assertIn("ertragswert", akte["bewertung_status"]["verfahren"])
+        self.assertTrue(akte["bewertung_status"]["kapitalbedarf"])
+        self.assertNotIn("400000", str(akte["bewertung_status"]))
+        self.assertEqual(akte["audit"][-1]["objekt"], "bewertungsteil")
+        # Sperren entfernt Teil und Passwort aus der Sitzung
+        at.button(key="hw_bw_zu").click().run()
+        self.assertIsNone(at.session_state["hw_bewertung"])
+        self.assertIsNone(at.session_state["hw_bw_schluessel"])
+
     def test_finanzen_ohne_daten(self):
         import handwerk_finanzen_ui as FU
         at = AppTest.from_function(_app, default_timeout=60).run()

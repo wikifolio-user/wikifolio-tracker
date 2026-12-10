@@ -129,6 +129,7 @@ def neue_akte(name, gewerk, *, aufnahmeform="uebernahme_100", nutzer="", rolle="
         "besichtigung": {"betrieb": {"datum": "", "pruefer": "", "unterschrieben_von": "", "unterschrieben_am": ""},
                          "baustellen": [], "beobachtungen": []},
         "bewertung_blob": None,
+        "bewertung_status": None,
         "audit": [],
     }
     audit.anhaengen(a["audit"], nutzer=nutzer, rolle=rolle, objekt="akte", aktion="angelegt",
@@ -144,6 +145,7 @@ def migrieren(a):
     a.setdefault("finanzen", {"jahre": {}, "bwa": {}})       # Etappe 2 (rein additiv, gleiche Schemaversion)
     a.setdefault("bereinigungen", [])
     a.setdefault("fuehrung", {"rollen": [], "bedarf": []})
+    a.setdefault("bewertung_status", None)
     a.setdefault("anlagen", [])
     a.setdefault("besichtigung", {"betrieb": {"datum": "", "pruefer": "", "unterschrieben_von": "",
                                               "unterschrieben_am": ""}, "baustellen": [], "beobachtungen": []})

@@ -143,7 +143,7 @@ class Stufe5(unittest.TestCase):
     def test_bau_fragen_nicht_in_pflichtfragen_der_akte(self):
         a = DEMO.demo_akte()
         self.assertFalse(any(f["id"].startswith("BAU-") for f in P.offene_pflichtfragen(a, 5)))
-        self.assertEqual(P.UMGESETZT_BIS, 5)
+        self.assertGreaterEqual(P.UMGESETZT_BIS, 5)
         krit = P.offene_kriterien(a, 5)
         self.assertTrue(any("nicht unterschrieben" in k for k in krit))     # Demo bewusst nicht abgeschlossen
 

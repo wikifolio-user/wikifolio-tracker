@@ -5,7 +5,8 @@ Rollen, Stufen 1-3 mit Pflichtfeldern und Freigaben, Vorqualifizierung mit vorla
 Unterlagenanforderung, Rueckfragen, Fragebogen-Export/-Import fuer den Inhaber, geschuetzter Bewertungsteil,
 Audit Trail, Demo-Akte. Etappe 2a: Finanzen und Detailpruefung der Stufe 4 (handwerk_finanzen_ui.py).
 Etappe 2b: Bereinigung E1-E6, Anlagen/Investitionsstau, Besichtigung Stufe 5 (handwerk_pruefung_ui.py).
-Etappe 3a: Inhaber & Organisation (handwerk_organisation_ui.py).
+Etappe 3a: Inhaber & Organisation (handwerk_organisation_ui.py). Etappe 3b: Bewertungsteil mit Verfahren, Bruecke,
+Kapitalbedarf 36 Monate und Grenzpreis, Stufe 6 (handwerk_bewertung_ui.py).
 Spaetere Etappen erscheinen als graue Karten "In Etappe n geplant".
 
 DATENSCHUTZ: Kein KI- und kein Netzwerkaufruf. Daten liegen nur verschluesselt in der Datei beim Nutzer und
@@ -37,7 +38,7 @@ BEREICHE = ["Übersicht", "Stammdaten (Stufe 1)", "Vorqualifizierung (Stufe 2)",
             "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
             "Bewertungsteil 🔒", "Verlauf (Audit)"]
 GEPLANT = [("Personal und Kultur (Auswertung)", "3"),
-           ("Unternehmenswert, Grenzpreis, Kapitalbedarf", "3"), ("Scoring, Datenqualität, Red Flags", "3"),
+           ("Scoring, Datenqualität, Red Flags", "3"),
            ("Recht, Steuern, Versicherungen, Markt", "4"), ("Synergien, Szenarien, Maßnahmenplan", "4"),
            ("Beteiligungsmodelle, Entscheidung, Integration", "5"), ("Vergleich, Holding-Dashboard, Abschlussbericht", "5"),
            ("Monitoring nach Aufnahme", "6")]
@@ -101,6 +102,7 @@ def _akte_setzen(a, bewertung=None):
     _ss()[S + "geaendert"] = False
     _ss()[S + "datei"] = None
     _ss()[S + "bewertung"] = bewertung
+    _ss()[S + "bw_schluessel"] = None
     _ss()[S + "import"] = None
     _ss()[S + "token"] = _token() + 1
 
@@ -238,7 +240,7 @@ def _speichern(a):
     if _ss().get(S + "geaendert"):
         verwerfen = st.checkbox("Ungespeicherte Änderungen verwerfen", key=S + "verwerfen")
     if st.button("Akte schließen", key=S + "schliessen", disabled=not verwerfen):
-        for k in ("akte", "datei", "bewertung", "import", "geaendert", "pw1", "pw2"):
+        for k in ("akte", "datei", "bewertung", "bw_schluessel", "import", "geaendert", "pw1", "pw2"):
             _ss().pop(S + k, None)
         _ss()[S + "token"] = _token() + 1
         st.rerun()
@@ -622,6 +624,12 @@ def _pruef_karten(a):
         karten.append(_karte("Mängel (Besichtigung)", z["je_art"]["dokumentierter_mangel"],
                              f"Priorität hoch: {z['maengel_kosten']['hoch']:,.0f} €".replace(",", "."),
                              "warn" if z["maengel_kosten"]["hoch"] or z["maengel_ohne_kosten"] else ""))
+    bs = a.get("bewertung_status")
+    if bs:                                              # nur Status, Betraege bleiben im Bewertungsteil
+        karten.append(_karte("Bewertung (Stufe 6)", f"{len(bs['verfahren'])} Verfahren",
+                             ("Grenzpreis berechnet" if bs["grenzpreis"] else "Grenzpreis offen")
+                             + (f" · Finanzierung {bs['finanzierung']}" if bs["finanzierung"] else ""),
+                             "ok" if bs["grenzpreis"] and bs["kapitalbedarf"] else "warn"))
     return karten
 
 
@@ -939,58 +947,8 @@ def _freigaben(a):
 
 
 def _bewertungsteil(a):
-    st.markdown("##### Bewertungsteil (zweites Passwort)")
-    st.caption("Hier liegen Preisgrenzen und Verhandlungsnotizen. Der Teil ist mit einem eigenen Passwort "
-               "verschlüsselt – wer nur das Akten-Passwort kennt (z. B. technischer Prüfer), sieht ihn nicht. "
-               "Grenzpreis und Bewertung werden ab Etappe 3 berechnet.")
-    if not (_rollen() & P.BEWERTUNGSTEIL_ROLLEN):
-        st.warning("Nur für Geschäftsführung, Beteiligungsmanager und Finanzanalyst.")
-        return
-    teil = _ss().get(S + "bewertung")
-    if teil is None:
-        if a.get("bewertung_blob"):
-            pw = st.text_input("Passwort Bewertungsteil", type="password", key=S + "bw_pw")
-            if st.button("Entsperren", key=S + "bw_auf", disabled=not pw):
-                try:
-                    _ss()[S + "bewertung"] = A.bewertung_entschluesseln(a["bewertung_blob"], pw)
-                    st.rerun()
-                except A.AkteFehler as e:
-                    _fehler(e)
-            return
-        st.info("Noch kein Bewertungsteil angelegt.")
-        if st.button("Bewertungsteil anlegen", key=S + "bw_neu"):
-            _ss()[S + "bewertung"] = A.bewertung_leer()
-            st.rerun()
-        return
-    with st.form(f"{S}bw_form_{_token()}"):
-        og = st.text_input("Vorläufige Kaufpreis-Obergrenze (€)", "" if teil.get("kaufpreis_obergrenze_vorlaeufig") is None
-                           else str(teil["kaufpreis_obergrenze_vorlaeufig"]))
-        ogb = st.text_area("Begründung der Obergrenze", teil.get("obergrenze_begruendung", ""))
-        notiz = st.text_area("Verhandlungsnotizen", teil.get("verhandlungsnotizen", ""), height=160)
-        c1, c2 = st.columns(2)
-        pw1 = c1.text_input("Passwort Bewertungsteil", type="password")
-        pw2 = c2.text_input("Wiederholen", type="password")
-        if st.form_submit_button("🔐 Verschlüsseln und in Akte übernehmen"):
-            x = W.parse_zahl(og) if og.strip() else None
-            if og.strip() and x is None:
-                st.error("Obergrenze ist keine Zahl.")
-            elif pw1 != pw2:
-                st.error("Die Passwörter stimmen nicht überein.")
-            else:
-                neu = {"kaufpreis_obergrenze_vorlaeufig": x, "obergrenze_begruendung": ogb.strip(),
-                       "verhandlungsnotizen": notiz.strip(), "aktualisiert_am": W.jetzt()}
-                try:
-                    a["bewertung_blob"] = A.bewertung_verschluesseln(neu, pw1)
-                    AU.anhaengen(a["audit"], nutzer=_nutzer_name(), rolle=_rolle_text(), objekt="bewertungsteil",
-                                 aktion="verschlüsselt gespeichert")       # Inhalt bewusst nicht im Protokoll
-                    _ss()[S + "bewertung"] = neu
-                    _geaendert()
-                    st.success("Bewertungsteil verschlüsselt – zum Aufbewahren die Akte speichern.")
-                except A.AkteFehler as e:
-                    _fehler(e)
-    if st.button("🔒 Sperren (aus dem Speicher entfernen)", key=S + "bw_zu"):
-        _ss()[S + "bewertung"] = None
-        st.rerun()
+    import handwerk_bewertung_ui as BU
+    BU.bereich(a)
 
 
 def _verlauf(a):
