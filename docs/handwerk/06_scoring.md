@@ -242,7 +242,7 @@ Oberfläche [`handwerk_scoring_ui.py`](../../handwerk_scoring_ui.py) (Bereich �
   R-18 schlägt Klasse 2 vor, wenn der größte Kunde ohne Vertrag ist, sonst Klasse 3.
 - **Teilscores:** Der Risikoscore folgt mit dem Risikoregister in Etappe 4. Der Inhaberabhängigkeitsindex wird
   nicht invertiert (hoch = abhängig).
-- **Entscheidungsstatus 6.8** folgt mit Stufe 7 (Etappe 5).
+- **Entscheidungsstatus 6.8** ist seit Etappe 5b umgesetzt (siehe 6.8, Festlegungen).
 - Alle Schwellen sind Vorgaben ohne Branchenquelle.
 
 ## Umgesetzt in Etappe 4a
@@ -373,3 +373,15 @@ Vorschlagslogik (erste zutreffende Zeile):
 **Sperre**: Status „Aufnahme empfohlen“/„unter Auflagen“ kann erst auf
 „endgültig“ gesetzt werden, wenn alle zwingenden Maßnahmen (Klasse 2) erledigt
 und nachgewiesen sind (Abschnitt 40 der Aufgabe).
+
+**Festlegungen der Umsetzung (Etappe 5b, `handwerk/entscheidung.py`):**
+- Der Vorschlag wird bei jedem Aufruf neu berechnet und mit allen zehn Zeilen angezeigt (trifft zu / nein /
+  nicht prüfbar). „STR hoch“ = Bereich STR ≥ 70 Punkte, „PRE/LIQ schwach“ = Bereich PRE oder LIQ < 50 Punkte oder
+  nicht bewertbar (Vorgabe ohne Quelle). Die Budgetregel vergleicht die Spitze des Kapitalbedarfs (5.6) mit
+  „Investition max.“ im Zielprofil und ist nur bei entsperrtem Bewertungsteil prüfbar; sonst „nicht prüfbar“.
+- Status setzen: nur Rolle Geschäftsführung Gruppe, Begründung Pflicht, Auflagen Pflicht bei „unter Auflagen“.
+  Der Vorschlag zum Zeitpunkt der Entscheidung wird mitgespeichert (Audit).
+- Endgültig erst durch Bestätigung einer zweiten Person (Geschäftsführung oder Beteiligungsmanager, Vier-Augen,
+  im Einzelbetrieb abschaltbar, wird vermerkt). Ein neu gesetzter Status muss neu bestätigt werden.
+- Sperre bei „empfohlen“/„unter Auflagen“: offene zwingende Maßnahmen (nicht freigegeben) und offene Red Flags
+  Klasse 2 (`risiken.sperre`).
