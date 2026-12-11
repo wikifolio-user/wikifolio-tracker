@@ -61,6 +61,31 @@ Frist, Status (offen, in Arbeit, erledigt, entfällt) und Nachweis („erledigt�
 Begründung). Je Prozess P-01 … P-25 „zentralisieren“ oder „bewusst eigenständig“ mit Begründung. Freigabe, wenn die
 Tag-1-Checkliste erledigt ist, jeder Punkt einen Verantwortlichen hat (außer „entfällt“) und jeder Prozess festgelegt ist.
 
+**Umsetzung Stufe 10 (Etappe 6, `handwerk/monitoring.py`):** 16 Monatskennzahlen (Vorschlag dieser Anwendung): Umsatz,
+Material-, Personalaufwand, sonstige Kosten, Ergebnis (EBIT), liquide Mittel, Kontokorrent-Inanspruchnahme, Forderungen,
+Verbindlichkeiten L+L, Auftragsbestand, Auftragseingang, Mitarbeitende, Abgänge, Krankenquote,
+Reklamationen/Gewährleistungsfälle, realisierte Synergien – je Monat Ist und Plan, manuell erfasst (keine Schnittstelle).
+Ohne Plan kein Plan-Ist-Alarm, nur der Vorjahresvergleich. Frühwarnregeln (Schwellen ohne Branchenquelle, im
+Verbundprofil unter „Monitoring: Frühwarnschwellen“ änderbar):
+
+| Regel | Bedingung | Stufe |
+|---|---|---|
+| M-01 | liquide Mittel < 1 × Monatskosten (Material + Personal + Sonstige des Monats) | rot |
+| M-02 | Umsatz kumuliert im Kalenderjahr > 15 % unter Plan (> 25 % rot) | gelb/rot |
+| M-03 | Ergebnis 3 Monate in Folge negativ | rot |
+| M-04 | Auftragsbestand < 2 × Ø-Monatsumsatz (bis zu 3 Monate) | gelb |
+| M-05 | Personalaufwand kumuliert > 15 % über Plan | gelb |
+| M-06 | Synergien kumuliert > 25 % unter Plan | gelb |
+
+Kumuliert wird nur über Monate mit Ist und Plan. Fehlen Werte, ist die Regel „nicht prüfbar“ (kein Alarm, Hinweis in
+der Oberfläche). Eine Warnung wird mit Begründung bzw. Maßnahme als bearbeitet markiert. Nachprüfung der
+Aufnahmeentscheidung: fällig 12 Monate nach der Aufnahme (Freigabe Stufe 8) bzw. nach der letzten bestätigten
+Nachprüfung und sofort, wenn eine rote Warnung seit 3 Monaten unbearbeitet ist. Ergebnis (Entscheidung bestätigt /
+Maßnahmen erforderlich / Neubewertung erforderlich) setzt die Geschäftsführung mit Begründung, eine zweite Person
+(GF/BM) bestätigt. Die Aufnahmeentscheidung selbst ändert die Nachprüfung nicht. Freigabe Stufe 10 (Jahresreview):
+Monatswerte erfasst, keine unbearbeitete rote Warnung, bestätigte und nicht fällige Nachprüfung. Neue Monatswerte setzen
+eine erteilte Freigabe nicht zurück (laufende Stufe), eine neue Nachprüfung schon.
+
 ## 7.3 Zielprofil und Vorqualifizierung (Stufe 2)
 
 Das Zielprofil liegt in der Verbundprofil-Datei (siehe [02](02_datenmodell.md)).
