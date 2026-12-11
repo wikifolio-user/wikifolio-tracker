@@ -33,7 +33,9 @@ Risikotreiber (Finanzen, Inhaber, Bewertung, Red Flags).
 | `handwerk/bewertung.py`, `handwerk_bewertung_ui.py` | Bewertungsverfahren mit Spanne, Brücke, Kapitalbedarf 36 Monate (Base), Grenzpreis mit DSCR, Stufe 6 (umgesetzt) | 3b |
 | `handwerk/scoring.py`, `redflags.py`, `regeln.py` | Scoring, Datenqualität, Red Flags, W-14 … W-16; Oberfläche `handwerk_scoring_ui.py` (umgesetzt) | 3c |
 | `handwerk/pruefpunkte.py`, `personal.py`, `handwerk_recht_ui.py`, `handwerk_personal_ui.py` | Prüfpunkte mit Fachfreigabe, Personal, Kultur (umgesetzt) | 4a |
-| `handwerk/szenarien.py`, `synergien.py`, `massnahmen.py` | Etappe 4 | 4b/4c |
+| `handwerk/strategie.py`, `handwerk_strategie_ui.py` | Lieferanten, Einkaufsvergleich, Markt und Zukunft, Synergieregister, Strategic Fit (umgesetzt) | 4b |
+| Prozessreife und IT (PRZ-01 … PRZ-03, IT-01 … IT-08) | eigener Schritt nach 4b | 4b+ |
+| `handwerk/szenarien.py`, `massnahmen.py` | Risikoregister, Szenarien, Maßnahmenplan | 4c |
 | `handwerk/bericht_pdf.py`, `bericht_excel.py`, `verbund.py` | Etappe 5 | 5 |
 | `handwerk/monitoring.py` | Etappe 6 | 6 |
 | `handwerk_ui.py` | Streamlit-Oberfläche (wächst je Etappe) | 1–6 |

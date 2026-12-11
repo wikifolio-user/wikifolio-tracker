@@ -362,6 +362,13 @@ Umsatzrückgang bis −23 % aus“).
 - Rendite: IRR und Amortisationsdauer aus Kapitalbedarf (5.6) und Cashflows je
   Szenario; Wertsteigerung = EK-Wert (E6) − EK-Wert (E4).
 
+**Festlegungen der Umsetzung (Etappe 4b, `handwerk/strategie.py`):** Wirkung je Jahr = Einsparung + Zusatzgewinn
+(Zusatzumsatz nur zur Information, damit nichts doppelt zählt). In die Bereinigung gehen nur NOR-29 (E5: vertraglich
+gesichert, ungewichtet), NOR-30 (E6: geprüft und geplant × Wahrscheinlichkeit) und SYN-NEG (E6: negative Synergien);
+Ideen gehen nirgends ein, realisierte stecken schon im Ist-Ergebnis. Eine negative Synergie mit Wahrscheinlichkeit
+unter 100 % ohne Begründung wird mit 100 % gerechnet und als Hinweis gezeigt. Die Übernahme legt jede Art nur
+einmal an.
+
 ## 5.12 Rundung und Anzeige
 
 Gerechnet wird ungerundet (float, Beträge in Cent nur in Exporten gerundet).

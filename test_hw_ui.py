@@ -278,6 +278,31 @@ class Oberflaeche(unittest.TestCase):
         w = at.session_state["hw_akte"]["antworten"]["ST-02"]["wert"]
         self.assertEqual((w["status"], w["befund"]), ("auffaellig", "Prüfung für 2027 angekündigt"))
 
+    def test_markt_strategie_rundgang(self):
+        """Etappe 4b: alle Teile ohne Fehler; Synergien als Bereinigung uebernehmen, Beitrag speichern."""
+        import handwerk_strategie_ui as MU
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Markt & Strategie").run()
+        for t in MU.TEILE:
+            at.radio(key="hw_sg_teil").set_value(t).run()
+            self.assertFalse(at.exception, t)
+            self.assertFalse(at.error, t)
+        at.radio(key="hw_sg_teil").set_value("Synergien").run()
+        at.button(key="hw_sg_syn_ber").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        arten = {b["art"] for b in at.session_state["hw_akte"]["bereinigungen"]}
+        self.assertTrue({"NOR-29", "NOR-30", "SYN-NEG"} <= arten)
+        at.radio(key="hw_sg_teil").set_value("Strategic Fit").run()
+        at.button(key="hw_sg_bei_ok").click().run()
+        self.assertFalse(at.exception)
+        at.radio(key="hw_sg_teil").set_value("Lieferanten").run()
+        at.button(key="hw_sg_ek_syn").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(at.session_state["hw_akte"]["antworten"]["SYN-01"]["wert"][-1]["Status"], "Idee")
+
     def test_finanzen_ohne_daten(self):
         import handwerk_finanzen_ui as FU
         at = AppTest.from_function(_app, default_timeout=60).run()
