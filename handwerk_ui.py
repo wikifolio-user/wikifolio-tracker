@@ -44,10 +44,9 @@ BEREICHE = ["Übersicht", "Stammdaten (Stufe 1)", "Vorqualifizierung (Stufe 2)",
             "Inhaber & Organisation", "Bereinigung E1–E6", "Anlagen & Investitionsstau", "Besichtigung (Stufe 5)",
             "Personal & Kultur", "Recht & Steuern", "Markt & Strategie", "Prozesse & IT",
             "Risiken & Scoring", "Risiken & Maßnahmen", "Beteiligungsmodelle", "Entscheidung (Stufe 7–8)", "Integration (Stufe 9)",
-            "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
+            "Abschlussbericht & Verbund", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
             "Bewertungsteil 🔒", "Verlauf (Audit)"]
-GEPLANT = [("Vergleich, Holding-Dashboard, Abschlussbericht", "5"),
-           ("Monitoring nach Aufnahme", "6")]
+GEPLANT = [("Monitoring nach Aufnahme", "6")]
 CSS = """<style>
 .hw-raster { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; margin:6px 0 12px; }
 @media (max-width: 760px) { .hw-raster { grid-template-columns:repeat(2, minmax(0,1fr)); } }
@@ -163,6 +162,7 @@ def seite():
      "Recht & Steuern": _recht, "Markt & Strategie": _markt, "Prozesse & IT": _prozesse,
      "Risiken & Maßnahmen": _risiken, "Risiken & Scoring": _scoring, "Beteiligungsmodelle": _beteiligung,
      "Entscheidung (Stufe 7–8)": _entscheidung, "Integration (Stufe 9)": _integration,
+     "Abschlussbericht & Verbund": _verbund,
      "Bewertungsteil 🔒": _bewertungsteil,
      "Verlauf (Audit)": _verlauf}[bereich](a)
 
@@ -1058,6 +1058,11 @@ def _entscheidung(a):
 def _integration(a):
     import handwerk_integration_ui as IU
     IU.seite(a)
+
+
+def _verbund(a):
+    import handwerk_verbund_ui as VU
+    VU.seite(a)
 
 
 def _scoring(a):

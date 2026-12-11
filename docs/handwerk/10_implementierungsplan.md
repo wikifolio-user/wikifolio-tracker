@@ -40,7 +40,7 @@ Risikotreiber (Finanzen, Inhaber, Bewertung, Red Flags).
 | `handwerk/beteiligung.py`, `handwerk_beteiligung_ui.py` | 14 Beteiligungsmodelle × 14 Prüfmerkmale, Eignungsempfehlung mit MOD-01-Regel (umgesetzt) | 5a |
 | `handwerk/entscheidung.py`, `handwerk_entscheidung_ui.py` | Entscheidungsvorlage, Statusvorschlag 6.8, Status mit Vier-Augen-Bestätigung und Sperre, Stufen 7 und 8 (umgesetzt) | 5b |
 | `handwerk/integration.py`, `wertsteigerung.py`, `handwerk_integration_ui.py` | Integrationsplan mit Stufe 9, Prozessfestlegung zentral/eigenständig, Wertsteigerungsplan mit 20 Hebeln im Bewertungsteil (umgesetzt) | 5c |
-| `handwerk/bericht_pdf.py`, `bericht_excel.py`, `verbund.py` | Vergleich, Holding-Dashboard, Abschlussbericht | 5d |
+| `handwerk/bericht.py`, `verbund.py`, `handwerk_verbund_ui.py` | Vergleich/Rangliste, Holding-Dashboard, Abschlussbericht 40 Kapitel als PDF, Excel und Präsentations-PDF (umgesetzt) | 5d |
 | `handwerk/monitoring.py` | Etappe 6 | 6 |
 | `handwerk_ui.py` | Streamlit-Oberfläche (wächst je Etappe) | 1–6 |
 

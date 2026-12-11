@@ -122,3 +122,23 @@ Detaildaten.
 Interne Exporte tragen auf jeder Seite „Vertraulich – intern“ und den Stichtag.
 Der Inhaber-Export wird gegen eine Positivliste von Feldern gebaut (nicht gegen
 eine Sperrliste), damit neue interne Felder nie versehentlich nach außen gehen.
+
+**Umsetzung Etappe 5d** (Bereich „Abschlussbericht & Verbund“):
+
+- Abschlussbericht: Die 40 Kapiteltitel sind ein Vorschlag dieser Anwendung (die Vorgabe nennt
+  nur die Zahl). Jedes Kapitel enthält nur erfasste Antworten bzw. deterministisch berechnete
+  Werte; fehlt etwas, steht dort ausdrücklich „nicht erfasst“ bzw. der Grund. Kapitel 35–38
+  (Bewertung, Kapitalbedarf/Grenzpreis, Szenarien, Wertsteigerung/Rendite) enthalten Beträge nur
+  mit entsperrtem Bewertungsteil und nur für GF, Beteiligungsmanager und Finanzanalyst.
+- Excel: ein Blatt je Kapitel, Werte wie im PDF; Formeln stehen als Definition (Spalte bei den
+  Kennzahlen), nicht als lebende Excel-Formel.
+- Präsentation: PDF 16:9 mit acht Kernkapiteln (2, 3, 10, 12, 33, 34, 36, 39).
+- Die Dateien sind nicht verschlüsselt; der Hinweis steht an den Download-Knöpfen.
+- Vergleich: Akten werden einzeln mit Passwort geöffnet, in der Sitzung bleibt nur die
+  Momentaufnahme (`handwerk/verbund.py`). Rang nach Gesamtscore; Hinweise bei nicht
+  abschließender Bewertung, Stichtag älter als 12 Monate (Vorgabe ohne Quelle,
+  `gueltigkeit_monate` im Verbundprofil) und Demo-Daten. Der Rang ist keine Entscheidung.
+- Holding-Dashboard: Pipeline je Stufe, aufgenommene Betriebe (Stufen 1–8 freigegeben) mit
+  einfachen Summen – Innenumsätze werden nicht erfasst und nicht herausgerechnet –,
+  Kapitalbedarf der Pipeline gegen `invest_max`, Synergien geplant/realisiert,
+  Integrationskapazität.
