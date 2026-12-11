@@ -12,6 +12,7 @@ from handwerk import organisation as O
 from handwerk import personal as PE
 from handwerk import pruefpunkte as PP
 from handwerk import prozess as P
+from handwerk import prozesse as PZ
 from handwerk import strategie as SG
 from handwerk import werte as W
 
@@ -62,6 +63,7 @@ def demo_akte(nutzer="demo"):
     _demo_organisation(a, nutzer)
     _demo_personal_recht(a, nutzer)
     _demo_strategie(a, nutzer)
+    _demo_prozesse(a, nutzer)
     return a
 
 
@@ -321,3 +323,36 @@ def _demo_strategie(a, nutzer):
                           "Digitalisierung": {"3": 1, "5": 1}}, nutzer=nutzer, rolle="pruefer")
     SG.beitrag_setzen(a, {"Gewerkeergänzung": 4, "Region": 3, "Kompetenzen": 4, "Kundengruppen": 3,
                           "Fachkräfte": 2, "Ausbildung": 3}, nutzer=nutzer, rolle="pruefer")
+
+
+def _demo_prozesse(a, nutzer):
+    """Prozessraster (erfunden): 14 von 24 zutreffenden Prozessen bewertet, Notdienst n. a.; 4 Kopfmonopole.
+    IT-Checkliste 6 ja, 3 nein, 1 unbekannt -> Spanne 60-70, Note 3-4: PRZ-03 bleibt bewusst offen."""
+    noten = {   # Dokumentation, Standardisierung, Effizienz, Fehleranfaelligkeit, Digitalisierung, Verantwortl., Vertr., Skal.
+        "P-01": (2, 3, 3, 3, 3, 4, 1, 2), "P-02": (1, 2, 3, 2, 2, 4, 0, 1), "P-03": (3, 3, 3, 3, 3, 4, 3, 3),
+        "P-04": (2, 2, 2, 2, 1, 3, 2, 2), "P-05": (2, 2, 3, 3, 2, 3, 2, 2), "P-06": (2, 3, 3, 3, 3, 3, 2, 3),
+        "P-08": (1, 2, 2, 2, 1, 3, 1, 1), "P-10": (3, 4, 3, 3, 2, 4, 3, 3), "P-11": (2, 2, 2, 2, 2, 3, 2, 2),
+        "P-14": (3, 4, 4, 4, 4, 4, 2, 4), "P-15": (3, 4, 3, 4, 3, 3, 3, 4), "P-17": (2, 3, 3, 3, 2, 4, 2, 2),
+        "P-18": (3, 3, 3, 3, 3, 4, 3, 3), "P-23": (1, 1, 2, 2, 2, 2, 0, 1),
+    }
+    zeilen = {pid: {"noten": dict(zip(PZ.DIMENSIONEN, n))} for pid, n in noten.items()}
+    zeilen["P-19"] = {"na": True}
+    zeilen["P-02"]["kopf"] = "Inhaber"
+    zeilen["P-23"]["kopf"] = "Inhaber"
+    zeilen["P-08"]["kopf"] = "MA-07"
+    PZ.raster_setzen(a, zeilen, nutzer=nutzer, rolle="pruefer")
+    for fid, w, h in [
+        ("PRZ-02", [{"Prozess": "Kalkulation", "Person-Kennung": "Inhaber"},
+                    {"Prozess": "Wärmepumpen-Inbetriebnahme", "Person-Kennung": "MA-28"}], "beobachtung_pruefer"),
+        ("IT-01", [{"Kategorie": "Handwerkersoftware", "Software": "Branchenpaket (Demo)",
+                    "Nutzung (voll/teilweise/nicht)": "teilweise", "Kosten €/Jahr": "2.400"},
+                   {"Kategorie": "Zeiterfassung", "Software": "Zeit-App (Demo)", "Nutzung (voll/teilweise/nicht)": "voll",
+                    "Kosten €/Jahr": "900"}], "dokument"),
+        ("IT-05", [{"Software": "Branchenpaket (Demo)", "übertragbar": "nein", "Laufzeit bis": "2027-06-30"}], "dokument"),
+        ("IT-02", [{"System": "Branchenpaket (Demo)", "Formate": "CSV", "vollständiger Export": "teilweise"}], "dokument"),
+    ]:
+        P.antwort_setzen(a, fid, W.wert(w, herkunft=h, beleg="Unterlagen Demo" if h == "dokument" else "",
+                                        von=nutzer), nutzer=nutzer, rolle="pruefer")
+    PZ.it_check_setzen(a, {"IT-C01": "ja", "IT-C02": "ja", "IT-C03": "nein", "IT-C04": "nein", "IT-C05": "ja",
+                           "IT-C06": "ja", "IT-C07": "nein", "IT-C08": "unbekannt", "IT-C09": "ja", "IT-C10": "ja"},
+                       nutzer=nutzer, rolle="pruefer")

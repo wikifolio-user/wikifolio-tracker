@@ -20,9 +20,10 @@ Begründung, n. a. im Vier-Augen-Prinzip), Score mit Bandbreite und Abdeckung, D
 BEWERTBAR, Klassifizierung mit Deckel, Red-Flag-Register R-01 … R-23 mit Klassen 1–5, Regeln W-14 … W-16. Etappe 4a umgesetzt: Prüfpunkte Recht/Steuern mit Status und
 fachlicher Freigabe, Personal (Struktur, Ruhestand als Spanne, Schlüsselpersonen, Haltequote) und Kultur (19 Merkmale
 je Quelle). Etappe 4b umgesetzt: Lieferanten mit internem Einkaufsvergleich, Markt und Zukunftsmatrix
-(Quellenpflicht MAR-01/05), Synergieregister mit Übernahme nach E5/E6, Strategic Fit. Code: [`handwerk/`](../../handwerk), [`handwerk_ui.py`](../../handwerk_ui.py),
+(Quellenpflicht MAR-01/05), Synergieregister mit Übernahme nach E5/E6, Strategic Fit. Prozessreife und IT umgesetzt: Prozessraster 25 × 8,
+Kopfmonopole, IT-Reifegrad aus Checkliste. Code: [`handwerk/`](../../handwerk), [`handwerk_ui.py`](../../handwerk_ui.py),
 [`handwerk_finanzen_ui.py`](../../handwerk_finanzen_ui.py), [`handwerk_pruefung_ui.py`](../../handwerk_pruefung_ui.py) und
-[`handwerk_organisation_ui.py`](../../handwerk_organisation_ui.py), [`handwerk_bewertung_ui.py`](../../handwerk_bewertung_ui.py), [`handwerk_scoring_ui.py`](../../handwerk_scoring_ui.py), [`handwerk_personal_ui.py`](../../handwerk_personal_ui.py), [`handwerk_recht_ui.py`](../../handwerk_recht_ui.py), [`handwerk_strategie_ui.py`](../../handwerk_strategie_ui.py). Was in welcher Etappe folgt, steht
+[`handwerk_organisation_ui.py`](../../handwerk_organisation_ui.py), [`handwerk_bewertung_ui.py`](../../handwerk_bewertung_ui.py), [`handwerk_scoring_ui.py`](../../handwerk_scoring_ui.py), [`handwerk_personal_ui.py`](../../handwerk_personal_ui.py), [`handwerk_recht_ui.py`](../../handwerk_recht_ui.py), [`handwerk_strategie_ui.py`](../../handwerk_strategie_ui.py), [`handwerk_prozesse_ui.py`](../../handwerk_prozesse_ui.py). Was in welcher Etappe folgt, steht
 in [10 Implementierungsplan](10_implementierungsplan.md).
 
 ## Festgelegte Rahmenbedingungen (Entscheidung des Auftraggebers, 10.12.2026)
