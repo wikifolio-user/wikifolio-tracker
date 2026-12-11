@@ -225,9 +225,110 @@ def szenarien(a, teil):
         if e is None and n != "Base":
             aus[n] = {"definiert": False}
             continue
-        r = rechnen(a, teil, (e or {}).get("werte"), b)
+        werte = (e or {}).get("werte") or {}
+        r = rechnen(a, teil, werte, b)
+        if not r["fehlt"]:
+            r["rendite"] = rendite(a, teil, r, b, werte.get("zins_pp", 0.0))
         aus[n] = dict(r, definiert=True, begruendung=(e or {}).get("begruendung", "Ausgangslage ohne Abweichung"))
     return aus
+
+
+# ---------------------------------------------------------------- Rendite (5.11, Etappe 5a)
+
+def restschuld(betrag, zins_pct, jahre, nach):
+    """Restschuld eines Annuitaetendarlehens nach `nach` Jahren."""
+    if betrag <= 0 or nach >= jahre:
+        return 0.0
+    q = zins_pct / 100
+    if q == 0:
+        return betrag * (1 - nach / jahre)
+    ann = BW.annuitaet(betrag, zins_pct, jahre)
+    return betrag * (1 + q) ** nach - ann * ((1 + q) ** nach - 1) / q
+
+
+def eigenkapitaleinsatz(a, teil, b):
+    """Kaufpreis − Akquisitionsdarlehen + sonstige Zahlungen des Kapitalbedarfs + abgeloeste Darlehen.
+    Rueckgabe (einsatz, akquisitionsdarlehen, bestehende Restschuld bei Fortfuehrung)."""
+    from handwerk import finanzen as F2
+    fk = b["preis"] * BW.p(teil, "fk_anteil") / 100 if b["preis"] else 0.0
+    sonst = sum(z["betrag"] for z in teil.get("zahlungen") or [] if z["art"] not in BW.KAUFPREIS_ARTEN)
+    d = F2.finanzierung(a, KZ.stichtag(a))["darlehen"]
+    rest = d["restschuld"] if d else 0.0
+    if teil.get("darlehen_abloesen"):
+        return b["preis"] - fk + sonst + rest, fk, 0.0
+    return b["preis"] - fk + sonst, fk, rest
+
+
+def _npv(r, stroeme):
+    return sum(x / (1 + r) ** t for t, x in enumerate(stroeme))
+
+
+def irr(stroeme):
+    """Interner Zinsfuss per Bisektion auf (−99 %, 1000 %); None, wenn kein Vorzeichenwechsel."""
+    lo, hi = -0.99, 10.0
+    f_lo, f_hi = _npv(lo, stroeme), _npv(hi, stroeme)
+    if f_lo == 0:
+        return lo
+    if f_lo * f_hi > 0:
+        return None
+    for _ in range(200):
+        m = (lo + hi) / 2
+        f = _npv(m, stroeme)
+        if f_lo * f <= 0:
+            hi = m
+        else:
+            lo, f_lo = m, f
+        if hi - lo < 1e-10:
+            break
+    return (lo + hi) / 2
+
+
+def rendite(a, teil, r, b, zins_pp=0.0):
+    """IRR und Amortisation eines Szenarios: Einsatz in t0, Jahres-Cashflow des Szenarios (nach Kapitaldienst)
+    in jedem Jahr der Haltedauer, Endwert = Ertragswert − Restschuld Akquisitionsdarlehen − Restschuld
+    fortgefuehrter Darlehen (heutiger Stand, vorsichtig)."""
+    h = BW.p(teil, "haltedauer")
+    aus = {"irr": None, "amortisation": None, "einsatz": None, "endwert": None, "grund": ""}
+    if h is None:
+        aus["grund"] = "Haltedauer (Parameter) fehlt"
+        return aus
+    if h != int(h) or h < 1:
+        aus["grund"] = "Haltedauer ganzzahlig ≥ 1 Jahr"
+        return aus
+    h = int(h)
+    ek, fk, rest = eigenkapitaleinsatz(a, teil, b)
+    aus["einsatz"] = ek
+    if ek <= 0:
+        aus["grund"] = "kein Eigenkapitaleinsatz erfasst (Kaufpreis bzw. Zahlungen)"
+        return aus
+    cf = r["cashflow"]
+    kum, t = 0.0, None
+    for j in range(1, h + 1):
+        if kum + cf >= ek and cf > 0:
+            t = j - 1 + (ek - kum) / cf
+            break
+        kum += cf
+    aus["amortisation"] = t
+    if r["wert"] is None:
+        aus["grund"] = "Endwert nicht berechenbar: " + (r["wert_grund"] or "Ertragswert fehlt")
+        return aus
+    akq = restschuld(fk, BW.p(teil, "fk_zins") + zins_pp, BW.p(teil, "fk_laufzeit"), h) if fk else 0.0
+    aus["endwert"] = r["wert"] - akq - rest
+    stroeme = [-ek] + [cf] * h
+    stroeme[-1] += aus["endwert"]
+    aus["irr"] = irr(stroeme)
+    if aus["irr"] is None:
+        aus["grund"] = "kein interner Zinsfuß (Zahlungsreihe ohne Vorzeichenwechsel)"
+    return aus
+
+
+def wertsteigerung(a, teil):
+    """5.11: Wertsteigerung = Wert auf E6 − Wert auf E4 (Ertragswert, mittlerer Fall; Bruecke hebt sich auf)."""
+    e4, e6 = BW.ertragswert(a, teil, "E4"), BW.ertragswert(a, teil, "E6")
+    w4, w6 = e4["werte"]["mittel"], e6["werte"]["mittel"]
+    if w4 is None or w6 is None:
+        return {"wert": None, "grund": "; ".join(e6["fehlt"] or e4["fehlt"]) or "Ertragswert fehlt"}
+    return {"wert": w6 - w4, "e4": w4, "e6": w6, "grund": ""}
 
 
 # ---------------------------------------------------------------- Einzelschocks

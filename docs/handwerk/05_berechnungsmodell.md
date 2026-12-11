@@ -231,7 +231,7 @@ Kriterium PRE-01 = 0.
   der Brücke steht) und Bereinigungen mit Ziel Brücke; dazu manuelle Positionen mit Quelle. Investitionsstau steht
   nicht in der Brücke, sondern im Kapitalbedarf (keine Doppelzählung). Fehlt die Nettofinanzverschuldung, gibt es
   keinen Eigenkapitalwert.
-- **Kapitalbedarf:** nur Base-Fall (Szenarien folgen in Etappe 4). Zahlungen je Monat (Earn-out nur mit Bedingung,
+- **Kapitalbedarf:** nur Base-Fall (je Szenario noch nicht umgesetzt, siehe 5.10). Zahlungen je Monat (Earn-out nur mit Bedingung,
   ein-/ausblendbar), Darlehensablösung in Monat 1 (wählbar), Kapitalbedarf-Bereinigungen in Monat 1,
   Investitionsstau aus dem Anlagenverzeichnis (überfällig + Reparatur in Monat 1, Rest gleichmäßig je
   12-Monats-Band; entfällt bei einer NOR-15-Bereinigung mit Ziel Kapitalbedarf), einmalige Führungskosten (5.9.1) in
@@ -380,8 +380,8 @@ Umsatzrückgang bis −23 % aus“).
 - Belastungsgrenze: Bisektion über [0, Obergrenze]; „bereits ohne Schock kritisch“
   bzw. „hält auch die Obergrenze aus“ werden ausdrücklich angezeigt.
 - **Noch nicht umgesetzt**: Kapitalbedarf und Verschuldungsverlauf je Szenario
-  (der Kapitalbedarf 5.6 rechnet weiter auf Base) und Beteiligungsrendite je
-  Szenario (folgt mit 5.11 Rendite in Etappe 5).
+  (der Kapitalbedarf 5.6 rechnet weiter auf Base). Die Beteiligungsrendite je
+  Szenario ist seit Etappe 5a umgesetzt (5.11).
 
 ## 5.11 Synergien und Rendite
 
@@ -399,8 +399,34 @@ Ideen gehen nirgends ein, realisierte stecken schon im Ist-Ergebnis. Eine negati
 unter 100 % ohne Begründung wird mit 100 % gerechnet und als Hinweis gezeigt. Die Übernahme legt jede Art nur
 einmal an.
 
+**Festlegungen der Umsetzung (Etappe 5a, `handwerk/szenarien.py`, Rendite):**
+- Haltedauer in Jahren = Parameter im Bewertungsteil **ohne Vorgabewert** (mit Quelle/Begründung). Ohne Haltedauer
+  wird keine Rendite gerechnet.
+- Eigenkapitaleinsatz (Jahr 0) = Kaufpreis (STA-23, sonst Kaufpreiszahlungen) − Akquisitionsdarlehen (Kaufpreis ×
+  Fremdfinanzierungsanteil) + übrige Zahlungen des Kapitalbedarfs (Transaktionskosten, Integration …) + abgelöste
+  Darlehen. Zahlungsmonate werden für die Rendite vereinfacht in Jahr 0 gelegt.
+- Jahre 1 … H: Cashflow des Szenarios nach Kapitaldienst (5.10), gleichbleibend (Ein-Jahres-Modell).
+- Endwert in Jahr H = Ertragswert des Szenarios − Restschuld Akquisitionsdarlehen nach H Jahren − Restschuld
+  fortgeführter Darlehen (heutiger Stand, vorsichtig, ohne Tilgung).
+- IRR per Bisektion (−99 % … 1000 %); ohne Vorzeichenwechsel „kein interner Zinsfuß“. Amortisation = Jahr, in dem
+  die kumulierten Cashflows (ohne Endwert) den Einsatz decken, linear im Jahr; sonst „nicht in der Haltedauer“.
+- Wertsteigerung = Ertragswert auf E6 − Ertragswert auf E4 (mittlerer Fall; die Brücke hebt sich auf).
+
 ## 5.12 Rundung und Anzeige
 
 Gerechnet wird ungerundet (float, Beträge in Cent nur in Exporten gerundet).
 Anzeige: Beträge auf volle 1.000 € bei Werten > 100.000 €, Prozent mit einer
 Nachkommastelle, Indizes ganzzahlig.
+
+## 5.13 Beteiligungs- und Kooperationsmodelle (Abschnitt 30, Etappe 5a)
+
+- 14 Modelle wie MOD-01 (Vollständige Übernahme … Kooperation ohne Kapital) und 14 Prüfmerkmale (Vorschlag, im
+  Verbundprofil änderbar): Kapitalbedarf, Kontrolle und Stimmrechte, Risikoübernahme, Haftung und Altlasten,
+  Inhaberbindung, Mitarbeiterbindung, Integrationsfähigkeit, Synergiefähigkeit, Finanzierbarkeit, steuerliche
+  Wirkung, Umsetzungsaufwand, Zeit bis zur Kontrolle, Ausstiegsmöglichkeit, Akzeptanz des Verkäufers.
+- Der Prüfer vergibt je Modell und Merkmal eine ganze Note 0–5 (5 = günstig für den Verbund) mit Begründung
+  (Pflicht). Keine automatisch erzeugten Noten.
+- Empfehlung erst bei vollständiger Benotung: gleich gewichteter Durchschnitt ≥ 3,5 geeignet, ≥ 2,5 bedingt
+  geeignet, sonst ungeeignet (Schwellen: Vorgabe ohne Quelle, gleichmäßig). Harte Regel: Ist MOD-01 erfasst und das
+  Modell nicht ausgewählt → „nicht empfohlen“. Rangfolge der geeigneten/bedingt geeigneten Modelle nach Durchschnitt.
+- Die Empfehlung ist keine Entscheidung; die Aufnahmeentscheidung treffen autorisierte Personen (Etappe 5b).

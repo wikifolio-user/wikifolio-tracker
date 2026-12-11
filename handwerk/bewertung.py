@@ -42,6 +42,7 @@ PARAMETER = {
     "fk_zins": ("Zins Akquisitionsdarlehen %", False, None),
     "fk_laufzeit": ("Laufzeit Akquisitionsdarlehen Jahre", False, None),
     "reserve_monate": ("Liquiditätsreserve in Monatskosten", False, 2.0),
+    "haltedauer": ("Haltedauer Jahre (Rendite)", False, None),
 }
 AWH_PARAMETER = ("awh_basiszins", "awh_risikozuschlag", "awh_individuell")
 VERFAHREN = {"ertragswert": "Ertragswert (vereinfacht)", "awh": "AWH-Struktur (nicht verifiziert)", "dcf": "DCF",
@@ -556,7 +557,8 @@ def kapitalbedarf(a, teil, profil=None, earnout=True):
             je_art[k] = je_art.get(k, 0.0) + v
     return {"monate": aus, "spitze": max(spitze["kumuliert"], 0.0),
             "monat_spitze": spitze["monat"] if spitze["kumuliert"] > 0 else None, "je_art": je_art,
-            "hinweise": hinweise + ["Nur Base-Fall; Szenarien (Bear, Verlustausgleich) folgen in Etappe 4."]}
+            "hinweise": hinweise + ["Nur Base-Fall; Kapitalbedarf je Szenario ist noch nicht umgesetzt (Szenarien: Teil „Szenarien & "
+                                    "Schocks“)."]}
 
 
 # ---------------------------------------------------------------- Grenzpreis 5.7

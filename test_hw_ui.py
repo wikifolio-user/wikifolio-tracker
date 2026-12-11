@@ -331,6 +331,26 @@ class Oberflaeche(unittest.TestCase):
         self.assertFalse(at.error)
         self.assertEqual(at.session_state["hw_akte"]["antworten"]["PRZ-01"]["wert"]["P-19"]["na"], True)
 
+    def test_beteiligungsmodelle_rundgang(self):
+        """Etappe 5a: beide Teile ohne Fehler, Empfehlung beachtet MOD-01, Speichern ohne Aenderung ist harmlos."""
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Beteiligungsmodelle").run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        tabelle = next(d.value for d in at.dataframe if "Empfehlung" in d.value.columns)
+        zeile = tabelle[tabelle["Modell"] == "Mehrheitsbeteiligung"].iloc[0]
+        self.assertEqual(zeile["Empfehlung"], "geeignet")
+        self.assertEqual(tabelle[tabelle["Modell"] == "Vollständige Übernahme"].iloc[0]["Empfehlung"],
+                         "nicht empfohlen")
+        n = len(at.session_state["hw_akte"]["audit"])
+        at.button(key="hw_bt_ok").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(len(at.session_state["hw_akte"]["audit"]), n)
+        at.radio(key="hw_bt_teil").set_value("Angaben des Verkäufers").run()
+        self.assertFalse(at.exception)
+
     def test_risiken_massnahmen_rundgang(self):
         """Etappe 4c-1: Register und Massnahmenplan ohne Fehler; Risiko anlegen, Massnahme erfuellt melden."""
         import handwerk_risiko_ui as RU
