@@ -38,7 +38,7 @@ STUFEN_ROLLEN = {
     9: (("integration",), ("gf",), "5"),
     10: (("bm", "finanz"), ("gf",), "6"),
 }
-UMGESETZT_BIS = 6                   # Etappe 1: Stufen 1-3, 2a: Stufe 4, 2b: Stufe 5, 3b: Stufe 6
+UMGESETZT_BIS = 8                   # Etappe 1: Stufen 1-3, 2a: 4, 2b: 5, 3b: 6, 5b: 7 und 8
 DOK_STATUS = ("Nicht angefordert", "Angefordert", "Eingegangen", "Unvollständig", "In Prüfung", "Geprüft",
               "Auffällig", "Veraltet", "Nicht verfügbar", "Nicht erforderlich")
 DATEI_TYPEN = {".pdf", ".xlsx", ".xls", ".csv", ".png", ".jpg", ".jpeg", ".txt"}
@@ -141,6 +141,9 @@ def offene_kriterien(a, stufe):
     if stufe == 6:
         from handwerk import bewertung as BW
         offen += BW.offene_kriterien(a)
+    if stufe in (7, 8):
+        from handwerk import entscheidung as EN
+        offen += EN.offene_kriterien(a, stufe)
     return offen
 
 

@@ -331,6 +331,25 @@ class Oberflaeche(unittest.TestCase):
         self.assertFalse(at.error)
         self.assertEqual(at.session_state["hw_akte"]["antworten"]["PRZ-01"]["wert"]["P-19"]["na"], True)
 
+    def test_entscheidung_rundgang(self):
+        """Etappe 5b: alle Teile ohne Fehler; Status setzen mit Begruendung; Sperre verhindert die Bestaetigung."""
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Entscheidung (Stufe 7–8)").run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        for t in ("Status & Bestätigung", "Vertrag & Umsetzung (Stufe 8)", "Status & Bestätigung"):
+            at.radio(key="hw_en_teil").set_value(t).run()
+            self.assertFalse(at.exception, t)
+        at.selectbox[-1].set_value("Aufnahme empfohlen")
+        [x for x in at.text_area if x.label.startswith("Begründung")][0].input("Test-Begründung")
+        [b for b in at.button if b.label == "⚖️ Status setzen"][0].click().run()
+        self.assertFalse(at.exception)
+        d = at.session_state["hw_akte"]["entscheidung"]
+        self.assertEqual(d["status"], "Aufnahme empfohlen")
+        self.assertFalse(d["endgueltig"])
+        self.assertTrue(at.error)                                   # Sperre: Demo hat offene Klasse 2
+
     def test_beteiligungsmodelle_rundgang(self):
         """Etappe 5a: beide Teile ohne Fehler, Empfehlung beachtet MOD-01, Speichern ohne Aenderung ist harmlos."""
         at = AppTest.from_function(_app, default_timeout=60).run()

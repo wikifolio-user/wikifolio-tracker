@@ -138,6 +138,7 @@ def neue_akte(name, gewerk, *, aufnahmeform="uebernahme_100", nutzer="", rolle="
         "risiken": [],
         "massnahmen": [],
         "beteiligung": {},
+        "entscheidung": {},
         "audit": [],
     }
     audit.anhaengen(a["audit"], nutzer=nutzer, rolle=rolle, objekt="akte", aktion="angelegt",
@@ -163,6 +164,7 @@ def migrieren(a):
     a.setdefault("risiken", [])                            # Etappe 4c: Risikoregister und Massnahmenplan
     a.setdefault("massnahmen", [])
     a.setdefault("beteiligung", {})                        # Etappe 5a: Noten der Beteiligungsmodelle
+    a.setdefault("entscheidung", {})                       # Etappe 5b: Entscheidungsstatus Stufe 7/8
     a.setdefault("besichtigung", {"betrieb": {"datum": "", "pruefer": "", "unterschrieben_von": "",
                                               "unterschrieben_am": ""}, "baustellen": [], "beobachtungen": []})
     return a

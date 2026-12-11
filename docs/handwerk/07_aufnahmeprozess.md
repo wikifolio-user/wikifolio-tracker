@@ -49,6 +49,12 @@ Doppelzählung enthalten. Die AWH-Struktur trägt den Hinweis „nicht verifizie
 Szenarien sind erst ab Etappe 4 Kriterium. Freigabe durch Beteiligungsmanager und Finanzanalyst im
 Vier-Augen-Prinzip (einreichende und freigebende Person verschieden).
 
+**Umsetzung Stufen 7 und 8 (Etappe 5b):** Stufe 7 ist freigabefähig, wenn ein Entscheidungsstatus gesetzt und von
+einer zweiten Person bestätigt ist (endgültig) und keine Sperre aus 06 · 6.8 besteht. Stufe 8 setzt eine endgültige
+Aufnahmeempfehlung voraus („empfohlen“ oder „unter Auflagen“), alle Pflichtfragen S8 (Kaufpreismechanik, Garantien,
+Wettbewerbsverbot), keine offene zwingende Maßnahme oder Klasse-2-Red-Flag und einen Vermerk über die fachliche
+Vertragsfreigabe mit Datum (die Verträge selbst entstehen außerhalb der Anwendung).
+
 ## 7.3 Zielprofil und Vorqualifizierung (Stufe 2)
 
 Das Zielprofil liegt in der Verbundprofil-Datei (siehe [02](02_datenmodell.md)).

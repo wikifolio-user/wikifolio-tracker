@@ -43,9 +43,10 @@ BEREICHE = ["Übersicht", "Stammdaten (Stufe 1)", "Vorqualifizierung (Stufe 2)",
             "Vertraulichkeit & Unterlagen (Stufe 3)", "Finanzen (Stufe 4)", "Detailprüfung (Stufe 4)",
             "Inhaber & Organisation", "Bereinigung E1–E6", "Anlagen & Investitionsstau", "Besichtigung (Stufe 5)",
             "Personal & Kultur", "Recht & Steuern", "Markt & Strategie", "Prozesse & IT",
-            "Risiken & Scoring", "Risiken & Maßnahmen", "Beteiligungsmodelle", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
+            "Risiken & Scoring", "Risiken & Maßnahmen", "Beteiligungsmodelle", "Entscheidung (Stufe 7–8)",
+            "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
             "Bewertungsteil 🔒", "Verlauf (Audit)"]
-GEPLANT = [("Entscheidungsvorlage, Freigaben, Integrations- und Wertsteigerungsplan", "5"), ("Vergleich, Holding-Dashboard, Abschlussbericht", "5"),
+GEPLANT = [("Integrationsplan (Stufe 9), Wertsteigerungsplan", "5"), ("Vergleich, Holding-Dashboard, Abschlussbericht", "5"),
            ("Monitoring nach Aufnahme", "6")]
 CSS = """<style>
 .hw-raster { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; margin:6px 0 12px; }
@@ -161,6 +162,7 @@ def seite():
      "Rückfragen": _rueckfragen, "Stufen & Freigaben": _freigaben, "Personal & Kultur": _personal,
      "Recht & Steuern": _recht, "Markt & Strategie": _markt, "Prozesse & IT": _prozesse,
      "Risiken & Maßnahmen": _risiken, "Risiken & Scoring": _scoring, "Beteiligungsmodelle": _beteiligung,
+     "Entscheidung (Stufe 7–8)": _entscheidung,
      "Bewertungsteil 🔒": _bewertungsteil,
      "Verlauf (Audit)": _verlauf}[bereich](a)
 
@@ -1031,6 +1033,11 @@ def _risiken(a):
 def _beteiligung(a):
     import handwerk_beteiligung_ui as BU
     BU.seite(a)
+
+
+def _entscheidung(a):
+    import handwerk_entscheidung_ui as EU
+    EU.seite(a)
 
 
 def _scoring(a):

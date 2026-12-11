@@ -38,7 +38,9 @@ Risikotreiber (Finanzen, Inhaber, Bewertung, Red Flags).
 | `handwerk/risiken.py`, `handwerk_risiko_ui.py` | Risikoregister (18 Kategorien), Risikoscore, Maßnahmenplan mit Freigabe und Sperre (umgesetzt) | 4c-1 |
 | `handwerk/szenarien.py` | Szenarien (ohne Vorgabewerte), 17 Einzelschocks, Belastungsgrenzen im Bewertungsteil (umgesetzt); Rendite IRR/Amortisation je Szenario, Wertsteigerung E6 − E4 (umgesetzt) | 4c-2, 5a |
 | `handwerk/beteiligung.py`, `handwerk_beteiligung_ui.py` | 14 Beteiligungsmodelle × 14 Prüfmerkmale, Eignungsempfehlung mit MOD-01-Regel (umgesetzt) | 5a |
-| `handwerk/bericht_pdf.py`, `bericht_excel.py`, `verbund.py` | Etappe 5 | 5 |
+| `handwerk/entscheidung.py`, `handwerk_entscheidung_ui.py` | Entscheidungsvorlage, Statusvorschlag 6.8, Status mit Vier-Augen-Bestätigung und Sperre, Stufen 7 und 8 (umgesetzt) | 5b |
+| `handwerk/integration.py` | Integrationsplan (Stufe 9), Wertsteigerungsplan | 5c |
+| `handwerk/bericht_pdf.py`, `bericht_excel.py`, `verbund.py` | Vergleich, Holding-Dashboard, Abschlussbericht | 5d |
 | `handwerk/monitoring.py` | Etappe 6 | 6 |
 | `handwerk_ui.py` | Streamlit-Oberfläche (wächst je Etappe) | 1–6 |
 
