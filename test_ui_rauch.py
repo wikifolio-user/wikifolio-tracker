@@ -35,6 +35,7 @@ from test_momentum_regeln import Oberflaeche as MomentumOberflaeche  # noqa: E40
 from test_index_regeln import Oberflaeche as IndexOberflaeche  # noqa: E402,F401
 from test_bilanz import Oberflaeche as BilanzOberflaeche  # noqa: E402,F401
 from test_freigaben import Freigaben  # noqa: E402,F401
+from test_datenschutz import Anmeldeseite as DatenschutzAnmeldeseite  # noqa: E402,F401
 from test_ti_agenten import Oberflaeche as TradingIntelligenceOberflaeche  # noqa: E402,F401
 from test_pyramide_backtest import BacktestOberflaeche as PyramidenBacktestOberflaeche  # noqa: E402,F401
 from test_pyramide_aktien import AktienOberflaeche as PyramidenAktienOberflaeche  # noqa: E402,F401

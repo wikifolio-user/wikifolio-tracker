@@ -70,10 +70,10 @@ class Freigaben(unittest.TestCase):
 
     def test_nur_bilanz(self):
         at = self._app(["📑 Bilanzauswertung"])
-        self.assertEqual(self._menue(at), {"📑 Bilanzauswertung", "📖 Begriffe"})     # Begriffe: fuer alle
+        self.assertEqual(self._menue(at), {"📑 Bilanzauswertung", "📖 Begriffe", "🔒 Datenschutz"})     # Begriffe: fuer alle
         at.session_state["ansicht_aktiv"] = "🎯 Knock-out-Rechner"      # gesperrt -> bleibt auf der Startseite
         at.run()
-        self.assertEqual(self._menue(at), {"📑 Bilanzauswertung", "📖 Begriffe"})
+        self.assertEqual(self._menue(at), {"📑 Bilanzauswertung", "📖 Begriffe", "🔒 Datenschutz"})
         at.session_state["ansicht_aktiv"] = "📑 Bilanzauswertung"
         at.run()
         self.assertFalse(at.exception)
@@ -81,7 +81,7 @@ class Freigaben(unittest.TestCase):
 
     def test_rechner_per_freigabe(self):
         at = self._app(["🎯 Knock-out-Rechner"])
-        self.assertEqual(self._menue(at), {"🎯 Knock-out-Rechner", "📖 Begriffe"})
+        self.assertEqual(self._menue(at), {"🎯 Knock-out-Rechner", "📖 Begriffe", "🔒 Datenschutz"})
 
     def _ticker(self, at):
         html = " ".join(m.value for m in at.markdown)
@@ -94,7 +94,7 @@ class Freigaben(unittest.TestCase):
         self.assertEqual(self._ticker(an), (True, False))
         beide = self._app(["📈 Index-Ticker", "📰 Nachrichten-Ticker"])
         self.assertEqual(self._ticker(beide), (True, True))
-        self.assertEqual(self._menue(an), {"📑 Bilanzauswertung", "📖 Begriffe"})      # kein eigener Menuepunkt
+        self.assertEqual(self._menue(an), {"📑 Bilanzauswertung", "📖 Begriffe", "🔒 Datenschutz"})      # kein eigener Menuepunkt
 
     def test_menue_je_gruppe_alphabetisch(self):
         at = self._app(None)                                  # ohne Auswahl: alles ausser Admin-Ansichten
@@ -115,7 +115,7 @@ class Freigaben(unittest.TestCase):
 
     def test_admin_ansichten_nicht_freigebbar(self):
         at = self._app(["❤️ Gesundheit", "🛰️ Trading Intelligence", "📑 Bilanzauswertung"])
-        self.assertEqual(self._menue(at), {"📑 Bilanzauswertung", "📖 Begriffe"})
+        self.assertEqual(self._menue(at), {"📑 Bilanzauswertung", "📖 Begriffe", "🔒 Datenschutz"})
 
 
 if __name__ == "__main__":

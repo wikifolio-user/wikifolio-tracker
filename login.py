@@ -704,7 +704,18 @@ def gate(st, gh_read, gh_read_cached, gh_write, chronik=None, gh_aktualisiere=No
                 st.error(f"Zu viele Fehlversuche – bitte {int(rest) + 1} Sekunden warten.")
             else:
                 st.error("Benutzername oder Passwort falsch.")
+    _datenschutz_link(st)
     st.stop()
+
+
+def _datenschutz_link(st):
+    """Datenschutzhinweis schon vor der Anmeldung lesbar (aufklappbar unter der Anmeldemaske)."""
+    try:
+        import datenschutz
+        with st.expander("🔒 Datenschutzhinweis"):
+            datenschutz.seite(st, ueberschrift=False)
+    except Exception:  # noqa: BLE001 - die Anmeldung darf daran nie scheitern
+        logging.exception("Datenschutzhinweis nicht darstellbar")
 
 
 def pruefen(st, gh_read_cached):
