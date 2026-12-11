@@ -331,6 +331,25 @@ class Oberflaeche(unittest.TestCase):
         self.assertFalse(at.error)
         self.assertEqual(at.session_state["hw_akte"]["antworten"]["PRZ-01"]["wert"]["P-19"]["na"], True)
 
+    def test_verbund_rundgang(self):
+        """Etappe 5d: Bericht erzeugen, aktuelle Akte vergleichen, Dashboard ohne Fehler."""
+        at = AppTest.from_function(_app, default_timeout=120).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Abschlussbericht & Verbund").run()
+        self.assertFalse(at.exception)
+        at.button(key="hw_vb_erzeugen").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertTrue(at.session_state["hw_vb_dateien"]["pdf"].startswith(b"%PDF"))
+        at.radio(key="hw_vb_teil").set_value("Vergleich & Rangliste").run()
+        at.button(key="hw_vb_aktuell").click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual(len(at.session_state["hw_vb_liste"]), 1)
+        self.assertNotIn("antworten", at.session_state["hw_vb_liste"][0])
+        at.radio(key="hw_vb_teil").set_value("Holding-Dashboard").run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+
     def test_integration_rundgang(self):
         """Etappe 5c: Checklisten und Prozesse ohne Fehler; Speichern ohne Aenderung legt nichts an."""
         at = AppTest.from_function(_app, default_timeout=60).run()
