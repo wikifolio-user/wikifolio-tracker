@@ -537,6 +537,21 @@ html body .st-key-login_box [data-testid="stForm"] { border: none !important; ba
     box-shadow: none !important; padding: 0 !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .st-key-login_box [data-testid="stFormSubmitButton"] button { min-height: 52px !important; margin-top: 8px; }
 .st-key-login_box [data-testid="stFormSubmitButton"] button p { font-size: 1rem !important; }
+/* Datenschutzhinweis: klein und dezent unter der Karte, so breit wie die Karte */
+.st-key-login_ds { max-width: 420px; margin: 2px auto 0; }
+html body .st-key-login_ds [data-testid="stExpander"] details { border: none !important; background: transparent !important;
+    box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html body .st-key-login_ds [data-testid="stExpander"] summary { padding: 4px 0 !important; min-height: 0 !important;
+    display: flex !important; justify-content: center !important; background: transparent !important; }
+html body .st-key-login_ds [data-testid="stExpander"] summary > span { flex: 0 0 auto !important; width: auto !important;
+    justify-content: center; gap: 4px; }
+html body .st-key-login_ds [data-testid="stExpander"] summary > span > div { flex: 0 0 auto !important; width: auto !important; }
+html body .st-key-login_ds [data-testid="stExpander"] summary p { font-size: .78rem !important; font-weight: 500 !important;
+    color: var(--muted, #8A93A8) !important; }
+html body .st-key-login_ds [data-testid="stExpander"] summary [data-testid="stIconMaterial"] { font-size: 16px !important;
+    color: var(--muted, #8A93A8) !important; }
+html body .st-key-login_ds [data-testid="stExpanderDetails"] :is(p, li) { font-size: .8rem !important; line-height: 1.45; }
+html body .st-key-login_ds [data-testid="stExpanderDetails"] h3 { font-size: .9rem !important; margin: 10px 0 4px !important; }
 </style>"""
 
 
@@ -712,7 +727,7 @@ def _datenschutz_link(st):
     """Datenschutzhinweis schon vor der Anmeldung lesbar (aufklappbar unter der Anmeldemaske)."""
     try:
         import datenschutz
-        with st.expander("🔒 Datenschutzhinweis"):
+        with st.container(key="login_ds"), st.expander("🔒 Datenschutzhinweis"):
             datenschutz.seite(st, ueberschrift=False)
     except Exception:  # noqa: BLE001 - die Anmeldung darf daran nie scheitern
         logging.exception("Datenschutzhinweis nicht darstellbar")
