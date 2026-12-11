@@ -303,6 +303,25 @@ class Oberflaeche(unittest.TestCase):
         self.assertFalse(at.error)
         self.assertEqual(at.session_state["hw_akte"]["antworten"]["SYN-01"]["wert"][-1]["Status"], "Idee")
 
+    def test_prozesse_it_rundgang(self):
+        """Prozesse & IT: alle Teile ohne Fehler; Raster und IT-Checkliste unveraendert speichern."""
+        import handwerk_prozesse_ui as ZU
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Prozesse & IT").run()
+        for t in ZU.TEILE:
+            at.radio(key="hw_pz_teil").set_value(t).run()
+            self.assertFalse(at.exception, t)
+            self.assertFalse(at.error, t)
+        at.button(key="hw_pz_it_ok").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        at.radio(key="hw_pz_teil").set_value("Prozessraster").run()
+        at.button(key="hw_pz_ras_ok").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(at.session_state["hw_akte"]["antworten"]["PRZ-01"]["wert"]["P-19"]["na"], True)
+
     def test_finanzen_ohne_daten(self):
         import handwerk_finanzen_ui as FU
         at = AppTest.from_function(_app, default_timeout=60).run()

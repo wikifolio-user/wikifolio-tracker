@@ -72,9 +72,6 @@ OFFEN_GRUND = {
     "KUN-06": "Kundenhaltequote (KUN-11) wird mit den Szenarien ausgewertet (Etappe 4)",
     "AUF-02": "Deckungsbeitrag des Auftragsbestands ist nicht erfasst",
     "AUF-05": "Auftragsbestand in Stunden ist nicht erfasst",
-    "PRZ-01": "Prozessreife-Matrix folgt im nächsten Schritt (nach Etappe 4b)",
-    "PRZ-02": "Prozessreife-Matrix folgt im nächsten Schritt (nach Etappe 4b)",
-    "PRZ-03": "IT-Reifegrad folgt im nächsten Schritt (nach Etappe 4b)",
     "ANL-04": "Prüfpflichten werden im Anlagenverzeichnis nicht erfasst",
     "PRE-03": "IRR braucht die Szenarien (Etappe 4)",
     "PRE-04": "Amortisationsdauer braucht die Szenarien (Etappe 4)",
@@ -710,6 +707,40 @@ def _str06(c):
     return _ok(int(b["mittel"] + 0.5), "Ø Noten des strategischen Beitrags", f"Ø {_pz(b['mittel'], 2)} ({b['n']} Dim.)",
                c.h_frage("SYN-05"))
 
+def _prz01(c):
+    from handwerk import prozesse as PZ
+    r = PZ.raster(c.a)
+    if not r["ausreichend"]:
+        return _fehlt(f"Prozessraster PRZ-01: {r['bewertet']} von {r['zutreffend']} zutreffenden Prozessen bewertet "
+                      f"(mind. die Hälfte)")
+    return _ok(int(r["mittel"] + 0.5), "Ø aller Noten des Prozessrasters (n. a. ausgenommen)",
+               f"Ø {_pz(r['mittel'], 2)} ({r['bewertet']} Prozesse)", c.h_frage("PRZ-01"))
+
+
+def _prz02(c):
+    from handwerk import prozesse as PZ
+    if not PZ.kopfmonopole_bekannt(c.a):
+        return _fehlt("Kopfmonopole: PRZ-02 nicht erfasst und Prozessraster nicht ausreichend bewertet")
+    n = len(PZ.kopfmonopole(c.a))
+    return _ok(_treppe_gross(n, ((8, 0), (5, 1), (3, 2), (1, 3), (0, 4))), "Prozesse nur im Kopf einer Person",
+               f"{n} Prozesse", c.h_frage("PRZ-01", "PRZ-02") or ["beobachtung_pruefer"])
+
+
+def _prz03(c):
+    from handwerk import prozesse as PZ
+    r = PZ.it_reifegrad(c.a)
+    if not r["erfasst"]:
+        return _fehlt("IT-Checkliste nicht ausgefüllt")
+    lo, hi = int(r["min"] / 20 + 0.5), int(r["max"] / 20 + 0.5)
+    if lo != hi:
+        return _fehlt(f"IT-Reifegrad zwischen {r['min']:.0f} und {r['max']:.0f} – {len(r['offen'])} "
+                      f"{'Punkt' if len(r['offen']) == 1 else 'Punkte'} unbekannt "
+                      f"(Note {lo}–{hi})")
+    return _ok(lo, "IT-Reifegrad ÷ 20 (Anteil erfüllter Punkte der IT-Checkliste)",
+               f"{r['min']:.0f} von 100" + (f" (Spanne bis {r['max']:.0f})" if r["offen"] else ""),
+               ["einschaetzung_pruefer"])
+
+
 AUTO = {"ERT-01": _ert01, "ERT-02": _ert02, "ERT-03": _ert03, "ERT-05": _ert05, "ERT-06": _ert06, "ERT-07": _ert07,
         "ERT-08": _ert08, "LIQ-01": _liq01, "LIQ-02": _liq02, "LIQ-03": _liq03, "LIQ-04": _liq04, "LIQ-05": _liq05,
         "LIQ-07": _liq07, "INH-01": _inh01, "INH-02": _inh02, "INH-06": _inh06, "MIT-01": _mit01, "MIT-03": _mit03,
@@ -719,7 +750,8 @@ AUTO = {"ERT-01": _ert01, "ERT-02": _ert02, "ERT-03": _ert03, "ERT-05": _ert05, 
         "MIT-02": _mit02, "MIT-05": _mit05, "MIT-06": _mit06, "MIT-07": _mit07,
         **{k: _rec_pp(k) for k in ("REC-01", "REC-03", "REC-04", "REC-05", "REC-07", "REC-08")},
         **{k: _kul(k) for k in ("KUL-01", "KUL-02", "KUL-03", "KUL-05")},
-        "MAR-03": _mar03, "MAR-04": _mar04, "STR-03": _str03, "STR-05": _str05, "STR-06": _str06}
+        "MAR-03": _mar03, "MAR-04": _mar04, "STR-03": _str03, "STR-05": _str05, "STR-06": _str06,
+        "PRZ-01": _prz01, "PRZ-02": _prz02, "PRZ-03": _prz03}
 
 
 # ---------------------------------------------------------------- Pre-Noten aus dem Bewertungsteil

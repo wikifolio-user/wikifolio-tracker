@@ -139,6 +139,11 @@ def spalten_fuer_liste(frage):
         "LIE-04": ["Lieferant-Kennung", "Konditionen übertragbar", "Eigentumsvorbehalt"],
         "ZUK-02": ["Thema", "Betrag €", "Zeitpunkt"],
         "IT-07": ["System", "kompatibel", "Migrationsaufwand Personentage", "Schulungsbedarf"],
+        # Prozessreife und IT (handwerk.prozesse)
+        "PRZ-03": ["Prozess", "Maßnahme", "Aufwand", "Wirkung"],
+        "IT-01": ["Kategorie", "Software", "Nutzung (voll/teilweise/nicht)", "Kosten €/Jahr"],
+        "IT-02": ["System", "Formate", "vollständiger Export"],
+        "IT-05": ["Software", "übertragbar", "Laufzeit bis", "Kosten €/Jahr"],
         "SYN-01": ["Bereich", "Beschreibung", "Einsparung €/Jahr", "Zusatzumsatz €/Jahr", "Zusatzgewinn €/Jahr",
                    "Umsetzungskosten €", "Dauer Monate", "Wahrscheinlichkeit %", "Status", "Verantwortlich"],
         "SYN-02": ["Art", "Beschreibung", "Kosten €/Jahr", "Wahrscheinlichkeit %", "Begründung"],

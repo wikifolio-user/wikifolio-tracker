@@ -300,6 +300,25 @@ Kriterienkatalogs (Vorgaben ohne Branchenquelle).
   Herstellerbindung) zählen nicht mit. Der Vorteil kann als Synergie mit Status „Idee“ ins Register übernommen
   werden.
 
+## Umgesetzt: Prozessreife und IT
+
+Code: [`handwerk/prozesse.py`](../../handwerk/prozesse.py), Oberfläche
+[`handwerk_prozesse_ui.py`](../../handwerk_prozesse_ui.py) („Prozesse & IT“).
+
+- **Prozessraster PRZ-01:** 25 Prozesse × 8 Dimensionen, Note 0–5 (höher = reifer; Fehleranfälligkeit 5 = kaum
+  Fehler), Prozess als n. a. markierbar, je Prozess „nur im Kopf von“. **PRZ-01** = Ø aller Noten der zutreffenden
+  Prozesse, kaufmännisch gerundet; Vorschlag erst, wenn mindestens die Hälfte der zutreffenden Prozesse bewertet ist.
+- **PRZ-02** Kopfmonopole: Vereinigung aus PRZ-02 und der Raster-Spalte, je Prozess einmal (Prozessname oder
+  P-Kennung). > 8 → 0, > 5 → 1, > 3 → 2, > 1 → 3, 1 → 4, 0 → 5. „0“ gilt nur, wenn PRZ-02 erfasst oder das Raster
+  ausreichend bewertet ist.
+- **PRZ-03** IT-Reifegrad 0–100 aus einer Checkliste mit 10 gleich gewichteten Punkten (Vorgabe ohne Quelle):
+  Branchensoftware, Zeiterfassung, mobile Auftragsabwicklung, Baustellenakte/DMS, Einsatzplanung, digitale
+  Buchhaltung, vollständiger Export, getestete Datensicherung, Mehrfaktor-Anmeldung, Updates/Virenschutz/Rechte.
+  Reifegrad = Anteil „ja“; Note = Reifegrad ÷ 20, kaufmännisch gerundet. Unbekannte Punkte ergeben eine Spanne
+  (unbekannt = nein bzw. ja); liegen beide Enden in verschiedenen Noten, bleibt PRZ-03 unbekannt mit Grund.
+- **PRZ-04, PRZ-05, PRZ-06** bleiben manuell; die Seite zeigt dazu Software- und Lizenzkosten, nicht übertragbare
+  Lizenzen (IT-05) und Systeme ohne vollständigen Export (IT-02).
+
 ## 6.8 Entscheidungsstatus
 
 Die Anwendung **schlägt** einen Status vor und begründet ihn. Den Status setzen
