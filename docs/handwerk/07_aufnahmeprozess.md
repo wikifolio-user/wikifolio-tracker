@@ -120,3 +120,7 @@ erscheinen in der Aufgabenliste der verantwortlichen Rolle.
 
 **Umgesetzt in Etappe 3c:** Die Freigabe von Stufe 4 setzt zusätzlich voraus, dass jede ausgelöste Red Flag
 R-01 … R-23 im Register klassifiziert ist (Klasse, Status, Begründung; Bereich „Risiken & Scoring“).
+
+**Umgesetzt in Etappe 4a:** Für Stufe 4 müssen außerdem alle Pflicht-Prüfpunkte (S4) klassifiziert, nicht offen und
+fachlich freigegeben sein (Recht: Rolle Rechtsberatung, Steuern: Steuerberater, Vier-Augen-Prinzip). Jeder weitere
+klassifizierte Prüfpunkt ohne spätere Pflichtstufe braucht ebenfalls die Fachfreigabe.

@@ -247,30 +247,9 @@ def kultur_merkmale():
 
 
 def kultur_setzen(a, zeilen, *, nutzer, rolle=""):
-    """zeilen: {KUL-xx: {"inhaber": 0-5|None, "mitarbeiter": 0-5|None}}. Mitarbeiter nur aggregiert (eine Note je
-    Merkmal, keine Namen - Datenminimierung 09). Rueckgabe: Anzahl Aenderungen."""
-    ids = {f["id"] for f in kultur_merkmale()}
-    neu = {}
-    for k, z in zeilen.items():
-        if k not in ids:
-            raise BesichtigungFehler(f"Unbekanntes Kulturmerkmal {k}.")
-        v = {}
-        for wer in ("inhaber", "mitarbeiter"):
-            x = z.get(wer)
-            if x is None or (isinstance(x, float) and x != x) or str(x).strip() == "":
-                v[wer] = None
-                continue
-            n = W.parse_zahl(x)
-            if n is None or n not in range(6):
-                raise BesichtigungFehler(f"{k}: Note 0–5.")
-            v[wer] = int(n)
-        if v["inhaber"] is not None or v["mitarbeiter"] is not None:
-            neu[k] = v
-    alt = a.setdefault("kultur_aussagen", {})
-    n = sum(alt.get(k) != neu.get(k) for k in set(alt) | set(neu))
-    if n:
-        a["kultur_aussagen"] = neu
-        audit.anhaengen(a["audit"], nutzer=nutzer, rolle=rolle, objekt="kultur_aussagen", aktion="geändert",
-                        neu={"merkmale": len(neu)})
-        _beruehrt(a, nutzer, rolle)
-    return n
+    """Inhaber- und Mitarbeiternoten je Kulturmerkmal (W-15); Ablage und Pruefung in handwerk.personal."""
+    from handwerk import personal as PE
+    try:
+        return PE.kultur_setzen(a, zeilen, nutzer=nutzer, rolle=rolle)
+    except PE.PersonalFehler as e:
+        raise BesichtigungFehler(str(e)) from e

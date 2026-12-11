@@ -159,7 +159,8 @@ class Eintraege(unittest.TestCase):
         kr = SC.kriterien(a)
         self.assertEqual(kr["ERT-01"]["status"], "unbekannt")
         self.assertIn("E4", kr["ERT-01"]["grund"])
-        self.assertIn("Ableitung nicht möglich", kr["MIT-02"]["grund"])
+        self.assertIn("Ableitung nicht möglich", kr["KUN-04"]["grund"])
+        self.assertIn("PER-01", kr["MIT-02"]["grund"])
         self.assertIn("manuelles Kriterium", kr["MAR-01"]["grund"])
         self.assertIsNone(SC.bewerten(a)["score"])
 

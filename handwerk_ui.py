@@ -7,7 +7,8 @@ Audit Trail, Demo-Akte. Etappe 2a: Finanzen und Detailpruefung der Stufe 4 (hand
 Etappe 2b: Bereinigung E1-E6, Anlagen/Investitionsstau, Besichtigung Stufe 5 (handwerk_pruefung_ui.py).
 Etappe 3a: Inhaber & Organisation (handwerk_organisation_ui.py). Etappe 3b: Bewertungsteil mit Verfahren, Bruecke,
 Kapitalbedarf 36 Monate und Grenzpreis, Stufe 6 (handwerk_bewertung_ui.py). Etappe 3c: Risiken & Scoring mit
-Kriteriennoten, Datenqualitaet, Klassifizierung und Red Flags (handwerk_scoring_ui.py).
+Kriteriennoten, Datenqualitaet, Klassifizierung und Red Flags (handwerk_scoring_ui.py). Etappe 4a: Personal &
+Kultur (handwerk_personal_ui.py), Pruefpunkte Recht & Steuern mit Fachfreigabe (handwerk_recht_ui.py).
 Spaetere Etappen erscheinen als graue Karten "In Etappe n geplant".
 
 DATENSCHUTZ: Kein KI- und kein Netzwerkaufruf. Daten liegen nur verschluesselt in der Datei beim Nutzer und
@@ -36,10 +37,9 @@ AUTOMATISCH = {"VQ-01", "VQ-03"}          # schreibt die Vorqualifizierung
 BEREICHE = ["Übersicht", "Stammdaten (Stufe 1)", "Vorqualifizierung (Stufe 2)",
             "Vertraulichkeit & Unterlagen (Stufe 3)", "Finanzen (Stufe 4)", "Detailprüfung (Stufe 4)",
             "Inhaber & Organisation", "Bereinigung E1–E6", "Anlagen & Investitionsstau", "Besichtigung (Stufe 5)",
-            "Risiken & Scoring", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
+            "Personal & Kultur", "Recht & Steuern", "Risiken & Scoring", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
             "Bewertungsteil 🔒", "Verlauf (Audit)"]
-GEPLANT = [("Personal und Kultur (Auswertung)", "3"),
-           ("Recht, Steuern, Versicherungen, Markt", "4"), ("Synergien, Szenarien, Maßnahmenplan", "4"),
+GEPLANT = [("Lieferanten, Markt, Strategic Fit", "4"), ("Synergien, Szenarien, Maßnahmenplan", "4"),
            ("Beteiligungsmodelle, Entscheidung, Integration", "5"), ("Vergleich, Holding-Dashboard, Abschlussbericht", "5"),
            ("Monitoring nach Aufnahme", "6")]
 CSS = """<style>
@@ -153,7 +153,8 @@ def seite():
      "Detailprüfung (Stufe 4)": _stufe4, "Inhaber & Organisation": _organisation, "Bereinigung E1–E6": _bereinigung,
      "Anlagen & Investitionsstau": _anlagen, "Besichtigung (Stufe 5)": _besichtigung,
      "Inhaber-Fragebogen": _fragebogen,
-     "Rückfragen": _rueckfragen, "Stufen & Freigaben": _freigaben, "Risiken & Scoring": _scoring,
+     "Rückfragen": _rueckfragen, "Stufen & Freigaben": _freigaben, "Personal & Kultur": _personal,
+     "Recht & Steuern": _recht, "Risiken & Scoring": _scoring,
      "Bewertungsteil 🔒": _bewertungsteil,
      "Verlauf (Audit)": _verlauf}[bereich](a)
 
@@ -338,6 +339,14 @@ def _zielprofil_form(p, darf):
             interim = c3.text_input("Interimskosten €/Monat (leer = keine Angabe)",
                                     "" if an["interim_monatskosten"] is None else f"{an['interim_monatskosten']:.0f}",
                                     disabled=not darf)
+        from handwerk import personal as PE
+        with st.expander("Haltewahrscheinlichkeit von Schlüsselpersonen (Vorgabe ohne Quelle)"):
+            st.caption("Erwartete Haltequote je Abwanderungsrisiko – keine Branchenquelle, bitte an eigene Erfahrung "
+                       "anpassen.")
+            hq0 = PE.annahmen(p)["haltequote_pct"]
+            cols = st.columns(3)
+            hq = {r: cols[i].number_input(f"Halten bei Risiko {r} %", 0.0, 100.0, float(hq0[r]), 1.0, disabled=not darf,
+                                          key=S + "an_h_" + r) for i, r in enumerate(hq0)}
         vier = st.checkbox("Vier-Augen-Prinzip bei Freigaben", p.get("vier_augen", True), disabled=not darf,
                            help="Ausschalten nur im Einzelbetrieb – wird bei jeder Freigabe vermerkt.")
         rollen_df = pd.DataFrame([{"Benutzer": b, "Rollen": ", ".join(r)} for b, r in (p.get("rollen") or {}).items()]
@@ -360,7 +369,8 @@ def _zielprofil_form(p, darf):
                        "nettoverschuldung_max_x_ebitda": nv, "aufnahmeformen": formen, "gewichtung_3j": gew3,
                        "ausschlusskriterien": [x.strip() for x in ko.splitlines() if x.strip()],
                        "inhaber_gewichte": gew, "abwanderung_pct": abw, "lohnnebenkosten_pct": lnk,
-                       "recruiting_pct": rec, "interim_monatskosten": W.parse_zahl(interim) if interim.strip() else None})
+                       "recruiting_pct": rec, "interim_monatskosten": W.parse_zahl(interim) if interim.strip() else None,
+                       "haltequote_pct": hq})
             _ss()[S + "verbund_datei"] = None
             st.success("Zielprofil übernommen – zum Aufbewahren die Profil-Datei erzeugen und herunterladen.")
 
@@ -416,6 +426,12 @@ def _eingabe(f, wo, key, darf):
         st.caption(f"{W.anzeige(wo, 'noch nicht erfasst')} – bearbeiten im Bereich „Inhaber & Organisation“ → "
                    "Aufgabenmatrix.")
         return None
+    if typ == "pruefpunkt":                 # strukturiert, nur im Bereich Recht & Steuern (Status, Fachfreigabe)
+        from handwerk import pruefpunkte as PP
+        x = PP.lesen({"antworten": {f["id"]: wo}} if wo else {"antworten": {}}, f["id"])
+        st.caption(("noch nicht erfasst" if not x else PP.STATUS.get(x["status"], "nicht klassifiziert"))
+                   + " – bearbeiten im Bereich „Recht & Steuern“.")
+        return None
     if typ == "liste":
         spalten = K.spalten_fuer_liste(f)
         if isinstance(w, str):
@@ -430,7 +446,7 @@ def _eingabe(f, wo, key, darf):
 def _roh_zu_wert(f, roh, alt_wo):
     """(wert|None, fehler|None). None = leer."""
     typ = f["antworttyp"]
-    if typ == "aufgabe":                    # unveraendert lassen (Status/Herkunft koennen sich aendern)
+    if typ in ("aufgabe", "pruefpunkt"):    # unveraendert lassen (Status/Herkunft koennen sich aendern)
         return ((alt_wo or {}).get("wert") if (alt_wo or {}).get("status") == "erfasst" else None), None
     if roh is None:
         return None, None
@@ -957,6 +973,16 @@ def _freigaben(a):
                     st.rerun()
             except P.ProzessFehler as e:
                 _fehler(e)
+
+
+def _personal(a):
+    import handwerk_personal_ui as PU
+    PU.seite(a)
+
+
+def _recht(a):
+    import handwerk_recht_ui as RU
+    RU.seite(a)
 
 
 def _scoring(a):

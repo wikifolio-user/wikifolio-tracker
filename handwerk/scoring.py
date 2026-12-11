@@ -66,10 +66,6 @@ TEILSCORES = {
 # Kriterien, deren automatische Ableitung (noch) keine Datengrundlage hat - Klartext statt Platzhalter-Note
 OFFEN_GRUND = {
     "ERT-04": "nur mit Vergleichsdaten des Clusters mit Quelle (Verbundprofil) – nicht hinterlegt",
-    "MIT-02": "Altersbänder der Mitarbeiterliste erlauben keine Abgrenzung „Ruhestand in 5 Jahren“",
-    "MIT-05": "Schlüsselpersonen mit Abwanderungsrisiko werden mit der Personal-Auswertung erfasst",
-    "MIT-06": "Krankenquote ist nicht erfasst",
-    "MIT-07": "Überstunden- und Urlaubsrückstände sind nicht erfasst",
     "KUN-03": "vertraglich gesicherter Umsatz wird nicht getrennt vom wiederkehrenden Umsatz erfasst",
     "KUN-04": "Forderungsausfälle sind nicht erfasst",
     "KUN-05": "Segmentmix liegt nur für die Top-10-Kunden vor",
@@ -80,7 +76,6 @@ OFFEN_GRUND = {
     "PRZ-02": "Prozessreife-Matrix folgt in Etappe 4",
     "PRZ-03": "IT-Reifegrad folgt in Etappe 4",
     "ANL-04": "Prüfpflichten werden im Anlagenverzeichnis nicht erfasst",
-    "REC-03": "Rechtsstreitigkeiten mit Streitwert folgen mit den Prüfpunkten (Etappe 4)",
     "MAR-03": "Förderanteil (MAR-04) wird mit dem Markt-Modul ausgewertet (Etappe 4)",
     "MAR-04": "Zukunftstreiber (ZUK-01) werden mit dem Markt-Modul ausgewertet (Etappe 4)",
     "STR-03": "Synergieregister folgt in Etappe 4",
@@ -589,12 +584,89 @@ def _pre(kid):
     return f
 
 
+
+# ---------------------------------------------------------------- Etappe 4a: Personal, Kultur, Pruefpunkte
+# Zwischenstufen gleichmaessig zwischen den Ankern 0 / 3 / 5 (Vorgabe ohne Quelle)
+
+def _mit02(c):
+    from handwerk import personal as PE
+    r = PE.ruhestand(c.a)
+    if not r["vorhanden"]:
+        return _fehlt(r["grund"])
+    stufen = ((35, 0), (26.5, 1), (18, 2), (12, 3), (6, 4))
+    if r["anteil_per13"] is not None:
+        return _ok(_treppe_gross(r["anteil_per13"], stufen), "Ruhestandsabgänge 5 J. (PER-13) ÷ Köpfe",
+                   f"{_pz(r['anteil_per13'])} % ({r['per13']:g}/{r['koepfe']})", c.h_frage("PER-13", "PER-01"))
+    lo, hi = _treppe_gross(r["anteil_max"], stufen), _treppe_gross(r["anteil_min"], stufen)
+    if lo != hi:
+        return _fehlt(f"Spanne {_pz(r['anteil_min'])}–{_pz(r['anteil_max'])} % aus Altersbändern ergibt Note {lo}–{hi}; "
+                      "erwartete Abgänge als Annahme in PER-13 eintragen")
+    return _ok(lo, "Anteil Altersband 60+ (bis 55–59 und ohne Band) an den Köpfen",
+               f"{_pz(r['anteil_min'])}–{_pz(r['anteil_max'])} %", ["annahme"])
+
+
+def _mit05(c):
+    from handwerk import personal as PE
+    sp = PE.schluesselpersonen(c.a, c.profil)
+    if not sp["anzahl"]:
+        return _fehlt("keine Schlüsselpersonen erfasst (PER-11 oder Führungsrollen)")
+    h, m, u = sp["je_risiko"]["hoch"], sp["je_risiko"]["mittel"], sp["je_risiko"]["unbekannt"]
+    if h >= 2:
+        n = 0
+    elif u:
+        return _fehlt(f"{u} Schlüsselperson(en) ohne Abwanderungsrisiko")
+    else:
+        n = 3 if h == 1 else 4 if m else 5
+    return _ok(n, "Schlüsselpersonen mit hohem Abwanderungsrisiko (≥ 2 → 0, 1 → 3, nur mittel → 4, keine → 5)",
+               f"hoch {h}, mittel {m}, gering {sp['je_risiko']['gering']}", c.h_frage("PER-11") or ["einschaetzung_pruefer"])
+
+
+def _mit06(c):
+    x = c.zahl("PER-04")
+    if x is None:
+        return _fehlt("Krankenquote PER-04 nicht erfasst")
+    return _ok(_treppe_gross(x, ((10, 0), (8.25, 1), (6.5, 2), (5, 3), (3.5, 4))), "Krankenquote (aggregiert)",
+               f"{_pz(x)} %", c.h_frage("PER-04"))
+
+
+def _mit07(c):
+    from handwerk import personal as PE
+    u = PE.ueberstunden(c.a)
+    if not u["vorhanden"]:
+        return _fehlt(u["grund"])
+    x = u["stunden_je_ma"]
+    return _ok(_treppe_gross(x, ((160, 0), (120, 1), (80, 2), (40, 3), (20, 4))), "Überstunden je Mitarbeiter (PER-05 ÷ Köpfe)",
+               f"{_pz(x, 0)} h", c.h_frage("PER-05", "PER-01"))
+
+
+def _rec_pp(kid):
+    def f(c):
+        from handwerk import pruefpunkte as PP
+        n, eingang, grund, herk = PP.kriterium_note(c.a, kid)
+        if n is None:
+            return _fehlt(grund)
+        return _ok(n, "aus dem Status der Prüfpunkte (kritisch → 0, auffällig → 3, unauffällig → 5)", eingang, herk)
+    return f
+
+
+def _kul(kid):
+    def f(c):
+        from handwerk import personal as PE
+        n, eingang, grund, herk = PE.kultur_kriterium(c.a, kid)
+        if n is None:
+            return _fehlt(grund)
+        return _ok(n, "Ø der Kulturmerkmale (je Merkmal nach Datenqualität der Quellen gewichtet)", eingang, herk)
+    return f
+
 AUTO = {"ERT-01": _ert01, "ERT-02": _ert02, "ERT-03": _ert03, "ERT-05": _ert05, "ERT-06": _ert06, "ERT-07": _ert07,
         "ERT-08": _ert08, "LIQ-01": _liq01, "LIQ-02": _liq02, "LIQ-03": _liq03, "LIQ-04": _liq04, "LIQ-05": _liq05,
         "LIQ-07": _liq07, "INH-01": _inh01, "INH-02": _inh02, "INH-06": _inh06, "MIT-01": _mit01, "MIT-03": _mit03,
         "FUE-02": _fue02, "FUE-04": _fue04, "KUN-01": _kun01, "KUN-02": _kun02, "AUF-01": _auf01, "AUF-03": _auf03,
         "ANL-01": _anl01, "ANL-03": _anl03, "REC-02": _rec02, "STR-01": _vq("STR-01"), "STR-02": _vq("STR-02"),
-        **{k: _pre(k) for k in PRE_AUS_BEWERTUNGSTEIL}}
+        **{k: _pre(k) for k in PRE_AUS_BEWERTUNGSTEIL},
+        "MIT-02": _mit02, "MIT-05": _mit05, "MIT-06": _mit06, "MIT-07": _mit07,
+        **{k: _rec_pp(k) for k in ("REC-01", "REC-03", "REC-04", "REC-05", "REC-07", "REC-08")},
+        **{k: _kul(k) for k in ("KUL-01", "KUL-02", "KUL-03", "KUL-05")}}
 
 
 # ---------------------------------------------------------------- Pre-Noten aus dem Bewertungsteil

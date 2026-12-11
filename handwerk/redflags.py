@@ -3,8 +3,9 @@
 durch den Pruefer (Klasse, Status, Begruendung) legt einen Eintrag im Register an. Ein Verdacht wird nie als
 Tatsache dargestellt. Klasse 2 braucht eine Massnahme und gilt erst mit Nachweis als erledigt.
 
-Pruefpunkte mit Status (unauffaellig/offen/auffaellig/kritisch) folgen mit Recht und Steuern in Etappe 4; Regelteile,
-die darauf beruhen, sind bis dahin "nicht pruefbar" - Red Flags lassen sich jederzeit manuell erfassen.
+R-02, R-03, R-04 und R-13 beruhen (auch) auf dem Status der Pruefpunkte Recht/Steuern (handwerk/pruefpunkte.py,
+Etappe 4a); solange diese nicht klassifiziert sind, gelten sie als "nicht pruefbar". Red Flags lassen sich jederzeit
+manuell erfassen.
 """
 from handwerk import audit
 from handwerk import finanzen as F
@@ -28,7 +29,6 @@ REGELN = {
 }
 NUR_VERDACHT = ("R-09", "R-13")             # nur durch Fachmann zu bestaetigen
 SCHWELLE_R10 = 5.0                          # % Abweichung Darlehensliste vs. Bankverbindlichkeiten
-PRUEFPUNKT_ETAPPE4 = "Prüfpunkt-Status (kritisch) folgt mit Recht und Steuern in Etappe 4"
 
 
 class RedFlagFehler(ValueError):
@@ -46,6 +46,7 @@ def ausloeser(a, noten, profil=None):
     noten: effektive Kriteriennoten {kid: note|None}."""
     from handwerk import kennzahlen as KZ
     from handwerk import organisation as O
+    from handwerk import pruefpunkte as PP
     from handwerk import regeln as RG
     treffer, ok, offen = [], [], []
 
@@ -61,6 +62,15 @@ def ausloeser(a, noten, profil=None):
             t(regel, f"{kid} = {n}: {text}", klasse)
         else:
             ok.append(regel)
+
+    def pp_regel(regel, pids, was):
+        k, alle = PP.kritisch(a, *pids)
+        if k:
+            t(regel, f"{was}: Prüfpunkt {', '.join(k)} kritisch.")
+        elif alle:
+            ok.append(regel)
+        else:
+            offen.append((regel, f"Prüfpunkte {', '.join(pids)} nicht (alle) klassifiziert (Bereich Recht & Steuern)"))
 
     js = F.jahre(a)
     j = js[-1] if js else None
@@ -79,9 +89,18 @@ def ausloeser(a, noten, profil=None):
                   f"({_e(linie)}) aus.")
     else:
         ok.append("R-01")
-    offen.append(("R-02", PRUEFPUNKT_ETAPPE4 + " (ST-01)"))
-    note_regel("R-03", "LIQ-08", lambda n: n == 0, "Steuer- und SV-Rückstände kritisch (RE-10: " + PRUEFPUNKT_ETAPPE4 + ").")
-    offen.append(("R-04", PRUEFPUNKT_ETAPPE4 + " (RE-03, RE-06)"))
+    pp_regel("R-02", ("ST-01",), "Steuerrückstände")
+    # R-03: LIQ-08 = 0 oder Pruefpunkte SOKA (RE-09) / Berufsgenossenschaft (RE-10) kritisch
+    k03, alle03 = PP.kritisch(a, "RE-09", "RE-10")
+    n08 = noten.get("LIQ-08")
+    if k03 or n08 == 0:
+        t("R-03", "; ".join((["LIQ-08 = 0: Steuer- und SV-Rückstände kritisch"] if n08 == 0 else [])
+                            + [f"Prüfpunkt {p} kritisch" for p in k03]) + ".")
+    elif n08 is not None or alle03:
+        ok.append("R-03")
+    else:
+        offen.append(("R-03", "LIQ-08 nicht bewertet und Prüfpunkte RE-09/RE-10 nicht klassifiziert"))
+    pp_regel("R-04", ("RE-03", "RE-06"), "Eintragung/Zulassung")
     note_regel("R-05", "INH-03", lambda n: n == 0, "fachliche Betriebsleitung nicht unabhängig vom Inhaber gesichert.")
     # R-06
     st17 = a["antworten"].get("STA-17")
@@ -126,7 +145,7 @@ def ausloeser(a, noten, profil=None):
         ok.append("R-10")
     note_regel("R-11", "REC-03", lambda n: n == 0, "Rechtsstreit mit existenzbedrohendem Streitwert.")
     note_regel("R-12", "REC-02", lambda n: n <= 1, "Gewährleistungsrisiko hoch im Verhältnis zum Ergebnis.")
-    offen.append(("R-13", PRUEFPUNKT_ETAPPE4 + " (RE-12, ST-04)"))
+    pp_regel("R-13", ("RE-12", "ST-04"), "Hinweis auf Schwarzarbeit/Scheinselbstständigkeit")
     note_regel("R-14", "REC-05", lambda n: n == 0, "Arbeitsschutz kritisch.")
     # R-15
     ix = O.index(a, profil)["wert"]

@@ -251,7 +251,7 @@ class RegelnInterview(unittest.TestCase):
         for t in R.offene_treffer(a, 5):
             P.rueckfrage_anlegen(a, t["rueckfrage"], an=t["an"], regel=t["regel"], nutzer="t")
         self.assertFalse(any("W-01 … W-08" in k for k in P.offene_kriterien(a, 5)))
-        self.assertEqual(len([k for k in P.offene_kriterien(a, 4) if not k.startswith("Red Flag")]), 1)  # W-10
+        self.assertEqual(len([k for k in P.offene_kriterien(a, 4) if not k.startswith(("Red Flag", "Prüfpunkt"))]), 1)  # W-10
 
 
 class Demo(unittest.TestCase):

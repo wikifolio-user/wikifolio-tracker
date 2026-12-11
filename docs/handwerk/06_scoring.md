@@ -177,7 +177,7 @@ angelegt ist.
 
 Umgesetzt in Etappe 3c: W-14 (Vertretung laut Aufgabenmatrix ist die Kennung einer Führungsrolle mit
 Vertretungsnote ≤ 1; Stufe 4), W-15 (Kulturmerkmale KUL-* mit Note 0–5 von Inhaber und Mitarbeitern im
-Kultur-Abgleich unter Besichtigung → Interviews; Mitarbeiter nur aggregiert ohne Namen; Differenz ≥ 2; Stufe 5),
+Bereich „Personal & Kultur“ (ab 4a); Mitarbeiter nur aggregiert ohne Namen; Differenz ≥ 2; Stufe 5),
 W-16 (verbindlicher Auftragsbestand AUF-01 > 1,5 × Umsatz des letzten Jahres; der Jahresumsatz dient als
 Näherung der Kapazität 12 Monate, weil keine Kapazitätsplanung vorliegt; Stufe 4).
 
@@ -244,6 +244,36 @@ Oberfläche [`handwerk_scoring_ui.py`](../../handwerk_scoring_ui.py) (Bereich �
   nicht invertiert (hoch = abhängig).
 - **Entscheidungsstatus 6.8** folgt mit Stufe 7 (Etappe 5).
 - Alle Schwellen sind Vorgaben ohne Branchenquelle.
+
+## Umgesetzt in Etappe 4a
+
+Code: [`handwerk/pruefpunkte.py`](../../handwerk/pruefpunkte.py), [`handwerk/personal.py`](../../handwerk/personal.py),
+Oberflächen [`handwerk_recht_ui.py`](../../handwerk_recht_ui.py) („Recht & Steuern“) und
+[`handwerk_personal_ui.py`](../../handwerk_personal_ui.py) („Personal & Kultur“).
+
+- **Prüfpunkte RE-01 … RE-20, ST-01 … ST-07:** Status unauffällig, offen, auffällig, kritisch oder n. a.; Befund
+  Pflicht außer bei „unauffällig“. Fachliche Freigabe für RE-* durch die Rolle Rechtsberatung (neu), für ST-*
+  durch Steuerberater, im Vier-Augen-Prinzip; jede Änderung hebt die Freigabe auf. Freitext (z. B. aus dem
+  Inhaber-Fragebogen) gilt als „nicht klassifiziert“.
+- **REC-01/03/04/05/07/08** aus den zugeordneten Prüfpunkten: ein kritischer → 0; sonst auffällig → 3; alle
+  unauffällig bzw. n. a. → 5. Fehlt ein Pflicht-Prüfpunkt (S4) oder ist einer offen bzw. nicht klassifiziert, bleibt
+  das Kriterium unbekannt. REC-03 folgt damit dem Fachurteil zu RE-17, nicht einem Streitwert-Verhältnis.
+- **Red Flags:** R-02 (ST-01 kritisch), R-03 (LIQ-08 = 0 oder RE-09/RE-10 kritisch), R-04 (RE-03 oder RE-06
+  kritisch), R-13 (RE-12 oder ST-04 kritisch, nur als Verdacht) sind jetzt prüfbar.
+- **MIT-02** Ruhestand in 5 Jahren: PER-13 (Annahme) geht vor; sonst Spanne aus den Altersbändern (60+ sicher,
+  55–59 und ohne Band möglich). Ergeben beide Enden verschiedene Noten, bleibt das Kriterium unbekannt mit Grund.
+  Das Altersband wird nur dafür genutzt.
+- **MIT-05** Schlüsselpersonen (PER-11 und Führungsrollen, über die Kennung vereinigt; PER-11 geht beim Risiko
+  vor): ≥ 2 mit hohem Abwanderungsrisiko → 0, eine → 3, nur mittel → 4, keine → 5; ein unbekanntes Risiko →
+  unbekannt. Haltewahrscheinlichkeit je Risiko (gering 95 %, mittel 75 %, hoch 40 %) ist eine **Vorgabe ohne
+  Quelle im Verbundprofil**; daraus erwartete Haltequote und erwartete Lücke (Ersetzbarkeit × Abgangswahrscheinlichkeit).
+- **MIT-06** Krankenquote PER-04: > 10 → 0, > 8,25 → 1, > 6,5 → 2, > 5 → 3, > 3,5 → 4, sonst 5.
+  **MIT-07** Überstunden je Mitarbeiter (PER-05 ÷ Köpfe PER-01): > 160 h → 0, > 120 → 1, > 80 → 2, > 40 → 3,
+  > 20 → 4, sonst 5. Zwischenstufen gleichmäßig zwischen den Ankern (Vorgabe ohne Quelle).
+- **Kultur:** 19 Merkmale mit bis zu vier Noten je Quelle (Fakt/Dokument, Inhaber, Mitarbeiter zusammengefasst,
+  Prüfer). Je Merkmal nach Datenqualität gewichtetes Mittel (1,0 / 0,4 / 0,4 / 0,7). KUL-01 ← Merkmale 12–14,
+  KUL-02 ← 1–6, KUL-03 ← 7–11 und 15, KUL-05 ← 16–19; Vorschlag nur, wenn mindestens die Hälfte der Merkmale eine
+  Note hat (Mittel gerundet). KUL-04 bleibt manuell (Interview).
 
 ## 6.8 Entscheidungsstatus
 

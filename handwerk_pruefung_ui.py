@@ -363,31 +363,6 @@ def _beobachtungen(a):
                 st.rerun()
 
 
-def _kultur_abgleich(a):
-    with st.expander("Kulturmerkmale: Inhaber- und Mitarbeitersicht (für Regel W-15)"):
-        st.caption("Je Merkmal die Note 0–5 aus dem Inhaberinterview und die zusammengefasste Note aus den "
-                   "Mitarbeitergesprächen (eine Note, keine Namen). Weichen beide um ≥ 2 Noten ab, schlägt W-15 eine "
-                   "Rückfrage vor.")
-        ka = a.get("kultur_aussagen") or {}
-        merk = BS.kultur_merkmale()
-        df = pd.DataFrame([{"id": f["id"], "Merkmal": f["frage"], "Inhaber": (ka.get(f["id"]) or {}).get("inhaber"),
-                            "Mitarbeiter": (ka.get(f["id"]) or {}).get("mitarbeiter")} for f in merk])
-        nc = st.column_config.NumberColumn(min_value=0, max_value=5, step=1, format="%d")
-        neu = st.data_editor(df, hide_index=True, width="stretch", key=f"{S}kul_{U._token()}",
-                             disabled=["id", "Merkmal"] if _darf() else True,
-                             column_config={"id": None, "Inhaber": nc, "Mitarbeiter": nc})
-        if st.button("💾 Kulturmerkmale übernehmen", key=S + "kul_ok", disabled=not _darf()):
-            try:
-                n = BS.kultur_setzen(a, {r["id"]: {"inhaber": r["Inhaber"], "mitarbeiter": r["Mitarbeiter"]}
-                                         for r in neu.to_dict("records")}, **_wer())
-                if n:
-                    U._geaendert()
-                    st.rerun()
-                st.info("Keine Änderungen.")
-            except BS.BesichtigungFehler as e:
-                U._fehler(e)
-
-
 def _interviews(a):
     st.caption("Inhaberinterview, Mitarbeiter, Kultur, Prozesse, Zukunft. Die Rückfrage-Regeln W-01 … W-08 stehen "
                "unter den Fragen.")
@@ -400,7 +375,8 @@ def _interviews(a):
     modul = st.selectbox("Modul", module, key=S + "s5_modul",
                          format_func=lambda m: f"{m} – {offen[m]} Pflicht offen" if offen.get(m) else f"{m} ✓")
     U._fragen_formular(a, [f for f in fragen if f["modul"] == modul], "s5_" + modul, pflicht_stufe=5)
-    _kultur_abgleich(a)
+    st.caption("Kulturmerkmale je Quelle (Fakt, Inhaber, Mitarbeiter, Prüfer) – auch die Grundlage für W-15 – "
+               "erfassen Sie im Bereich „Personal & Kultur“.")
     st.markdown("**Rückfrage-Regeln W-01 … W-08 und W-15**")
     import handwerk_finanzen_ui as FU
     FU.regeln_anzeigen(a, 5)

@@ -17,9 +17,11 @@ verifiziert), DCF, Multiplikator (nur mit Vergleichsdaten), Substanz- und Liquid
 Brücke zum Eigenkapitalwert, Kapitalbedarf 36 Monate, Grenzpreis mit DSCR-Prüfung, Stufe 6 bearbeitbar; Parameter
 ohne Vorgaben (nur mit Quelle). Etappe 3c umgesetzt: Kriteriennoten (automatische Vorschläge, Übersteuerung mit
 Begründung, n. a. im Vier-Augen-Prinzip), Score mit Bandbreite und Abdeckung, Datenqualität, NICHT ABSCHLIESSEND
-BEWERTBAR, Klassifizierung mit Deckel, Red-Flag-Register R-01 … R-23 mit Klassen 1–5, Regeln W-14 … W-16. Code: [`handwerk/`](../../handwerk), [`handwerk_ui.py`](../../handwerk_ui.py),
+BEWERTBAR, Klassifizierung mit Deckel, Red-Flag-Register R-01 … R-23 mit Klassen 1–5, Regeln W-14 … W-16. Etappe 4a umgesetzt: Prüfpunkte Recht/Steuern mit Status und
+fachlicher Freigabe, Personal (Struktur, Ruhestand als Spanne, Schlüsselpersonen, Haltequote) und Kultur (19 Merkmale
+je Quelle). Code: [`handwerk/`](../../handwerk), [`handwerk_ui.py`](../../handwerk_ui.py),
 [`handwerk_finanzen_ui.py`](../../handwerk_finanzen_ui.py), [`handwerk_pruefung_ui.py`](../../handwerk_pruefung_ui.py) und
-[`handwerk_organisation_ui.py`](../../handwerk_organisation_ui.py), [`handwerk_bewertung_ui.py`](../../handwerk_bewertung_ui.py), [`handwerk_scoring_ui.py`](../../handwerk_scoring_ui.py). Was in welcher Etappe folgt, steht
+[`handwerk_organisation_ui.py`](../../handwerk_organisation_ui.py), [`handwerk_bewertung_ui.py`](../../handwerk_bewertung_ui.py), [`handwerk_scoring_ui.py`](../../handwerk_scoring_ui.py), [`handwerk_personal_ui.py`](../../handwerk_personal_ui.py), [`handwerk_recht_ui.py`](../../handwerk_recht_ui.py). Was in welcher Etappe folgt, steht
 in [10 Implementierungsplan](10_implementierungsplan.md).
 
 ## Festgelegte Rahmenbedingungen (Entscheidung des Auftraggebers, 10.12.2026)

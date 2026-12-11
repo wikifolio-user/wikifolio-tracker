@@ -16,6 +16,7 @@ ROLLEN = {
     "pruefer": "Unternehmensprüfer",
     "finanz": "Finanzanalyst",
     "steuer": "Steuerberater",
+    "recht": "Rechtsberatung",
     "technik": "Technischer Prüfer",
     "personal": "Personalverantwortlicher",
     "integration": "Integrationsmanager",
@@ -29,7 +30,7 @@ STUFEN_ROLLEN = {
     1: (("bm",), ("bm",), "1"),
     2: (("bm",), ("gf",), "1"),
     3: (("bm",), ("bm",), "1"),
-    4: (("pruefer", "finanz", "steuer", "technik", "personal"), ("pruefer",), "2–4"),
+    4: (("pruefer", "finanz", "steuer", "recht", "technik", "personal"), ("pruefer",), "2–4"),
     5: (("pruefer", "technik"), ("pruefer",), "2–3"),
     6: (("finanz",), ("bm", "finanz"), "3"),
     7: (("gf",), ("gf",), "5"),
@@ -127,6 +128,8 @@ def offene_kriterien(a, stufe):
         if n:
             offen.append(f"{n} Prüfregel-Treffer ohne Rückfrage (Bereich Finanzen → Prüfregeln).")
         offen += RF.offene_kriterien(a)
+        from handwerk import pruefpunkte as PP
+        offen += PP.offene_kriterien(a, 4)
     if stufe == 5:
         from handwerk import besichtigung as B
         from handwerk import regeln as R
