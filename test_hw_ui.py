@@ -331,6 +331,26 @@ class Oberflaeche(unittest.TestCase):
         self.assertFalse(at.error)
         self.assertEqual(at.session_state["hw_akte"]["antworten"]["PRZ-01"]["wert"]["P-19"]["na"], True)
 
+    def test_integration_rundgang(self):
+        """Etappe 5c: Checklisten und Prozesse ohne Fehler; Speichern ohne Aenderung legt nichts an."""
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Integration (Stufe 9)").run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        for ph in ("Tag 1", "12 Monate"):
+            at.selectbox(key="hw_ig_phase").set_value(ph).run()
+            self.assertFalse(at.exception)
+        n = len(at.session_state["hw_akte"]["audit"])
+        at.button(key="hw_ig_ok").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(len(at.session_state["hw_akte"]["audit"]), n)
+        at.radio(key="hw_ig_teil").set_value("Prozesse zentral/eigenständig").run()
+        at.button(key="hw_ig_pz_ok").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+
     def test_entscheidung_rundgang(self):
         """Etappe 5b: alle Teile ohne Fehler; Status setzen mit Begruendung; Sperre verhindert die Bestaetigung."""
         at = AppTest.from_function(_app, default_timeout=60).run()

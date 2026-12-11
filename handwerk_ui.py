@@ -43,10 +43,10 @@ BEREICHE = ["Übersicht", "Stammdaten (Stufe 1)", "Vorqualifizierung (Stufe 2)",
             "Vertraulichkeit & Unterlagen (Stufe 3)", "Finanzen (Stufe 4)", "Detailprüfung (Stufe 4)",
             "Inhaber & Organisation", "Bereinigung E1–E6", "Anlagen & Investitionsstau", "Besichtigung (Stufe 5)",
             "Personal & Kultur", "Recht & Steuern", "Markt & Strategie", "Prozesse & IT",
-            "Risiken & Scoring", "Risiken & Maßnahmen", "Beteiligungsmodelle", "Entscheidung (Stufe 7–8)",
+            "Risiken & Scoring", "Risiken & Maßnahmen", "Beteiligungsmodelle", "Entscheidung (Stufe 7–8)", "Integration (Stufe 9)",
             "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
             "Bewertungsteil 🔒", "Verlauf (Audit)"]
-GEPLANT = [("Integrationsplan (Stufe 9), Wertsteigerungsplan", "5"), ("Vergleich, Holding-Dashboard, Abschlussbericht", "5"),
+GEPLANT = [("Vergleich, Holding-Dashboard, Abschlussbericht", "5"),
            ("Monitoring nach Aufnahme", "6")]
 CSS = """<style>
 .hw-raster { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; margin:6px 0 12px; }
@@ -162,7 +162,7 @@ def seite():
      "Rückfragen": _rueckfragen, "Stufen & Freigaben": _freigaben, "Personal & Kultur": _personal,
      "Recht & Steuern": _recht, "Markt & Strategie": _markt, "Prozesse & IT": _prozesse,
      "Risiken & Maßnahmen": _risiken, "Risiken & Scoring": _scoring, "Beteiligungsmodelle": _beteiligung,
-     "Entscheidung (Stufe 7–8)": _entscheidung,
+     "Entscheidung (Stufe 7–8)": _entscheidung, "Integration (Stufe 9)": _integration,
      "Bewertungsteil 🔒": _bewertungsteil,
      "Verlauf (Audit)": _verlauf}[bereich](a)
 
@@ -357,6 +357,16 @@ def _zielprofil_form(p, darf):
             st.caption("Ein Merkmal je Zeile. Leer = die 14 Vorgabe-Merkmale dieser Anwendung (ohne Quelle).")
             bm = st.text_area("Prüfmerkmale", "\n".join(zp.get("beteiligung_merkmale") or BT.MERKMALE),
                               disabled=not darf, key=S + "an_bm", height=140)
+        from handwerk import integration as IG
+        from handwerk import wertsteigerung as WS
+        with st.expander("Integrations-Checklisten und Wertsteigerungshebel"):
+            st.caption("Ein Punkt je Zeile. Leer = Vorschlag dieser Anwendung (ohne Quelle). Eine Akte behält ihre "
+                       "Checkliste ab dem ersten Eintrag.")
+            ip_neu = {ph: st.text_area(f"Checkliste {ph}", "\n".join((zp.get("integration_punkte") or {}).get(ph)
+                                                                      or IG.PUNKTE[ph]),
+                                       disabled=not darf, key=S + "an_ip_" + ph, height=120) for ph in IG.PHASEN}
+            wh = st.text_area("Wertsteigerungshebel", "\n".join(zp.get("wertsteigerung_hebel") or WS.HEBEL),
+                              disabled=not darf, key=S + "an_wh", height=140)
         from handwerk import personal as PE
         with st.expander("Haltewahrscheinlichkeit von Schlüsselpersonen (Vorgabe ohne Quelle)"):
             st.caption("Erwartete Haltequote je Abwanderungsrisiko – keine Branchenquelle, bitte an eigene Erfahrung "
@@ -397,7 +407,12 @@ def _zielprofil_form(p, darf):
                        "risiko_kategorien": [x.strip() for x in rk.splitlines() if x.strip()]
                        if [x.strip() for x in rk.splitlines() if x.strip()] != list(RI.KATEGORIEN) else [],
                        "beteiligung_merkmale": [x.strip() for x in bm.splitlines() if x.strip()]
-                       if [x.strip() for x in bm.splitlines() if x.strip()] != list(BT.MERKMALE) else []})
+                       if [x.strip() for x in bm.splitlines() if x.strip()] != list(BT.MERKMALE) else [],
+                       "integration_punkte": {ph: z for ph, z in ((ph, [x.strip() for x in t.splitlines() if x.strip()])
+                                                                  for ph, t in ip_neu.items())
+                                              if z and z != list(IG.PUNKTE[ph])},
+                       "wertsteigerung_hebel": [x.strip() for x in wh.splitlines() if x.strip()]
+                       if [x.strip() for x in wh.splitlines() if x.strip()] != list(WS.HEBEL) else []})
             _ss()[S + "verbund_datei"] = None
             st.success("Zielprofil übernommen – zum Aufbewahren die Profil-Datei erzeugen und herunterladen.")
 
@@ -1038,6 +1053,11 @@ def _beteiligung(a):
 def _entscheidung(a):
     import handwerk_entscheidung_ui as EU
     EU.seite(a)
+
+
+def _integration(a):
+    import handwerk_integration_ui as IU
+    IU.seite(a)
 
 
 def _scoring(a):

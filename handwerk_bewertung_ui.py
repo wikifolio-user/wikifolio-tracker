@@ -25,7 +25,7 @@ from handwerk import werte as W
 from handwerk_finanzen_ui import zahl_text
 
 S = U.S
-TEILE = ["Parameter", "Verfahren & Spanne", "Brücke", "Kapitalbedarf", "Grenzpreis", "Szenarien & Schocks",
+TEILE = ["Parameter", "Verfahren & Spanne", "Brücke", "Kapitalbedarf", "Grenzpreis", "Szenarien & Schocks", "Wertsteigerung",
          "AWH-Prüfung", "Notizen"]
 AWH_ROLLEN = {"bm", "finanz"}
 
@@ -68,7 +68,7 @@ def bereich(a):
                 'Vier-Augen-Prinzip).</div>', unsafe_allow_html=True)
     teil_wahl = st.radio("Teil", TEILE, horizontal=True, key=S + "bw_teil", label_visibility="collapsed")
     {"Parameter": _parameter, "Verfahren & Spanne": _verfahren, "Brücke": _bruecke, "Kapitalbedarf": _kapitalbedarf,
-     "Grenzpreis": _grenzpreis, "Szenarien & Schocks": _szenarien, "AWH-Prüfung": _awh,
+     "Grenzpreis": _grenzpreis, "Szenarien & Schocks": _szenarien, "Wertsteigerung": _wertsteigerung, "AWH-Prüfung": _awh,
      "Notizen": _notizen}[teil_wahl](a, teil)
     st.divider()
     with st.expander("Pflichtangaben Stufe 6 (Prüfteil: Normalisierung, Synergien, Beteiligungsmodell)"):
@@ -415,6 +415,45 @@ def _szenarien(a, teil):
         hide_index=True, width="stretch")
     st.caption("Belastungsgrenze = kleinste Stärke, ab der DSCR < 1,0 oder die Liquidität am Ende von Jahr 1 negativ "
                "wird (Bisektion). Beteiligungsrendite und Verschuldungsverlauf je Szenario folgen in Etappe 5.")
+
+
+# ---------------------------------------------------------------- Wertsteigerung (Etappe 5c)
+
+def _wertsteigerung(a, teil):
+    from handwerk import wertsteigerung as WS
+    WS.ergaenzen(teil)
+    prof = U._profil()
+    au = WS.auswertung(a, teil)
+    st.markdown("**Wertsteigerungsplan** – Potenzial nach der Aufnahme, getrennt vom heutigen Wert.")
+    st.caption("Keine Vorgabewerte: Je Hebel Ergebnis-Wirkung je Jahr, Wahrscheinlichkeit und Begründung eintragen. "
+               "Wertänderung = Ergebnis × Wahrscheinlichkeit × (1 − Steuersatz) ÷ (i − g) − einmalige Kosten − "
+               "Investition (Parameter des Ertragswerts, mittlerer Fall). Hebelliste im Verbundprofil änderbar.")
+    U._raster([U._karte("Heutiger Ertragswert (mittel)", zahl_text(au["heute"]), "ohne Hebel"),
+               U._karte("Wertänderung aller Hebel", zahl_text(au["summe"]) if au["summe"] is not None else "—",
+                        au["grund"] or "Potenzial, nicht Teil des Kaufpreises"),
+               U._karte("Ergebnis gewichtet je Jahr", zahl_text(au["ergebnis_gewichtet"]), ""),
+               U._karte("Kosten und Investitionen", zahl_text(au["kosten"]), "")])
+    namen = list(WS.hebel(prof)) + [n for n in teil["wertsteigerung"] if n not in WS.hebel(prof)]
+    zeilen = [{"Hebel": n, **{WS.FELDER[k][0]: (teil["wertsteigerung"].get(n) or {}).get("werte", {}).get(k)
+                              for k in WS.FELDER},
+               "Begründung": (teil["wertsteigerung"].get(n) or {}).get("begruendung", "")} for n in namen]
+    df = st.data_editor(pd.DataFrame(zeilen), hide_index=True, width="stretch", key=f"{S}bw_ws_{U._token()}",
+                        disabled=["Hebel"],
+                        column_config={WS.FELDER[k][0]: st.column_config.NumberColumn(format="%.0f")
+                                       for k in WS.FELDER})
+    if st.button("💾 Hebel übernehmen", key=S + "bw_ws_ok", type="primary"):
+        rs = _records(df)
+
+        def setzen(t):
+            for z in rs:
+                WS.hebel_setzen(t, z["Hebel"], {k: z[WS.FELDER[k][0]] for k in WS.FELDER}, z["Begründung"], prof)
+        _uebernehmen(a, teil, "Wertsteigerungshebel geändert", setzen)
+    if au["zeilen"]:
+        st.dataframe(pd.DataFrame([{"Hebel": z["hebel"], "Ergebnis gewichtet": zahl_text(z["gewichtet"]),
+                                    "Wertänderung": zahl_text(z["wertaenderung"]),
+                                    "Dauer Monate": "—" if z["dauer"] is None else f"{z['dauer']:g}",
+                                    "Begründung": z["begruendung"]} for z in au["zeilen"]]),
+                     hide_index=True, width="stretch")
 
 
 # ---------------------------------------------------------------- Grenzpreis
