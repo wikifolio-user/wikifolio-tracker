@@ -334,6 +334,21 @@ def _kapitalbedarf(a, teil):
 
 # ---------------------------------------------------------------- Szenarien und Schocks (Etappe 4c-2)
 
+def _irr(r):
+    re = r.get("rendite") or {}
+    if re.get("irr") is None:
+        return re.get("grund") or "—"
+    return f"{re['irr'] * 100:.1f} %".replace(".", ",")
+
+
+def _amort(r):
+    re = r.get("rendite") or {}
+    if re.get("einsatz") is None or re.get("grund", "").startswith(("Haltedauer", "kein Eigen")):
+        return "—"
+    return "nicht in der Haltedauer" if re.get("amortisation") is None else \
+        f"{re['amortisation']:.1f} Jahre".replace(".", ",")
+
+
 def _szenarien(a, teil):
     from handwerk import szenarien as SZ
     SZ.ergaenzen(teil)
@@ -369,8 +384,14 @@ def _szenarien(a, teil):
                                 "DSCR": "—" if r.get("dscr") is None else f"{r['dscr']:.2f}".replace(".", ","),
                                 "Zusätzl. Finanzierung": zahl_text(r.get("finanzierungsbedarf")),
                                 "Wert (Ertragswert)": zahl_text(r.get("wert")),
+                                "IRR": _irr(r), "Amortisation": _amort(r),
                                 "Lage": "⚠️ kritisch" if r.get("kritisch") else ("" if r["definiert"] else "nicht definiert")}
                                for n, r in erg.items()]), hide_index=True, width="stretch")
+    ws = SZ.wertsteigerung(a, teil)
+    st.caption("Rendite: Eigenkapitaleinsatz in Jahr 0 (Kaufpreis − Akquisitionsdarlehen + übrige Zahlungen des "
+               "Kapitalbedarfs + abgelöste Darlehen), danach der Szenario-Cashflow (nach Kapitaldienst) in jedem Jahr "
+               "der Haltedauer, am Ende Ertragswert − Restschulden. Haltedauer = Parameter ohne Vorgabe. "
+               "Wertsteigerung E6 − E4: " + (zahl_text(ws["wert"]) if ws["wert"] is not None else ws["grund"]) + ".")
     st.markdown("**Einzelschocks und Belastungsgrenzen** (auf das Base-Szenario)")
     sc = SZ.schocks(a, teil)
     df2 = st.data_editor(pd.DataFrame([{"Schock": f"{k} {v['name']}", "Einheit": v["einheit"],

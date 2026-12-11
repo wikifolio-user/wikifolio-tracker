@@ -36,7 +36,8 @@ Risikotreiber (Finanzen, Inhaber, Bewertung, Red Flags).
 | `handwerk/strategie.py`, `handwerk_strategie_ui.py` | Lieferanten, Einkaufsvergleich, Markt und Zukunft, Synergieregister, Strategic Fit (umgesetzt) | 4b |
 | `handwerk/prozesse.py`, `handwerk_prozesse_ui.py` | Prozessraster, Kopfmonopole, IT-Checkliste mit Reifegrad (umgesetzt) | 4b+ |
 | `handwerk/risiken.py`, `handwerk_risiko_ui.py` | Risikoregister (18 Kategorien), Risikoscore, Maßnahmenplan mit Freigabe und Sperre (umgesetzt) | 4c-1 |
-| `handwerk/szenarien.py` | Szenarien (ohne Vorgabewerte), 17 Einzelschocks, Belastungsgrenzen im Bewertungsteil (umgesetzt) | 4c-2 |
+| `handwerk/szenarien.py` | Szenarien (ohne Vorgabewerte), 17 Einzelschocks, Belastungsgrenzen im Bewertungsteil (umgesetzt); Rendite IRR/Amortisation je Szenario, Wertsteigerung E6 − E4 (umgesetzt) | 4c-2, 5a |
+| `handwerk/beteiligung.py`, `handwerk_beteiligung_ui.py` | 14 Beteiligungsmodelle × 14 Prüfmerkmale, Eignungsempfehlung mit MOD-01-Regel (umgesetzt) | 5a |
 | `handwerk/bericht_pdf.py`, `bericht_excel.py`, `verbund.py` | Etappe 5 | 5 |
 | `handwerk/monitoring.py` | Etappe 6 | 6 |
 | `handwerk_ui.py` | Streamlit-Oberfläche (wächst je Etappe) | 1–6 |
