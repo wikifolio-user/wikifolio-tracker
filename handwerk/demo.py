@@ -12,6 +12,7 @@ from handwerk import organisation as O
 from handwerk import personal as PE
 from handwerk import pruefpunkte as PP
 from handwerk import prozess as P
+from handwerk import strategie as SG
 from handwerk import werte as W
 
 NAME = "Muster Haustechnik GmbH (DEMO)"
@@ -60,6 +61,7 @@ def demo_akte(nutzer="demo"):
     _demo_pruefung(a, nutzer)
     _demo_organisation(a, nutzer)
     _demo_personal_recht(a, nutzer)
+    _demo_strategie(a, nutzer)
     return a
 
 
@@ -277,3 +279,45 @@ def _demo_personal_recht(a, nutzer):
     ]:
         PP.setzen(a, pid, status=status, befund=befund, beleg="Unterlagen Demo", nutzer=nutzer, rolle="pruefer")
     PP.freigeben(a, "ST-01", nutzer="demo-stb", rollen={"steuer"}, rolle="steuer")
+
+
+def _demo_strategie(a, nutzer):
+    """Lieferanten, Markt, Synergien (erfunden). Zukunftsmatrix bewusst nur teilweise ausgefuellt (unter der
+    Mindestzahl Treiber), freie Integrationskapazitaet ist nicht im Demo-Profil -> STR-05 bleibt offen."""
+    for fid, w, h in [
+        ("LIE-01", [{"Kennung": "L-1", "Kategorie": "Großhandel SHK", "Volumen €/Jahr": "620.000", "Anteil %": "52"},
+                    {"Kennung": "L-2", "Kategorie": "Elektro", "Volumen €/Jahr": "240.000", "Anteil %": "20"},
+                    {"Kennung": "L-3", "Kategorie": "Wärmepumpen Hersteller", "Volumen €/Jahr": "210.000",
+                     "Anteil %": "18"},
+                    {"Kennung": "L-4", "Kategorie": "Werkzeug, Kleinteile", "Volumen €/Jahr": "120.000",
+                     "Anteil %": "10"}], "dokument"),
+        ("LIE-03", [{"Lieferant-Kennung": "L-3", "Art": "Herstellerbindung", "Laufzeit bis": "2027-12-31",
+                     "Details": "Fachpartnervertrag mit Mindestumsatz (Demo)"}], "dokument"),
+        ("LIE-04", [{"Lieferant-Kennung": "L-1", "Konditionen übertragbar": "nein", "Eigentumsvorbehalt": "verlängert"},
+                    {"Lieferant-Kennung": "L-2", "Konditionen übertragbar": "ja", "Eigentumsvorbehalt": "einfach"}],
+         "dokument"),
+        ("MAR-04", 22.0, "einschaetzung_pruefer"),
+        ("ZUK-02", [{"Thema": "Kältemittelschein, Wärmepumpen-Schulung", "Betrag €": "18.000", "Zeitpunkt": "2027"},
+                    {"Thema": "Mobile Auftragserfassung", "Betrag €": "25.000", "Zeitpunkt": "2027"}],
+         "einschaetzung_pruefer"),
+        ("SYN-01", [{"Bereich": "Einkauf", "Beschreibung": "Verbund-Rahmenvertrag Elektro", "Einsparung €/Jahr": "9.000",
+                     "Wahrscheinlichkeit %": "100", "Status": "vertraglich gesichert", "Verantwortlich": "Einkauf"},
+                    {"Bereich": "Kundendienst", "Beschreibung": "Gemeinsame Notdienst-Rufbereitschaft",
+                     "Einsparung €/Jahr": "20.000", "Umsetzungskosten €": "5.000", "Wahrscheinlichkeit %": "60",
+                     "Status": "geplant", "Verantwortlich": "Leitung Service"},
+                    {"Bereich": "Vertrieb", "Beschreibung": "Wärmepumpen für Kunden der Schwesterfirma",
+                     "Zusatzumsatz €/Jahr": "150.000", "Zusatzgewinn €/Jahr": "15.000", "Wahrscheinlichkeit %": "30",
+                     "Status": "Idee"}], "prognose"),
+        ("SYN-02", [{"Art": "IT-Umstellung", "Beschreibung": "Lizenz Verbund-ERP", "Kosten €/Jahr": "6.000"}],
+         "prognose"),
+    ]:
+        P.antwort_setzen(a, fid, W.wert(w, herkunft=h, beleg="Unterlagen Demo" if h == "dokument" else "",
+                                        von=nutzer), nutzer=nutzer, rolle="pruefer")
+    SG.einkauf_setzen(a, {"L-2": {"vorteil_pct": 4, "umstellung": 1500, "quelle": "Rahmenvertrag Verbund (Demo)"},
+                          "L-3": {"vorteil_pct": 3, "quelle": "Angebot (Demo)"}}, nutzer=nutzer, rolle="pruefer")
+    SG.zukunft_setzen(a, {"Fachkräfte": {"1": -1, "3": -1, "5": -2, "10": -2},
+                          "Energiewende": {"1": 1, "3": 2, "5": 2, "10": 1},
+                          "Sanierung": {"1": 1, "3": 1, "5": 2, "10": 2},
+                          "Digitalisierung": {"3": 1, "5": 1}}, nutzer=nutzer, rolle="pruefer")
+    SG.beitrag_setzen(a, {"Gewerkeergänzung": 4, "Region": 3, "Kompetenzen": 4, "Kundengruppen": 3,
+                          "Fachkräfte": 2, "Ausbildung": 3}, nutzer=nutzer, rolle="pruefer")

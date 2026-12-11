@@ -180,7 +180,8 @@ class Eintraege(unittest.TestCase):
 
 def _bewertbar_alles(a, note, grundlage="dokument"):
     for kid in SC.katalog():
-        SC.note_setzen(a, kid, status="bewertet", note=note, grundlage=grundlage, begruendung="Test", nutzer="t")
+        SC.note_setzen(a, kid, status="bewertet", note=note, grundlage=grundlage, begruendung="Test", nutzer="t",
+                       nachweis="Quelle Test" if kid in SC.QUELLE_PFLICHT else "")
 
 
 class Gesamt(unittest.TestCase):

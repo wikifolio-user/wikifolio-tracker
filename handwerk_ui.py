@@ -8,7 +8,8 @@ Etappe 2b: Bereinigung E1-E6, Anlagen/Investitionsstau, Besichtigung Stufe 5 (ha
 Etappe 3a: Inhaber & Organisation (handwerk_organisation_ui.py). Etappe 3b: Bewertungsteil mit Verfahren, Bruecke,
 Kapitalbedarf 36 Monate und Grenzpreis, Stufe 6 (handwerk_bewertung_ui.py). Etappe 3c: Risiken & Scoring mit
 Kriteriennoten, Datenqualitaet, Klassifizierung und Red Flags (handwerk_scoring_ui.py). Etappe 4a: Personal &
-Kultur (handwerk_personal_ui.py), Pruefpunkte Recht & Steuern mit Fachfreigabe (handwerk_recht_ui.py).
+Kultur (handwerk_personal_ui.py), Pruefpunkte Recht & Steuern mit Fachfreigabe (handwerk_recht_ui.py). Etappe 4b:
+Markt & Strategie mit Lieferanten, Zukunftsmatrix, Synergieregister, Strategic Fit (handwerk_strategie_ui.py).
 Spaetere Etappen erscheinen als graue Karten "In Etappe n geplant".
 
 DATENSCHUTZ: Kein KI- und kein Netzwerkaufruf. Daten liegen nur verschluesselt in der Datei beim Nutzer und
@@ -33,13 +34,14 @@ from handwerk import werte as W
 
 S = "hw_"
 STATUS_WAHL = {"erfasst": "erfasst", "unbekannt": "unbekannt", "nicht_anwendbar": "n. a."}
+MATRIX_STRATEGIE = {"ZUK-01", "SYN-05"}  # Matrizen, nur in handwerk_strategie_ui bearbeitbar
 AUTOMATISCH = {"VQ-01", "VQ-03"}          # schreibt die Vorqualifizierung
 BEREICHE = ["Übersicht", "Stammdaten (Stufe 1)", "Vorqualifizierung (Stufe 2)",
             "Vertraulichkeit & Unterlagen (Stufe 3)", "Finanzen (Stufe 4)", "Detailprüfung (Stufe 4)",
             "Inhaber & Organisation", "Bereinigung E1–E6", "Anlagen & Investitionsstau", "Besichtigung (Stufe 5)",
-            "Personal & Kultur", "Recht & Steuern", "Risiken & Scoring", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
+            "Personal & Kultur", "Recht & Steuern", "Markt & Strategie", "Risiken & Scoring", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
             "Bewertungsteil 🔒", "Verlauf (Audit)"]
-GEPLANT = [("Lieferanten, Markt, Strategic Fit", "4"), ("Synergien, Szenarien, Maßnahmenplan", "4"),
+GEPLANT = [("Szenarien, Maßnahmenplan", "4"),
            ("Beteiligungsmodelle, Entscheidung, Integration", "5"), ("Vergleich, Holding-Dashboard, Abschlussbericht", "5"),
            ("Monitoring nach Aufnahme", "6")]
 CSS = """<style>
@@ -154,7 +156,7 @@ def seite():
      "Anlagen & Investitionsstau": _anlagen, "Besichtigung (Stufe 5)": _besichtigung,
      "Inhaber-Fragebogen": _fragebogen,
      "Rückfragen": _rueckfragen, "Stufen & Freigaben": _freigaben, "Personal & Kultur": _personal,
-     "Recht & Steuern": _recht, "Risiken & Scoring": _scoring,
+     "Recht & Steuern": _recht, "Markt & Strategie": _markt, "Risiken & Scoring": _scoring,
      "Bewertungsteil 🔒": _bewertungsteil,
      "Verlauf (Audit)": _verlauf}[bereich](a)
 
@@ -347,6 +349,10 @@ def _zielprofil_form(p, darf):
             cols = st.columns(3)
             hq = {r: cols[i].number_input(f"Halten bei Risiko {r} %", 0.0, 100.0, float(hq0[r]), 1.0, disabled=not darf,
                                           key=S + "an_h_" + r) for i, r in enumerate(hq0)}
+        ip0 = zp.get("integration_frei_pt")
+        ipt = st.text_input("Freie Integrationskapazität Verbund (Personentage, leer = keine Angabe)",
+                            "" if ip0 is None else f"{ip0:g}", disabled=not darf, key=S + "an_ipt",
+                            help="Für STR-05: benötigter Integrationsaufwand gegen freie Kapazität. Keine Vorgabe.")
         vier = st.checkbox("Vier-Augen-Prinzip bei Freigaben", p.get("vier_augen", True), disabled=not darf,
                            help="Ausschalten nur im Einzelbetrieb – wird bei jeder Freigabe vermerkt.")
         rollen_df = pd.DataFrame([{"Benutzer": b, "Rollen": ", ".join(r)} for b, r in (p.get("rollen") or {}).items()]
@@ -370,7 +376,8 @@ def _zielprofil_form(p, darf):
                        "ausschlusskriterien": [x.strip() for x in ko.splitlines() if x.strip()],
                        "inhaber_gewichte": gew, "abwanderung_pct": abw, "lohnnebenkosten_pct": lnk,
                        "recruiting_pct": rec, "interim_monatskosten": W.parse_zahl(interim) if interim.strip() else None,
-                       "haltequote_pct": hq})
+                       "haltequote_pct": hq,
+                       "integration_frei_pt": W.parse_zahl(ipt) if ipt.strip() else None})
             _ss()[S + "verbund_datei"] = None
             st.success("Zielprofil übernommen – zum Aufbewahren die Profil-Datei erzeugen und herunterladen.")
 
@@ -432,6 +439,9 @@ def _eingabe(f, wo, key, darf):
         st.caption(("noch nicht erfasst" if not x else PP.STATUS.get(x["status"], "nicht klassifiziert"))
                    + " – bearbeiten im Bereich „Recht & Steuern“.")
         return None
+    if f["id"] in MATRIX_STRATEGIE:         # strukturiert, nur im Bereich Markt & Strategie
+        st.caption(("erfasst" if w else "noch nicht erfasst") + " – bearbeiten im Bereich „Markt & Strategie“.")
+        return None
     if typ == "liste":
         spalten = K.spalten_fuer_liste(f)
         if isinstance(w, str):
@@ -446,7 +456,7 @@ def _eingabe(f, wo, key, darf):
 def _roh_zu_wert(f, roh, alt_wo):
     """(wert|None, fehler|None). None = leer."""
     typ = f["antworttyp"]
-    if typ in ("aufgabe", "pruefpunkt"):    # unveraendert lassen (Status/Herkunft koennen sich aendern)
+    if typ in ("aufgabe", "pruefpunkt") or f["id"] in MATRIX_STRATEGIE:    # unveraendert lassen (Status/Herkunft koennen sich aendern)
         return ((alt_wo or {}).get("wert") if (alt_wo or {}).get("status") == "erfasst" else None), None
     if roh is None:
         return None, None
@@ -983,6 +993,11 @@ def _personal(a):
 def _recht(a):
     import handwerk_recht_ui as RU
     RU.seite(a)
+
+
+def _markt(a):
+    import handwerk_strategie_ui as MU
+    MU.seite(a)
 
 
 def _scoring(a):

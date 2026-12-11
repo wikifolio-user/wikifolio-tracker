@@ -133,6 +133,7 @@ def neue_akte(name, gewerk, *, aufnahmeform="uebernahme_100", nutzer="", rolle="
         "kriterien": {},
         "redflags": [],
         "kultur_aussagen": {},
+        "einkauf": {},
         "audit": [],
     }
     audit.anhaengen(a["audit"], nutzer=nutzer, rolle=rolle, objekt="akte", aktion="angelegt",
@@ -153,6 +154,7 @@ def migrieren(a):
     a.setdefault("redflags", [])
     a.setdefault("kultur_aussagen", {})
     a.setdefault("anlagen", [])
+    a.setdefault("einkauf", {})                            # Etappe 4b: interner Einkaufsvergleich
     a.setdefault("besichtigung", {"betrieb": {"datum": "", "pruefer": "", "unterschrieben_von": "",
                                               "unterschrieben_am": ""}, "baustellen": [], "beobachtungen": []})
     return a

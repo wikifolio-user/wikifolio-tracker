@@ -275,6 +275,31 @@ Oberflächen [`handwerk_recht_ui.py`](../../handwerk_recht_ui.py) („Recht & St
   KUL-02 ← 1–6, KUL-03 ← 7–11 und 15, KUL-05 ← 16–19; Vorschlag nur, wenn mindestens die Hälfte der Merkmale eine
   Note hat (Mittel gerundet). KUL-04 bleibt manuell (Interview).
 
+## Umgesetzt in Etappe 4b
+
+Code: [`handwerk/strategie.py`](../../handwerk/strategie.py), Oberfläche
+[`handwerk_strategie_ui.py`](../../handwerk_strategie_ui.py) („Markt & Strategie“). Alle Schwellen sind die des
+Kriterienkatalogs (Vorgaben ohne Branchenquelle).
+
+- **MAR-03** Förderanteil MAR-04 (% Umsatz): > 50 → 0, > 35 → 1, > 20 → 2, > 10 → 3, > 3 → 4, sonst 5.
+- **MAR-04** Zukunftsmatrix ZUK-01 (15 Treiber × 1/3/5/10 Jahre, Wirkung −2 … +2, Prüfereinschätzung): Note =
+  2,5 + 1,25 × Ø aller Einträge, kaufmännisch gerundet (−2 → 0, 0 → 3, +2 → 5). Vorschlag erst ab 8 von 15 Treibern.
+- **MAR-01 und MAR-05** bleiben manuell und lassen sich nur mit Quelle (Feld Nachweis) bewerten; Marktdaten werden
+  nie automatisch geholt.
+- **STR-03** Netto-Synergien je Jahr ÷ E4: < 0 → 0, = 0 → 1, < 5 % → 2, < 10 % → 3, < 20 % → 4, sonst 5. Netto =
+  vertraglich gesichert (ungewichtet) + geprüft/geplant × Wahrscheinlichkeit + realisiert − negative Synergien;
+  Ideen zählen nie.
+- **STR-05** Integrationsbedarf (SYN-04, sonst Σ Migrationsaufwand IT-07) ÷ freie Kapazität des Verbunds
+  (Verbundprofil, **ohne Vorgabe**): > 1,5 → 0, > 1,2 → 1, > 1,0 → 2, > 0,7 → 3, > 0,4 → 4, sonst 5. Ohne
+  Profilwert bleibt das Kriterium unbekannt.
+- **STR-06** Ø der Noten des strategischen Beitrags SYN-05 (10 Dimensionen), gerundet; ab 5 Dimensionen.
+- **STR-04** bleibt manuell (braucht die Beteiligungsdaten aus Etappe 5).
+- **Lieferanten:** Konzentration Top 1/Top 3 nach Volumen (sonst Anteil %), Bindungen aus LIE-03, Übertragbarkeit
+  aus LIE-04. Der **Einkaufsvergleich** mit Verbund-Konditionen (Vorteil %, Umstellungskosten, Quelle Pflicht) ist
+  intern und geht nie in den Inhaber-Fragebogen. Gebundene Lieferanten (Exklusiv, Mindestabnahme,
+  Herstellerbindung) zählen nicht mit. Der Vorteil kann als Synergie mit Status „Idee“ ins Register übernommen
+  werden.
+
 ## 6.8 Entscheidungsstatus
 
 Die Anwendung **schlägt** einen Status vor und begründet ihn. Den Status setzen

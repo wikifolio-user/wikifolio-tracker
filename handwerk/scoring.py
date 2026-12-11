@@ -72,19 +72,15 @@ OFFEN_GRUND = {
     "KUN-06": "Kundenhaltequote (KUN-11) wird mit den Szenarien ausgewertet (Etappe 4)",
     "AUF-02": "Deckungsbeitrag des Auftragsbestands ist nicht erfasst",
     "AUF-05": "Auftragsbestand in Stunden ist nicht erfasst",
-    "PRZ-01": "Prozessreife-Matrix folgt in Etappe 4",
-    "PRZ-02": "Prozessreife-Matrix folgt in Etappe 4",
-    "PRZ-03": "IT-Reifegrad folgt in Etappe 4",
+    "PRZ-01": "Prozessreife-Matrix folgt im nächsten Schritt (nach Etappe 4b)",
+    "PRZ-02": "Prozessreife-Matrix folgt im nächsten Schritt (nach Etappe 4b)",
+    "PRZ-03": "IT-Reifegrad folgt im nächsten Schritt (nach Etappe 4b)",
     "ANL-04": "Prüfpflichten werden im Anlagenverzeichnis nicht erfasst",
-    "MAR-03": "Förderanteil (MAR-04) wird mit dem Markt-Modul ausgewertet (Etappe 4)",
-    "MAR-04": "Zukunftstreiber (ZUK-01) werden mit dem Markt-Modul ausgewertet (Etappe 4)",
-    "STR-03": "Synergieregister folgt in Etappe 4",
-    "STR-05": "Integrationskapazität des Verbunds folgt in Etappe 4",
-    "STR-06": "Strategischer Beitrag (SYN-05) wird mit dem Synergieregister ausgewertet (Etappe 4)",
     "PRE-03": "IRR braucht die Szenarien (Etappe 4)",
     "PRE-04": "Amortisationsdauer braucht die Szenarien (Etappe 4)",
 }
 PRE_AUS_BEWERTUNGSTEIL = ("PRE-01", "PRE-02", "PRE-05")
+QUELLE_PFLICHT = ("MAR-01", "MAR-05")          # Marktdaten nur mit Quelle (Etappe 4b)
 
 
 class ScoringFehler(ValueError):
@@ -658,6 +654,62 @@ def _kul(kid):
         return _ok(n, "Ø der Kulturmerkmale (je Merkmal nach Datenqualität der Quellen gewichtet)", eingang, herk)
     return f
 
+
+# ---------------------------------------------------------------- Etappe 4b: Markt, Zukunft, Synergien, Strategic Fit
+
+def _mar03(c):
+    x = c.zahl("MAR-04")
+    if x is None:
+        return _fehlt("Förderanteil MAR-04 (% Umsatz) nicht erfasst")
+    return _ok(_treppe_gross(x, ((50, 0), (35, 1), (20, 2), (10, 3), (3, 4))), "Förderanteil am Umsatz",
+               f"{_pz(x)} %", c.h_frage("MAR-04"))
+
+
+def _mar04(c):
+    from handwerk import strategie as SG
+    z = SG.zukunft(c.a)
+    if z["treiber"] < SG.ZUK_MIN_TREIBER:
+        return _fehlt(f"Zukunftsmatrix ZUK-01: {z['treiber']} von {len(SG.TREIBER)} Treibern eingeschätzt "
+                      f"(mind. {SG.ZUK_MIN_TREIBER})")
+    n = max(0, min(5, int(2.5 + 1.25 * z["mittel"] + 0.5)))
+    return _ok(n, "Ø Wirkung aller Treiber und Horizonte (−2 → 0, 0 → 3, +2 → 5)",
+               f"Ø {z['mittel']:+.2f} ({z['treiber']} Treiber)".replace(".", ","), c.h_frage("ZUK-01"))
+
+
+def _str03(c):
+    from handwerk import strategie as SG
+    sy = SG.synergien(c.a)
+    if not sy["vorhanden"]:
+        return _fehlt("Synergieregister SYN-01/SYN-02 leer")
+    e4 = c.e("E4")
+    if not e4 or e4 <= 0:
+        return _fehlt("E4 (positiv) fehlt")
+    x = sy["netto"] / e4 * 100
+    n = 0 if x < 0 else 1 if x == 0 else _treppe_klein(x, ((5, 2), (10, 3), (20, 4)))
+    return _ok(n, "Netto-Synergien je Jahr (ohne Ideen) ÷ E4", f"{_pz(x)} %", c.h_frage("SYN-01", "SYN-02")
+               + c.h_jahr("ebit"))
+
+
+def _str05(c):
+    from handwerk import strategie as SG
+    i = SG.integration(c.a, c.profil)
+    if i["verhaeltnis"] is None:
+        return _fehlt(i["grund"])
+    r = i["verhaeltnis"]
+    return _ok(_treppe_gross(r, ((1.5, 0), (1.2, 1), (1.0, 2), (0.7, 3), (0.4, 4))),
+               "benötigte ÷ freie Integrationskapazität", f"{i['bedarf']:g} ÷ {i['frei']:g} Personentage",
+               c.h_frage(i["quelle"]) or ["einschaetzung_pruefer"])
+
+
+def _str06(c):
+    from handwerk import strategie as SG
+    b = SG.beitrag(c.a)
+    if b["n"] < SG.BEITRAG_MIN:
+        return _fehlt(f"Strategischer Beitrag SYN-05: {b['n']} von {len(SG.BEITRAG)} Dimensionen bewertet "
+                      f"(mind. {SG.BEITRAG_MIN})")
+    return _ok(int(b["mittel"] + 0.5), "Ø Noten des strategischen Beitrags", f"Ø {_pz(b['mittel'], 2)} ({b['n']} Dim.)",
+               c.h_frage("SYN-05"))
+
 AUTO = {"ERT-01": _ert01, "ERT-02": _ert02, "ERT-03": _ert03, "ERT-05": _ert05, "ERT-06": _ert06, "ERT-07": _ert07,
         "ERT-08": _ert08, "LIQ-01": _liq01, "LIQ-02": _liq02, "LIQ-03": _liq03, "LIQ-04": _liq04, "LIQ-05": _liq05,
         "LIQ-07": _liq07, "INH-01": _inh01, "INH-02": _inh02, "INH-06": _inh06, "MIT-01": _mit01, "MIT-03": _mit03,
@@ -666,7 +718,8 @@ AUTO = {"ERT-01": _ert01, "ERT-02": _ert02, "ERT-03": _ert03, "ERT-05": _ert05, 
         **{k: _pre(k) for k in PRE_AUS_BEWERTUNGSTEIL},
         "MIT-02": _mit02, "MIT-05": _mit05, "MIT-06": _mit06, "MIT-07": _mit07,
         **{k: _rec_pp(k) for k in ("REC-01", "REC-03", "REC-04", "REC-05", "REC-07", "REC-08")},
-        **{k: _kul(k) for k in ("KUL-01", "KUL-02", "KUL-03", "KUL-05")}}
+        **{k: _kul(k) for k in ("KUL-01", "KUL-02", "KUL-03", "KUL-05")},
+        "MAR-03": _mar03, "MAR-04": _mar04, "STR-03": _str03, "STR-05": _str05, "STR-06": _str06}
 
 
 # ---------------------------------------------------------------- Pre-Noten aus dem Bewertungsteil
@@ -708,6 +761,8 @@ def note_setzen(a, kid, *, status, note=None, grundlage="", nachweis="", begruen
             raise ScoringFehler(f"{kid}: Note 0–5 angeben.")
         if grundlage not in GRUNDLAGEN:
             raise ScoringFehler(f"{kid}: Grundlage (Herkunft des Nachweises) wählen.")
+        if kid in QUELLE_PFLICHT and not str(nachweis or "").strip():
+            raise ScoringFehler(f"{kid}: Quelle ist Pflicht (Feld Nachweis, z. B. Statistisches Landesamt, Stand …).")
     else:
         note = None
     alt = eintraege(a).get(kid)

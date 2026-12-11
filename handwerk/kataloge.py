@@ -133,6 +133,15 @@ def spalten_fuer_liste(frage):
         "FUE-01": ["Rolle", "Kennung"],
         "FUE-11": ["Rolle", "FTE", "Vollkosten", "Quelle der Gehaltsannahme"],
         "BES-13": ["Beschreibung", "Kosten €"],
+        # Etappe 4b: strukturierte Listen fuer Lieferanten und Synergieregister (handwerk.strategie)
+        "LIE-01": ["Kennung", "Kategorie", "Volumen €/Jahr", "Anteil %"],
+        "LIE-03": ["Lieferant-Kennung", "Art", "Laufzeit bis", "Details"],
+        "LIE-04": ["Lieferant-Kennung", "Konditionen übertragbar", "Eigentumsvorbehalt"],
+        "ZUK-02": ["Thema", "Betrag €", "Zeitpunkt"],
+        "IT-07": ["System", "kompatibel", "Migrationsaufwand Personentage", "Schulungsbedarf"],
+        "SYN-01": ["Bereich", "Beschreibung", "Einsparung €/Jahr", "Zusatzumsatz €/Jahr", "Zusatzgewinn €/Jahr",
+                   "Umsetzungskosten €", "Dauer Monate", "Wahrscheinlichkeit %", "Status", "Verantwortlich"],
+        "SYN-02": ["Art", "Beschreibung", "Kosten €/Jahr", "Wahrscheinlichkeit %", "Begründung"],
     }
     if frage["id"] in fest:
         return fest[frage["id"]]
