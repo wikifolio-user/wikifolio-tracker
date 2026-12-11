@@ -10,7 +10,8 @@ Kapitalbedarf 36 Monate und Grenzpreis, Stufe 6 (handwerk_bewertung_ui.py). Etap
 Kriteriennoten, Datenqualitaet, Klassifizierung und Red Flags (handwerk_scoring_ui.py). Etappe 4a: Personal &
 Kultur (handwerk_personal_ui.py), Pruefpunkte Recht & Steuern mit Fachfreigabe (handwerk_recht_ui.py). Etappe 4b:
 Markt & Strategie mit Lieferanten, Zukunftsmatrix, Synergieregister, Strategic Fit (handwerk_strategie_ui.py).
-Prozesse & IT: Prozessraster, Kopfmonopole, IT-Checkliste mit Reifegrad (handwerk_prozesse_ui.py).
+Prozesse & IT: Prozessraster, Kopfmonopole, IT-Checkliste mit Reifegrad (handwerk_prozesse_ui.py). Etappe 4c:
+Risikoregister und Massnahmenplan mit Sperre (handwerk_risiko_ui.py).
 Spaetere Etappen erscheinen als graue Karten "In Etappe n geplant".
 
 DATENSCHUTZ: Kein KI- und kein Netzwerkaufruf. Daten liegen nur verschluesselt in der Datei beim Nutzer und
@@ -42,9 +43,9 @@ BEREICHE = ["Übersicht", "Stammdaten (Stufe 1)", "Vorqualifizierung (Stufe 2)",
             "Vertraulichkeit & Unterlagen (Stufe 3)", "Finanzen (Stufe 4)", "Detailprüfung (Stufe 4)",
             "Inhaber & Organisation", "Bereinigung E1–E6", "Anlagen & Investitionsstau", "Besichtigung (Stufe 5)",
             "Personal & Kultur", "Recht & Steuern", "Markt & Strategie", "Prozesse & IT",
-            "Risiken & Scoring", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
+            "Risiken & Scoring", "Risiken & Maßnahmen", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
             "Bewertungsteil 🔒", "Verlauf (Audit)"]
-GEPLANT = [("Szenarien, Maßnahmenplan", "4"),
+GEPLANT = [("Szenarien, Einzelschocks, Belastungsgrenzen", "4"),
            ("Beteiligungsmodelle, Entscheidung, Integration", "5"), ("Vergleich, Holding-Dashboard, Abschlussbericht", "5"),
            ("Monitoring nach Aufnahme", "6")]
 CSS = """<style>
@@ -159,7 +160,8 @@ def seite():
      "Anlagen & Investitionsstau": _anlagen, "Besichtigung (Stufe 5)": _besichtigung,
      "Inhaber-Fragebogen": _fragebogen,
      "Rückfragen": _rueckfragen, "Stufen & Freigaben": _freigaben, "Personal & Kultur": _personal,
-     "Recht & Steuern": _recht, "Markt & Strategie": _markt, "Prozesse & IT": _prozesse, "Risiken & Scoring": _scoring,
+     "Recht & Steuern": _recht, "Markt & Strategie": _markt, "Prozesse & IT": _prozesse,
+     "Risiken & Maßnahmen": _risiken, "Risiken & Scoring": _scoring,
      "Bewertungsteil 🔒": _bewertungsteil,
      "Verlauf (Audit)": _verlauf}[bereich](a)
 
@@ -344,6 +346,11 @@ def _zielprofil_form(p, darf):
             interim = c3.text_input("Interimskosten €/Monat (leer = keine Angabe)",
                                     "" if an["interim_monatskosten"] is None else f"{an['interim_monatskosten']:.0f}",
                                     disabled=not darf)
+        from handwerk import risiken as RI
+        with st.expander("Kategorien des Risikoregisters"):
+            st.caption("Eine Kategorie je Zeile. Leer = die 18 Vorgabe-Kategorien dieser Anwendung (ohne Quelle).")
+            rk = st.text_area("Risikokategorien", "\n".join(zp.get("risiko_kategorien") or RI.KATEGORIEN),
+                              disabled=not darf, key=S + "an_rk", height=140)
         from handwerk import personal as PE
         with st.expander("Haltewahrscheinlichkeit von Schlüsselpersonen (Vorgabe ohne Quelle)"):
             st.caption("Erwartete Haltequote je Abwanderungsrisiko – keine Branchenquelle, bitte an eigene Erfahrung "
@@ -380,7 +387,9 @@ def _zielprofil_form(p, darf):
                        "inhaber_gewichte": gew, "abwanderung_pct": abw, "lohnnebenkosten_pct": lnk,
                        "recruiting_pct": rec, "interim_monatskosten": W.parse_zahl(interim) if interim.strip() else None,
                        "haltequote_pct": hq,
-                       "integration_frei_pt": W.parse_zahl(ipt) if ipt.strip() else None})
+                       "integration_frei_pt": W.parse_zahl(ipt) if ipt.strip() else None,
+                       "risiko_kategorien": [x.strip() for x in rk.splitlines() if x.strip()]
+                       if [x.strip() for x in rk.splitlines() if x.strip()] != list(RI.KATEGORIEN) else []})
             _ss()[S + "verbund_datei"] = None
             st.success("Zielprofil übernommen – zum Aufbewahren die Profil-Datei erzeugen und herunterladen.")
 
@@ -1006,6 +1015,11 @@ def _markt(a):
 def _prozesse(a):
     import handwerk_prozesse_ui as ZU
     ZU.seite(a)
+
+
+def _risiken(a):
+    import handwerk_risiko_ui as RU
+    RU.seite(a)
 
 
 def _scoring(a):

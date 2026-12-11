@@ -35,7 +35,8 @@ Risikotreiber (Finanzen, Inhaber, Bewertung, Red Flags).
 | `handwerk/pruefpunkte.py`, `personal.py`, `handwerk_recht_ui.py`, `handwerk_personal_ui.py` | Prüfpunkte mit Fachfreigabe, Personal, Kultur (umgesetzt) | 4a |
 | `handwerk/strategie.py`, `handwerk_strategie_ui.py` | Lieferanten, Einkaufsvergleich, Markt und Zukunft, Synergieregister, Strategic Fit (umgesetzt) | 4b |
 | `handwerk/prozesse.py`, `handwerk_prozesse_ui.py` | Prozessraster, Kopfmonopole, IT-Checkliste mit Reifegrad (umgesetzt) | 4b+ |
-| `handwerk/szenarien.py`, `massnahmen.py` | Risikoregister, Szenarien, Maßnahmenplan | 4c |
+| `handwerk/risiken.py`, `handwerk_risiko_ui.py` | Risikoregister (18 Kategorien), Risikoscore, Maßnahmenplan mit Freigabe und Sperre (umgesetzt) | 4c-1 |
+| `handwerk/szenarien.py` | Szenarien, Einzelschocks, Belastungsgrenzen | 4c-2 |
 | `handwerk/bericht_pdf.py`, `bericht_excel.py`, `verbund.py` | Etappe 5 | 5 |
 | `handwerk/monitoring.py` | Etappe 6 | 6 |
 | `handwerk_ui.py` | Streamlit-Oberfläche (wächst je Etappe) | 1–6 |

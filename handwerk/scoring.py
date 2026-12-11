@@ -997,8 +997,12 @@ def bewerten(a, profil=None):
     ix = O.index(a, profil)
     teil["Inhaberabhängigkeitsindex"] = {"punkte": ix["wert"], "grund": "" if ix["wert"] is not None else
                                          "nicht berechenbar", "hinweis": "hoch = abhängig (nicht invertiert)"}
-    teil["Risikoscore"] = {"punkte": None, "grund": "Risikoregister mit Risikopunkten folgt in Etappe 4"}
+    from handwerk import risiken as RI
+    ri = RI.auswertung(a)
+    teil["Risikoscore"] = {"punkte": ri["score"], "grund": ri["grund"],
+                           "hinweis": "100 − Σ offene Erwartungswerte ÷ E4; nicht im Gesamtscore"}
     teil["Datenqualität"] = {"punkte": dq, "grund": ""}
     return {"kriterien": kr, "bereiche": bs, "score": score, "bandbreite": (lo, hi), "datenqualitaet": dq,
             "nicht_abschliessend": gruende, "klasse_roh": roh, "klasse": endg, "deckel": deckel, "teilscores": teil,
-            "redflags": rf, "kooperation": kooperation(a), "cluster": cluster_mix(a)}
+            "redflags": rf, "kooperation": kooperation(a), "cluster": cluster_mix(a),
+            "existenzbedrohend": ri["existenzbedrohend"]}

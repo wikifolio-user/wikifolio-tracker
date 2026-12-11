@@ -11,6 +11,8 @@ from handwerk import normalisierung as N
 from handwerk import organisation as O
 from handwerk import personal as PE
 from handwerk import pruefpunkte as PP
+from handwerk import redflags as RF
+from handwerk import risiken as RI
 from handwerk import prozess as P
 from handwerk import prozesse as PZ
 from handwerk import strategie as SG
@@ -64,6 +66,7 @@ def demo_akte(nutzer="demo"):
     _demo_personal_recht(a, nutzer)
     _demo_strategie(a, nutzer)
     _demo_prozesse(a, nutzer)
+    _demo_risiken(a, nutzer)
     return a
 
 
@@ -356,3 +359,28 @@ def _demo_prozesse(a, nutzer):
     PZ.it_check_setzen(a, {"IT-C01": "ja", "IT-C02": "ja", "IT-C03": "nein", "IT-C04": "nein", "IT-C05": "ja",
                            "IT-C06": "ja", "IT-C07": "nein", "IT-C08": "unbekannt", "IT-C09": "ja", "IT-C10": "ja"},
                        nutzer=nutzer, rolle="pruefer")
+
+
+def _demo_risiken(a, nutzer):
+    """Risikoregister und Massnahmen (erfunden). Eine Red Flag Klasse 2 mit zwingender Massnahme: die Sperre ist aktiv."""
+    for r in [
+        {"kategorie": "Personal", "beschreibung": "Kältetechniker MA-28 geht in Ruhestand", "quelle": "Interview (Demo)",
+         "wahrscheinlichkeit": 60, "schaden_erwartet": 40000, "schaden_max": 90000, "zeitraum": "36 Monate",
+         "gegenmassnahme": "Nachfolger ausbilden, Bindungsprämie", "kosten_gegenmassnahme": 15000,
+         "verantwortlich": "personal", "restrisiko": "mittel"},
+        {"kategorie": "Gewährleistung", "beschreibung": "Wärmepumpen-Serie mit Reklamationen", "quelle": "GEW-02 (Demo)",
+         "wahrscheinlichkeit": 30, "schaden_erwartet": 25000, "schaden_max": 60000, "in_wert": "bruecke"},
+        {"kategorie": "Zulassungen", "beschreibung": "Eintrag Installateurverzeichnis Gas nicht bestätigt",
+         "quelle": "Prüfpunkt RE-06 (Demo)", "wahrscheinlichkeit": 20, "schaden_erwartet": 30000,
+         "schaden_max": 120000, "erkennbarkeit": "gut"},
+    ]:
+        RI.risiko_anlegen(a, r, nutzer=nutzer, rolle="pruefer")
+    rf = RF.anlegen(a, titel="Gas-Zulassung nicht nachgewiesen (Demo)", klasse=2, status="bestaetigt",
+                    massnahme="Bestätigung Installateurverzeichnis vorlegen", begruendung="RE-06 auffällig (Demo)",
+                    nutzer=nutzer, rolle="pruefer")
+    RI.massnahme_anlegen(a, {"titel": "Bestätigung Installateurverzeichnis Gas vorlegen", "prioritaet": "zwingend",
+                             "verantwortlich": "bm", "frist": "2027-01-31", "red_flag": rf["id"],
+                             "nachweis_erforderlich": "Schreiben Netzbetreiber"}, nutzer=nutzer, rolle="bm")
+    RI.massnahme_anlegen(a, {"titel": "Nachfolger Kältetechnik ausbilden", "prioritaet": "mittel",
+                             "verantwortlich": "personal", "kosten": 15000, "risiko": "RI-001"}, nutzer=nutzer,
+                         rolle="personal")

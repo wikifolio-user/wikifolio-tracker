@@ -217,7 +217,7 @@ class Gesamt(unittest.TestCase):
         lo, hi = e["bandbreite"]
         self.assertLessEqual(lo, e["score"])
         self.assertLessEqual(e["score"], hi)
-        self.assertIsNone(e["teilscores"]["Risikoscore"]["punkte"])
+        self.assertAlmostEqual(e["teilscores"]["Risikoscore"]["punkte"], 100 - 100 * 30000 / 147000)   # 4c-1
 
 
 class RedFlags(unittest.TestCase):
