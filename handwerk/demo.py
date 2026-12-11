@@ -68,6 +68,7 @@ def demo_akte(nutzer="demo"):
     _demo_prozesse(a, nutzer)
     _demo_risiken(a, nutzer)
     _demo_beteiligung(a, nutzer)
+    _demo_monitoring(a, nutzer)
     return a
 
 
@@ -397,3 +398,17 @@ def _demo_beteiligung(a, nutzer):
                         nutzer=nutzer, rolle="bm")
     BT.bewertung_setzen(a, "Vollständige Übernahme", dict(zip(BT.MERKMALE, (2,) * 14)),
                         "Verkäufer lehnt Vollverkauf ab (Demo)", nutzer=nutzer, rolle="bm")
+
+
+def _demo_monitoring(a, nutzer):
+    """Monitoring (erfunden): vier Monate Ist/Plan; Umsatz bleibt hinter dem Plan (gelbe Fruehwarnung M-02)."""
+    from handwerk import monitoring as MO
+    plan = {"umsatz": 330000, "material": 120000, "personal": 140000, "sonstige": 40000, "ebit": 25000,
+            "synergien": 2000}
+    for i, (umsatz, liquide) in enumerate(((290000, 420000), (275000, 400000), (265000, 380000), (270000, 370000))):
+        ist = {"umsatz": umsatz, "material": umsatz * 0.33, "personal": 140000, "sonstige": 41000,
+               "ebit": umsatz * 0.67 - 181000, "liquide": liquide, "kontokorrent": 0,
+               "forderungen": 410000, "verbindlichkeiten": 150000, "auftragsbestand": 1100000,
+               "auftragseingang": 290000, "mitarbeitende": 28, "abgaenge": 1 if i == 2 else 0, "krankenquote": 5.5,
+               "reklamationen": 2, "synergien": 1800}
+        MO.monat_setzen(a, f"2026-{i + 1:02d}", ist, plan, nutzer=nutzer, rolle="finanz")

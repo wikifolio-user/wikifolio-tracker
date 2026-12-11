@@ -41,7 +41,7 @@ Risikotreiber (Finanzen, Inhaber, Bewertung, Red Flags).
 | `handwerk/entscheidung.py`, `handwerk_entscheidung_ui.py` | Entscheidungsvorlage, Statusvorschlag 6.8, Status mit Vier-Augen-Bestätigung und Sperre, Stufen 7 und 8 (umgesetzt) | 5b |
 | `handwerk/integration.py`, `wertsteigerung.py`, `handwerk_integration_ui.py` | Integrationsplan mit Stufe 9, Prozessfestlegung zentral/eigenständig, Wertsteigerungsplan mit 20 Hebeln im Bewertungsteil (umgesetzt) | 5c |
 | `handwerk/bericht.py`, `verbund.py`, `handwerk_verbund_ui.py` | Vergleich/Rangliste, Holding-Dashboard, Abschlussbericht 40 Kapitel als PDF, Excel und Präsentations-PDF (umgesetzt) | 5d |
-| `handwerk/monitoring.py` | Etappe 6 | 6 |
+| `handwerk/monitoring.py`, `handwerk_monitoring_ui.py` | Monatswerte Ist/Plan, Frühwarnregeln M-01…M-06, Nachprüfung mit Vier-Augen-Prinzip, Stufe 10 (umgesetzt) | 6 |
 | `handwerk_ui.py` | Streamlit-Oberfläche (wächst je Etappe) | 1–6 |
 
 `requirements.txt`: `cryptography` ergänzen (Etappe 1). CI-Workflow bleibt

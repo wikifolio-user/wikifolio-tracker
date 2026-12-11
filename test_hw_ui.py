@@ -331,6 +331,26 @@ class Oberflaeche(unittest.TestCase):
         self.assertFalse(at.error)
         self.assertEqual(at.session_state["hw_akte"]["antworten"]["PRZ-01"]["wert"]["P-19"]["na"], True)
 
+    def test_monitoring_rundgang(self):
+        """Etappe 6: Monatswerte speichern ohne Aenderung legt nichts an; alle Teile ohne Fehler."""
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Monitoring (Stufe 10)").run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        at.selectbox(key="hw_mo_monat").set_value("2026-03").run()
+        n = len(at.session_state["hw_akte"]["audit"])
+        at.button(key="hw_mo_ok").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(len(at.session_state["hw_akte"]["audit"]), n)
+        for t in ("Plan-Ist", "Frühwarnungen", "Nachprüfung"):
+            at.radio(key="hw_mo_teil").set_value(t).run()
+            self.assertFalse(at.exception, t)
+            self.assertFalse(at.error, t)
+            if t == "Frühwarnungen":
+                self.assertTrue(any("M-02" in df.value.to_string() for df in at.dataframe))
+
     def test_verbund_rundgang(self):
         """Etappe 5d: Bericht erzeugen, aktuelle Akte vergleichen, Dashboard ohne Fehler."""
         at = AppTest.from_function(_app, default_timeout=120).run()

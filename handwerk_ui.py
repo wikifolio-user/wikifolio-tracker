@@ -44,9 +44,9 @@ BEREICHE = ["Übersicht", "Stammdaten (Stufe 1)", "Vorqualifizierung (Stufe 2)",
             "Inhaber & Organisation", "Bereinigung E1–E6", "Anlagen & Investitionsstau", "Besichtigung (Stufe 5)",
             "Personal & Kultur", "Recht & Steuern", "Markt & Strategie", "Prozesse & IT",
             "Risiken & Scoring", "Risiken & Maßnahmen", "Beteiligungsmodelle", "Entscheidung (Stufe 7–8)", "Integration (Stufe 9)",
-            "Abschlussbericht & Verbund", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
+            "Monitoring (Stufe 10)", "Abschlussbericht & Verbund", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
             "Bewertungsteil 🔒", "Verlauf (Audit)"]
-GEPLANT = [("Monitoring nach Aufnahme", "6")]
+GEPLANT = []                                  # alle Etappen umgesetzt
 CSS = """<style>
 .hw-raster { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; margin:6px 0 12px; }
 @media (max-width: 760px) { .hw-raster { grid-template-columns:repeat(2, minmax(0,1fr)); } }
@@ -162,7 +162,7 @@ def seite():
      "Recht & Steuern": _recht, "Markt & Strategie": _markt, "Prozesse & IT": _prozesse,
      "Risiken & Maßnahmen": _risiken, "Risiken & Scoring": _scoring, "Beteiligungsmodelle": _beteiligung,
      "Entscheidung (Stufe 7–8)": _entscheidung, "Integration (Stufe 9)": _integration,
-     "Abschlussbericht & Verbund": _verbund,
+     "Monitoring (Stufe 10)": _monitoring, "Abschlussbericht & Verbund": _verbund,
      "Bewertungsteil 🔒": _bewertungsteil,
      "Verlauf (Audit)": _verlauf}[bereich](a)
 
@@ -367,6 +367,15 @@ def _zielprofil_form(p, darf):
                                        disabled=not darf, key=S + "an_ip_" + ph, height=120) for ph in IG.PHASEN}
             wh = st.text_area("Wertsteigerungshebel", "\n".join(zp.get("wertsteigerung_hebel") or WS.HEBEL),
                               disabled=not darf, key=S + "an_wh", height=140)
+        from handwerk import monitoring as MO
+        with st.expander("Monitoring: Frühwarnschwellen (Vorgaben ohne Quelle)"):
+            st.caption("Schwellen der Frühwarnregeln M-01 … M-06 und der Nachprüfung. Keine Branchenquelle – an "
+                       "eigene Erfahrung anpassen.")
+            ms0 = MO.schwellen(p)
+            cols = st.columns(3)
+            ms = {k: cols[i % 3].number_input(MO.SCHWELLEN_NAMEN[k], 0.0, 1000.0, float(v), 0.5, disabled=not darf,
+                                              key=S + "an_ms_" + k)
+                  for i, (k, v) in enumerate(ms0.items())}
         from handwerk import personal as PE
         with st.expander("Haltewahrscheinlichkeit von Schlüsselpersonen (Vorgabe ohne Quelle)"):
             st.caption("Erwartete Haltequote je Abwanderungsrisiko – keine Branchenquelle, bitte an eigene Erfahrung "
@@ -412,7 +421,8 @@ def _zielprofil_form(p, darf):
                                                                   for ph, t in ip_neu.items())
                                               if z and z != list(IG.PUNKTE[ph])},
                        "wertsteigerung_hebel": [x.strip() for x in wh.splitlines() if x.strip()]
-                       if [x.strip() for x in wh.splitlines() if x.strip()] != list(WS.HEBEL) else []})
+                       if [x.strip() for x in wh.splitlines() if x.strip()] != list(WS.HEBEL) else [],
+                       "monitoring_schwellen": {k: v for k, v in ms.items() if v != MO.SCHWELLEN[k]}})
             _ss()[S + "verbund_datei"] = None
             st.success("Zielprofil übernommen – zum Aufbewahren die Profil-Datei erzeugen und herunterladen.")
 
@@ -632,10 +642,12 @@ def _uebersicht(a):
     if vq and vq["ko"]:
         st.warning("Ausschlusskriterium aus dem Zielprofil erfüllt: " +
                    "; ".join(p["text"] for p in vq["pruefungen"] if p["status"] == "verletzt"))
-    st.markdown("**Weitere Prüfbereiche**")
-    _raster([_karte(t, f"Etappe {e}", "In Etappe " + e + " geplant", "geplant") for t, e in GEPLANT])
-    st.caption("Graue Karten sind noch nicht umgesetzt und haben keine Funktion. Schnittstellen zu ERP- oder "
-               "Handwerkersoftware sind nicht vorhanden – Daten kommen über Dateien.")
+    if GEPLANT:
+        st.markdown("**Weitere Prüfbereiche**")
+        _raster([_karte(t, f"Etappe {e}", "In Etappe " + e + " geplant", "geplant") for t, e in GEPLANT])
+        st.caption("Graue Karten sind noch nicht umgesetzt und haben keine Funktion.")
+    st.caption("Schnittstellen zu ERP- oder Handwerkersoftware sind nicht vorhanden – Daten kommen über Dateien "
+               "bzw. manuelle Erfassung.")
 
 
 def _finanz_karten(a):
@@ -1058,6 +1070,11 @@ def _entscheidung(a):
 def _integration(a):
     import handwerk_integration_ui as IU
     IU.seite(a)
+
+
+def _monitoring(a):
+    import handwerk_monitoring_ui as MU
+    MU.seite(a)
 
 
 def _verbund(a):
