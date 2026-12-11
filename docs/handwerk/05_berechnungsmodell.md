@@ -231,7 +231,7 @@ Kriterium PRE-01 = 0.
   der Brücke steht) und Bereinigungen mit Ziel Brücke; dazu manuelle Positionen mit Quelle. Investitionsstau steht
   nicht in der Brücke, sondern im Kapitalbedarf (keine Doppelzählung). Fehlt die Nettofinanzverschuldung, gibt es
   keinen Eigenkapitalwert.
-- **Kapitalbedarf:** nur Base-Fall (Szenarien folgen in Etappe 4). Zahlungen je Monat (Earn-out nur mit Bedingung,
+- **Kapitalbedarf:** nur Base-Fall (je Szenario noch nicht umgesetzt, siehe 5.10). Zahlungen je Monat (Earn-out nur mit Bedingung,
   ein-/ausblendbar), Darlehensablösung in Monat 1 (wählbar), Kapitalbedarf-Bereinigungen in Monat 1,
   Investitionsstau aus dem Anlagenverzeichnis (überfällig + Reparatur in Monat 1, Rest gleichmäßig je
   12-Monats-Band; entfällt bei einer NOR-15-Bereinigung mit Ziel Kapitalbedarf), einmalige Führungskosten (5.9.1) in
@@ -353,6 +353,36 @@ zusätzliche Finanzierungsnotwendigkeit, DSCR.
 bei der DSCR < 1,0 oder die Liquidität negativ wird („der Betrieb hält einen
 Umsatzrückgang bis −23 % aus“).
 
+### Festlegungen der Umsetzung (Etappe 4c-2, `handwerk/szenarien.py`)
+
+- **Keine Vorgabewerte** (Entscheidung des Auftraggebers): Alle 8 Szenarien sind
+  anfangs leer und gelten als „nicht definiert“. Der Prüfer trägt Abweichungen
+  ein; sobald ein Wert steht, ist eine Begründung bzw. Quelle Pflicht. Base ohne
+  Eintrag = Ausgangslage (Bezugsjahr der Bewertung).
+- Ort: Bewertungsteil (zweites Passwort), Teil „Szenarien & Schocks“.
+- Rechenmodell für Jahr 1 nach Aufnahme: Umsatz = U × (1 + Δ %);
+  Ergebnis = E4 + ΔUmsatz × (1 − Materialquote) + Δ Marge × Umsatz − Mehrkosten
+  Personal + Synergien (Anteil × Netto-Synergieregister 5.11) − einmalige Belastung.
+  Variabel ist nur Material- und Fremdleistungsaufwand, alles andere fix.
+  EBITDA = Ergebnis + in E4 abgezogene Abschreibung; Steuern = max(EBITDA − AfA, 0) ×
+  Steuersatz; Kapitaldienst = bestehender Kapitaldienst (sofern nicht abgelöst) +
+  Annuität des Akquisitionsdarlehens (Kaufpreis STA-23, sonst Kaufpreiszahlungen;
+  Zins + Δ Zins); DSCR = (EBITDA − Steuern − Erhaltungsinvest) ÷ Kapitaldienst;
+  Cashflow = Zähler − Zusatzinvest − Umsatz ÷ 365 × Δ DSO − Kapitaldienst;
+  Liquidität = liquide Mittel + Cashflow; Finanzierungsbedarf = max(0, −Liquidität);
+  Wert = Ertragswert (mittlerer Fall) des laufenden Ergebnisses.
+- Schocks wirken auf das Base-Szenario; Datengrundlage je Schock aus der Akte
+  (Ausfallsimulation, FTE, Top-Kunde, Material-/Personalaufwand, Forderungen,
+  Gewährleistungskataster max., Investitionsstau 36 Monate, STA-13 Neubau-Anteil,
+  verbindlicher Auftragsbestand). Fehlt sie, wird der Schock mit Grund ausgewiesen
+  statt geschätzt. S-15/S-16 kürzen die im Base angesetzten Synergien
+  (S-15: Monate ÷ 12).
+- Belastungsgrenze: Bisektion über [0, Obergrenze]; „bereits ohne Schock kritisch“
+  bzw. „hält auch die Obergrenze aus“ werden ausdrücklich angezeigt.
+- **Noch nicht umgesetzt**: Kapitalbedarf und Verschuldungsverlauf je Szenario
+  (der Kapitalbedarf 5.6 rechnet weiter auf Base). Die Beteiligungsrendite je
+  Szenario ist seit Etappe 5a umgesetzt (5.11).
+
 ## 5.11 Synergien und Rendite
 
 - Synergiewert = Σ(Zusatzgewinn × Wahrscheinlichkeit) − Umsetzungskosten,
@@ -369,8 +399,34 @@ Ideen gehen nirgends ein, realisierte stecken schon im Ist-Ergebnis. Eine negati
 unter 100 % ohne Begründung wird mit 100 % gerechnet und als Hinweis gezeigt. Die Übernahme legt jede Art nur
 einmal an.
 
+**Festlegungen der Umsetzung (Etappe 5a, `handwerk/szenarien.py`, Rendite):**
+- Haltedauer in Jahren = Parameter im Bewertungsteil **ohne Vorgabewert** (mit Quelle/Begründung). Ohne Haltedauer
+  wird keine Rendite gerechnet.
+- Eigenkapitaleinsatz (Jahr 0) = Kaufpreis (STA-23, sonst Kaufpreiszahlungen) − Akquisitionsdarlehen (Kaufpreis ×
+  Fremdfinanzierungsanteil) + übrige Zahlungen des Kapitalbedarfs (Transaktionskosten, Integration …) + abgelöste
+  Darlehen. Zahlungsmonate werden für die Rendite vereinfacht in Jahr 0 gelegt.
+- Jahre 1 … H: Cashflow des Szenarios nach Kapitaldienst (5.10), gleichbleibend (Ein-Jahres-Modell).
+- Endwert in Jahr H = Ertragswert des Szenarios − Restschuld Akquisitionsdarlehen nach H Jahren − Restschuld
+  fortgeführter Darlehen (heutiger Stand, vorsichtig, ohne Tilgung).
+- IRR per Bisektion (−99 % … 1000 %); ohne Vorzeichenwechsel „kein interner Zinsfuß“. Amortisation = Jahr, in dem
+  die kumulierten Cashflows (ohne Endwert) den Einsatz decken, linear im Jahr; sonst „nicht in der Haltedauer“.
+- Wertsteigerung = Ertragswert auf E6 − Ertragswert auf E4 (mittlerer Fall; die Brücke hebt sich auf).
+
 ## 5.12 Rundung und Anzeige
 
 Gerechnet wird ungerundet (float, Beträge in Cent nur in Exporten gerundet).
 Anzeige: Beträge auf volle 1.000 € bei Werten > 100.000 €, Prozent mit einer
 Nachkommastelle, Indizes ganzzahlig.
+
+## 5.13 Beteiligungs- und Kooperationsmodelle (Abschnitt 30, Etappe 5a)
+
+- 14 Modelle wie MOD-01 (Vollständige Übernahme … Kooperation ohne Kapital) und 14 Prüfmerkmale (Vorschlag, im
+  Verbundprofil änderbar): Kapitalbedarf, Kontrolle und Stimmrechte, Risikoübernahme, Haftung und Altlasten,
+  Inhaberbindung, Mitarbeiterbindung, Integrationsfähigkeit, Synergiefähigkeit, Finanzierbarkeit, steuerliche
+  Wirkung, Umsetzungsaufwand, Zeit bis zur Kontrolle, Ausstiegsmöglichkeit, Akzeptanz des Verkäufers.
+- Der Prüfer vergibt je Modell und Merkmal eine ganze Note 0–5 (5 = günstig für den Verbund) mit Begründung
+  (Pflicht). Keine automatisch erzeugten Noten.
+- Empfehlung erst bei vollständiger Benotung: gleich gewichteter Durchschnitt ≥ 3,5 geeignet, ≥ 2,5 bedingt
+  geeignet, sonst ungeeignet (Schwellen: Vorgabe ohne Quelle, gleichmäßig). Harte Regel: Ist MOD-01 erfasst und das
+  Modell nicht ausgewählt → „nicht empfohlen“. Rangfolge der geeigneten/bedingt geeigneten Modelle nach Durchschnitt.
+- Die Empfehlung ist keine Entscheidung; die Aufnahmeentscheidung treffen autorisierte Personen (Etappe 5b).

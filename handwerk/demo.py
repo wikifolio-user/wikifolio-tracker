@@ -67,6 +67,7 @@ def demo_akte(nutzer="demo"):
     _demo_strategie(a, nutzer)
     _demo_prozesse(a, nutzer)
     _demo_risiken(a, nutzer)
+    _demo_beteiligung(a, nutzer)
     return a
 
 
@@ -384,3 +385,15 @@ def _demo_risiken(a, nutzer):
     RI.massnahme_anlegen(a, {"titel": "Nachfolger Kältetechnik ausbilden", "prioritaet": "mittel",
                              "verantwortlich": "personal", "kosten": 15000, "risiko": "RI-001"}, nutzer=nutzer,
                          rolle="personal")
+
+
+def _demo_beteiligung(a, nutzer):
+    """Beteiligungsmodelle (erfunden): Akzeptanz MOD-01 und Noten fuer zwei Modelle."""
+    from handwerk import beteiligung as BT
+    P.antwort_setzen(a, "MOD-01", W.wert(["Mehrheitsbeteiligung", "Schrittweise Übernahme", "Earn-out"],
+                                         herkunft="aussage_inhaber", von=nutzer), nutzer=nutzer, rolle="bm")
+    noten = dict(zip(BT.MERKMALE, (4, 4, 3, 3, 5, 4, 3, 4, 4, 3, 3, 3, 3, 5)))
+    BT.bewertung_setzen(a, "Mehrheitsbeteiligung", noten, "Inhaber bleibt 3 Jahre mit 30 % beteiligt (Demo)",
+                        nutzer=nutzer, rolle="bm")
+    BT.bewertung_setzen(a, "Vollständige Übernahme", dict(zip(BT.MERKMALE, (2,) * 14)),
+                        "Verkäufer lehnt Vollverkauf ab (Demo)", nutzer=nutzer, rolle="bm")

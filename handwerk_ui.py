@@ -43,10 +43,9 @@ BEREICHE = ["Übersicht", "Stammdaten (Stufe 1)", "Vorqualifizierung (Stufe 2)",
             "Vertraulichkeit & Unterlagen (Stufe 3)", "Finanzen (Stufe 4)", "Detailprüfung (Stufe 4)",
             "Inhaber & Organisation", "Bereinigung E1–E6", "Anlagen & Investitionsstau", "Besichtigung (Stufe 5)",
             "Personal & Kultur", "Recht & Steuern", "Markt & Strategie", "Prozesse & IT",
-            "Risiken & Scoring", "Risiken & Maßnahmen", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
+            "Risiken & Scoring", "Risiken & Maßnahmen", "Beteiligungsmodelle", "Inhaber-Fragebogen", "Rückfragen", "Stufen & Freigaben",
             "Bewertungsteil 🔒", "Verlauf (Audit)"]
-GEPLANT = [("Szenarien, Einzelschocks, Belastungsgrenzen", "4"),
-           ("Beteiligungsmodelle, Entscheidung, Integration", "5"), ("Vergleich, Holding-Dashboard, Abschlussbericht", "5"),
+GEPLANT = [("Entscheidungsvorlage, Freigaben, Integrations- und Wertsteigerungsplan", "5"), ("Vergleich, Holding-Dashboard, Abschlussbericht", "5"),
            ("Monitoring nach Aufnahme", "6")]
 CSS = """<style>
 .hw-raster { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; margin:6px 0 12px; }
@@ -161,7 +160,7 @@ def seite():
      "Inhaber-Fragebogen": _fragebogen,
      "Rückfragen": _rueckfragen, "Stufen & Freigaben": _freigaben, "Personal & Kultur": _personal,
      "Recht & Steuern": _recht, "Markt & Strategie": _markt, "Prozesse & IT": _prozesse,
-     "Risiken & Maßnahmen": _risiken, "Risiken & Scoring": _scoring,
+     "Risiken & Maßnahmen": _risiken, "Risiken & Scoring": _scoring, "Beteiligungsmodelle": _beteiligung,
      "Bewertungsteil 🔒": _bewertungsteil,
      "Verlauf (Audit)": _verlauf}[bereich](a)
 
@@ -351,6 +350,11 @@ def _zielprofil_form(p, darf):
             st.caption("Eine Kategorie je Zeile. Leer = die 18 Vorgabe-Kategorien dieser Anwendung (ohne Quelle).")
             rk = st.text_area("Risikokategorien", "\n".join(zp.get("risiko_kategorien") or RI.KATEGORIEN),
                               disabled=not darf, key=S + "an_rk", height=140)
+        from handwerk import beteiligung as BT
+        with st.expander("Prüfmerkmale der Beteiligungsmodelle"):
+            st.caption("Ein Merkmal je Zeile. Leer = die 14 Vorgabe-Merkmale dieser Anwendung (ohne Quelle).")
+            bm = st.text_area("Prüfmerkmale", "\n".join(zp.get("beteiligung_merkmale") or BT.MERKMALE),
+                              disabled=not darf, key=S + "an_bm", height=140)
         from handwerk import personal as PE
         with st.expander("Haltewahrscheinlichkeit von Schlüsselpersonen (Vorgabe ohne Quelle)"):
             st.caption("Erwartete Haltequote je Abwanderungsrisiko – keine Branchenquelle, bitte an eigene Erfahrung "
@@ -389,7 +393,9 @@ def _zielprofil_form(p, darf):
                        "haltequote_pct": hq,
                        "integration_frei_pt": W.parse_zahl(ipt) if ipt.strip() else None,
                        "risiko_kategorien": [x.strip() for x in rk.splitlines() if x.strip()]
-                       if [x.strip() for x in rk.splitlines() if x.strip()] != list(RI.KATEGORIEN) else []})
+                       if [x.strip() for x in rk.splitlines() if x.strip()] != list(RI.KATEGORIEN) else [],
+                       "beteiligung_merkmale": [x.strip() for x in bm.splitlines() if x.strip()]
+                       if [x.strip() for x in bm.splitlines() if x.strip()] != list(BT.MERKMALE) else []})
             _ss()[S + "verbund_datei"] = None
             st.success("Zielprofil übernommen – zum Aufbewahren die Profil-Datei erzeugen und herunterladen.")
 
@@ -1020,6 +1026,11 @@ def _prozesse(a):
 def _risiken(a):
     import handwerk_risiko_ui as RU
     RU.seite(a)
+
+
+def _beteiligung(a):
+    import handwerk_beteiligung_ui as BU
+    BU.seite(a)
 
 
 def _scoring(a):
