@@ -55,6 +55,12 @@ Aufnahmeempfehlung voraus („empfohlen“ oder „unter Auflagen“), alle Pfli
 Wettbewerbsverbot), keine offene zwingende Maßnahme oder Klasse-2-Red-Flag und einen Vermerk über die fachliche
 Vertragsfreigabe mit Datum (die Verträge selbst entstehen außerhalb der Anwendung).
 
+**Umsetzung Stufe 9 (Etappe 5c):** Checklisten Tag 1 / 30 Tage / 100 Tage / 12 Monate (Vorschlag dieser Anwendung,
+6–8 Punkte je Phase, im Verbundprofil änderbar; die Akte behält ihre Liste ab dem ersten Eintrag) mit Verantwortlichem,
+Frist, Status (offen, in Arbeit, erledigt, entfällt) und Nachweis („erledigt“ braucht einen Nachweis, „entfällt“ eine
+Begründung). Je Prozess P-01 … P-25 „zentralisieren“ oder „bewusst eigenständig“ mit Begründung. Freigabe, wenn die
+Tag-1-Checkliste erledigt ist, jeder Punkt einen Verantwortlichen hat (außer „entfällt“) und jeder Prozess festgelegt ist.
+
 ## 7.3 Zielprofil und Vorqualifizierung (Stufe 2)
 
 Das Zielprofil liegt in der Verbundprofil-Datei (siehe [02](02_datenmodell.md)).

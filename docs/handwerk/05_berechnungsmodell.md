@@ -430,3 +430,19 @@ Nachkommastelle, Indizes ganzzahlig.
   geeignet, sonst ungeeignet (Schwellen: Vorgabe ohne Quelle, gleichmäßig). Harte Regel: Ist MOD-01 erfasst und das
   Modell nicht ausgewählt → „nicht empfohlen“. Rangfolge der geeigneten/bedingt geeigneten Modelle nach Durchschnitt.
 - Die Empfehlung ist keine Entscheidung; die Aufnahmeentscheidung treffen autorisierte Personen (Etappe 5b).
+
+## 5.14 Wertsteigerungsplan (Abschnitt 42, Etappe 5c, `handwerk/wertsteigerung.py`)
+
+- 20 Hebel (Vorschlag dieser Anwendung, im Verbundprofil änderbar): Preisanpassung, Nachkalkulation und
+  Angebotsdisziplin, Wartungs- und Serviceverträge, Ausbau Serviceanteil, Zusatzgewerke und Cross-Selling im Verbund,
+  neue Kundengruppen, Einkaufsbündelung, Lagerbestand reduzieren, Auslastung und Disposition, Fuhrparkmanagement,
+  Forderungsmanagement, Abschlagsrechnungen, Digitalisierung der Auftragsabwicklung, mobile Zeiterfassung, Ausbildung
+  und Nachwuchs, Mitarbeiterbindung, gemeinsame Verwaltung (Shared Service), Energie- und Gemeinkosten, Fördermittel,
+  Gewährleistungsquote senken.
+- Liegt im Bewertungsteil (zweites Passwort). Keine Vorgabewerte: Je Hebel trägt der Prüfer Δ Umsatz, Δ Ergebnis,
+  Δ Liquidität, einmalige Kosten, Investition, Dauer und Wahrscheinlichkeit ein; Ergebnis-Wirkung, Wahrscheinlichkeit
+  und Begründung sind Pflicht, sobald ein Wert steht.
+- Wertänderung = Δ Ergebnis × Wahrscheinlichkeit × (1 − Steuersatz) ÷ (i − g) − einmalige Kosten − Investition
+  (i, g, Steuersatz aus den Parametern des Ertragswerts, mittlerer Fall). Die Dauer wird angezeigt, aber nicht
+  abgezinst (vereinfachend).
+- Die Summe wird getrennt vom heutigen Ertragswert gezeigt (Potenzial, nicht Teil des Kaufpreises).

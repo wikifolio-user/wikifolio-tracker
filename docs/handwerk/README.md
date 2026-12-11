@@ -25,9 +25,10 @@ Kopfmonopole, IT-Reifegrad aus Checkliste. Etappe 4c-1 umgesetzt: Risikoregister
 existenzbedrohenden Einzelrisiken, Maßnahmenplan mit Vier-Augen-Freigabe und Sperre. Etappe 4c-2 umgesetzt: 8 Szenarien
 ohne Vorgabewerte (Begründungspflicht), 17 Einzelschocks und Belastungsgrenzen im Bewertungsteil. Etappe 5a umgesetzt: 14 Beteiligungsmodelle mit
 Prüfer-Noten und Eignungsempfehlung, Rendite (IRR, Amortisation) je Szenario. Etappe 5b umgesetzt: Entscheidungsvorlage,
-Statusvorschlag 6.8, Entscheidung mit Vier-Augen-Bestätigung und Sperre, Stufen 7 und 8. Code: [`handwerk/`](../../handwerk), [`handwerk_ui.py`](../../handwerk_ui.py),
+Statusvorschlag 6.8, Entscheidung mit Vier-Augen-Bestätigung und Sperre, Stufen 7 und 8. Etappe 5c umgesetzt:
+Integrationsplan (Stufe 9) und Wertsteigerungsplan. Code: [`handwerk/`](../../handwerk), [`handwerk_ui.py`](../../handwerk_ui.py),
 [`handwerk_finanzen_ui.py`](../../handwerk_finanzen_ui.py), [`handwerk_pruefung_ui.py`](../../handwerk_pruefung_ui.py) und
-[`handwerk_organisation_ui.py`](../../handwerk_organisation_ui.py), [`handwerk_bewertung_ui.py`](../../handwerk_bewertung_ui.py), [`handwerk_scoring_ui.py`](../../handwerk_scoring_ui.py), [`handwerk_personal_ui.py`](../../handwerk_personal_ui.py), [`handwerk_recht_ui.py`](../../handwerk_recht_ui.py), [`handwerk_strategie_ui.py`](../../handwerk_strategie_ui.py), [`handwerk_prozesse_ui.py`](../../handwerk_prozesse_ui.py), [`handwerk_risiko_ui.py`](../../handwerk_risiko_ui.py), [`handwerk_beteiligung_ui.py`](../../handwerk_beteiligung_ui.py), [`handwerk_entscheidung_ui.py`](../../handwerk_entscheidung_ui.py). Was in welcher Etappe folgt, steht
+[`handwerk_organisation_ui.py`](../../handwerk_organisation_ui.py), [`handwerk_bewertung_ui.py`](../../handwerk_bewertung_ui.py), [`handwerk_scoring_ui.py`](../../handwerk_scoring_ui.py), [`handwerk_personal_ui.py`](../../handwerk_personal_ui.py), [`handwerk_recht_ui.py`](../../handwerk_recht_ui.py), [`handwerk_strategie_ui.py`](../../handwerk_strategie_ui.py), [`handwerk_prozesse_ui.py`](../../handwerk_prozesse_ui.py), [`handwerk_risiko_ui.py`](../../handwerk_risiko_ui.py), [`handwerk_beteiligung_ui.py`](../../handwerk_beteiligung_ui.py), [`handwerk_entscheidung_ui.py`](../../handwerk_entscheidung_ui.py), [`handwerk_integration_ui.py`](../../handwerk_integration_ui.py). Was in welcher Etappe folgt, steht
 in [10 Implementierungsplan](10_implementierungsplan.md).
 
 ## Festgelegte Rahmenbedingungen (Entscheidung des Auftraggebers, 10.12.2026)

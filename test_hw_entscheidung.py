@@ -101,7 +101,7 @@ class Setzen(unittest.TestCase):
         EN.bestaetigen(self.a, "ok", nutzer="ben", rollen={"gf"})
         EN.vertraege_vermerken(self.a, "Kaufvertrag durch Kanzlei geprüft", "2027-01-15", nutzer="t")
         self.assertEqual(P.offene_kriterien(self.a, 8), [])
-        self.assertEqual(P.UMGESETZT_BIS, 8)
+        self.assertGreaterEqual(P.UMGESETZT_BIS, 8)
         EN.setzen(self.a, "Aufnahme empfohlen", "erneut", nutzer="anna", rollen={"gf"})
         self.assertIn("umsetzung", EN.daten(self.a))                     # Vermerk bleibt erhalten
 
