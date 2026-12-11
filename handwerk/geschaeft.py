@@ -39,8 +39,12 @@ def kunden(a):
     gebunden = [str(F._spalte(x, "Kennung") or f"Zeile {i}") for i, x in enumerate(z, 1)
                 if str(F._spalte(x, "Inhabergebunden") or "").strip().lower() in JA]
     anteil = (lambda n: None if not umsatz or fehlt else sum(sortiert[:n]) / umsatz * 100)
+    groesster = max((x for x in z if _z(x, "Umsatz") is not None), key=lambda x: _z(x, "Umsatz"), default=None)
+    vertrag = str(F._spalte(groesster, "Vertrag") or "").strip().lower() if groesster else ""
     return {"vorhanden": True, "anzahl": len(z), "ohne_umsatz": fehlt, "jahr": jahr, "umsatz": umsatz,
-            "top1": anteil(1), "top3": anteil(3), "top10": anteil(10), "inhabergebunden": gebunden,
+            "top1": anteil(1), "top3": anteil(3), "top5": anteil(5), "top10": anteil(10),
+            "top1_vertrag": None if not vertrag else vertrag not in ("nein", "kein", "keiner", "ohne"),
+            "inhabergebunden": gebunden,
             "grund": "" if umsatz else "Umsatz im Abschluss fehlt"}
 
 

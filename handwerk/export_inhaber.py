@@ -49,6 +49,8 @@ def _vorbelegung(a, f):
     if not wo or wo.get("herkunft") not in INHABER_HERKUNFT or wo.get("status") != "erfasst":
         return ""
     w = wo.get("wert")
+    if f["antworttyp"] == "pruefpunkt" and isinstance(w, dict):
+        return ""                        # Status, Befund und Fachfreigabe sind interne Pruefergebnisse
     if isinstance(w, bool):
         return "ja" if w else "nein"
     if isinstance(w, dict):

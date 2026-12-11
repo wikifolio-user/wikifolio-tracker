@@ -9,6 +9,8 @@ from handwerk import dokumente as D
 from handwerk import finanzen as F
 from handwerk import normalisierung as N
 from handwerk import organisation as O
+from handwerk import personal as PE
+from handwerk import pruefpunkte as PP
 from handwerk import prozess as P
 from handwerk import werte as W
 
@@ -57,6 +59,7 @@ def demo_akte(nutzer="demo"):
     _demo_finanzen(a, nutzer)
     _demo_pruefung(a, nutzer)
     _demo_organisation(a, nutzer)
+    _demo_personal_recht(a, nutzer)
     return a
 
 
@@ -241,3 +244,36 @@ def _demo_pruefung(a, nutzer):
     BS.baustelle_antwort_setzen(a, nr, "BAU-01", W.wert("P-23, Heizungstausch MFH, Bauabschnitt 2 (Demo)",
                                                         herkunft="beobachtung_pruefer"), nutzer=nutzer, rolle="technik")
     BS.baustelle_antwort_setzen(a, nr, "BAU-02", W.wert(4, herkunft="beobachtung_pruefer"), nutzer=nutzer, rolle="technik")
+
+
+def _demo_personal_recht(a, nutzer):
+    """Personal, Kultur und einige Pruefpunkte (erfunden). Bewusst unvollstaendig: nicht alle Pruefpunkte sind
+    erfasst, nur einer ist fachlich freigegeben (durch eine zweite Demo-Person)."""
+    doku = "dokument"
+    for fid, w, h in [
+        ("PER-04", 5.8, doku),
+        ("PER-05", [{"Stunden": "1.450", "Tage": "160"}], doku),
+        ("PER-11", [{"Kennung": "MA-07", "Grund": "Meister, Kundendienst-Leitung", "Ersetzbarkeit in Monaten": "9",
+                     "Abwanderungsrisiko mit Begründung": "mittel – keine Bindungsprämie"},
+                    {"Kennung": "MA-28", "Grund": "einziger Techniker Kältetechnik", "Ersetzbarkeit in Monaten": "12",
+                     "Abwanderungsrisiko mit Begründung": "hoch – Ruhestand in Sicht"}], "einschaetzung_pruefer"),
+    ]:
+        P.antwort_setzen(a, fid, W.wert(w, herkunft=h, beleg="Unterlagen Demo" if h == doku else "", von=nutzer),
+                         nutzer=nutzer, rolle="personal")
+    PE.kultur_setzen(a, {
+        "KUL-01": {"inhaber": 4, "mitarbeiter": 3, "pruefer": 3}, "KUL-03": {"inhaber": 4, "mitarbeiter": 2},
+        "KUL-04": {"mitarbeiter": 3, "pruefer": 3}, "KUL-05": {"mitarbeiter": 4, "pruefer": 4},
+        "KUL-09": {"fakt": 4, "pruefer": 4}, "KUL-10": {"inhaber": 5, "mitarbeiter": 4},
+        "KUL-11": {"fakt": 3, "pruefer": 2}, "KUL-12": {"inhaber": 3, "mitarbeiter": 2},
+        "KUL-13": {"inhaber": 2, "pruefer": 2},
+    }, nutzer=nutzer, rolle="personal")
+    for pid, status, befund in [
+        ("RE-01", "unauffaellig", ""), ("RE-02", "unauffaellig", ""),
+        ("RE-03", "unauffaellig", "Eintragung Anlage A Nr. 24 (Demo)"),
+        ("RE-06", "auffaellig", "Installateurverzeichnis Gas: Verlängerung beantragt, Bestätigung fehlt (Demo)"),
+        ("RE-11", "auffaellig", "Gefährdungsbeurteilungen 2 Jahre alt (Demo)"),
+        ("ST-01", "unauffaellig", ""),
+        ("ST-02", "offen", "Lohnsteuer-Außenprüfung angekündigt (Demo)"),
+    ]:
+        PP.setzen(a, pid, status=status, befund=befund, beleg="Unterlagen Demo", nutzer=nutzer, rolle="pruefer")
+    PP.freigeben(a, "ST-01", nutzer="demo-stb", rollen={"steuer"}, rolle="steuer")

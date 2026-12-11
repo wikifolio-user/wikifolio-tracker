@@ -16,6 +16,7 @@ ROLLEN = {
     "pruefer": "Unternehmensprüfer",
     "finanz": "Finanzanalyst",
     "steuer": "Steuerberater",
+    "recht": "Rechtsberatung",
     "technik": "Technischer Prüfer",
     "personal": "Personalverantwortlicher",
     "integration": "Integrationsmanager",
@@ -29,7 +30,7 @@ STUFEN_ROLLEN = {
     1: (("bm",), ("bm",), "1"),
     2: (("bm",), ("gf",), "1"),
     3: (("bm",), ("bm",), "1"),
-    4: (("pruefer", "finanz", "steuer", "technik", "personal"), ("pruefer",), "2–4"),
+    4: (("pruefer", "finanz", "steuer", "recht", "technik", "personal"), ("pruefer",), "2–4"),
     5: (("pruefer", "technik"), ("pruefer",), "2–3"),
     6: (("finanz",), ("bm", "finanz"), "3"),
     7: (("gf",), ("gf",), "5"),
@@ -122,16 +123,21 @@ def offene_kriterien(a, stufe):
         from handwerk import regeln as R
         if not any(F.roh(a, j, "umsatz") is not None and F.wert(a, j, "ebit")[0] is not None for j in F.jahre(a)):
             offen.append("Es ist noch kein Geschäftsjahr mit Umsatz und EBIT erfasst (Bereich Finanzen).")
+        from handwerk import redflags as RF
         n = len(R.offene_treffer(a, 4))
         if n:
             offen.append(f"{n} Prüfregel-Treffer ohne Rückfrage (Bereich Finanzen → Prüfregeln).")
+        offen += RF.offene_kriterien(a)
+        from handwerk import pruefpunkte as PP
+        offen += PP.offene_kriterien(a, 4)
     if stufe == 5:
         from handwerk import besichtigung as B
         from handwerk import regeln as R
         offen += B.offene_kriterien(a)
         n = len(R.offene_treffer(a, 5))
         if n:
-            offen.append(f"{n} Rückfrage-Regel(n) W-01 … W-08 ohne Rückfrage (Bereich Besichtigung → Interviews).")
+            offen.append(f"{n} Rückfrage-Regel(n) W-01 … W-08 bzw. W-15 ohne Rückfrage (Bereich Besichtigung → "
+                         "Interviews).")
     if stufe == 6:
         from handwerk import bewertung as BW
         offen += BW.offene_kriterien(a)

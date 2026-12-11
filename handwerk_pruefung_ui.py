@@ -375,6 +375,8 @@ def _interviews(a):
     modul = st.selectbox("Modul", module, key=S + "s5_modul",
                          format_func=lambda m: f"{m} – {offen[m]} Pflicht offen" if offen.get(m) else f"{m} ✓")
     U._fragen_formular(a, [f for f in fragen if f["modul"] == modul], "s5_" + modul, pflicht_stufe=5)
-    st.markdown("**Rückfrage-Regeln W-01 … W-08**")
+    st.caption("Kulturmerkmale je Quelle (Fakt, Inhaber, Mitarbeiter, Prüfer) – auch die Grundlage für W-15 – "
+               "erfassen Sie im Bereich „Personal & Kultur“.")
+    st.markdown("**Rückfrage-Regeln W-01 … W-08 und W-15**")
     import handwerk_finanzen_ui as FU
     FU.regeln_anzeigen(a, 5)

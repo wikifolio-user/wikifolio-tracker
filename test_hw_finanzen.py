@@ -294,8 +294,9 @@ class Liquiditaet(unittest.TestCase):
 
 def _s4(erg):
     """Nur die Finanzregeln der Stufe 4 (W-10 ... W-13)."""
-    return {"treffer": [t for t in erg["treffer"] if R.STUFE[t["regel"]] == 4],
-            "nicht_pruefbar": [x for x in erg["nicht_pruefbar"] if R.STUFE[x[:4]] == 4]}
+    fin = ("W-10", "W-11", "W-12", "W-13")
+    return {"treffer": [t for t in erg["treffer"] if t["regel"] in fin],
+            "nicht_pruefbar": [x for x in erg["nicht_pruefbar"] if x[:4] in fin]}
 
 
 class Regeln(unittest.TestCase):                             # T-REG: je Regel ausloesend und nicht ausloesend
@@ -338,6 +339,19 @@ class Regeln(unittest.TestCase):                             # T-REG: je Regel a
         t = R.offene_treffer(a, 4)[0]
         P.rueckfrage_anlegen(a, t["rueckfrage"], regel=t["regel"], nutzer="t")
         self.assertEqual(R.offene_treffer(a, 4), [])
+        rest = P.offene_kriterien(a, 4)                    # nur noch Red Flags (3c) und Pruefpunkte (4a)
+        self.assertTrue(rest and all(k.startswith(("Red Flag", "Prüfpunkt")) for k in rest))
+        from handwerk import redflags as RF
+        from handwerk import scoring as SC
+        noten = {k: r["note"] for k, r in SC.kriterien(a).items()}
+        for x in RF.unklassifiziert(a, noten):
+            RF.anlegen(a, regel=x["regel"], titel=x["titel"], text=x["text"], klasse=x["klasse"], status=x["status"],
+                       massnahme="klären", begruendung="Test", nutzer="t")
+        from handwerk import pruefpunkte as PP
+        PP.setzen(a, "ST-02", status="auffaellig", befund="Prüfung angekündigt", nutzer="t")
+        for p in PP.uebersicht(a):
+            if p["erfasst"] and not p["freigabe"]:
+                PP.freigeben(a, p["id"], nutzer="fach", rollen={"recht", "steuer"})
         self.assertEqual(P.offene_kriterien(a, 4), [])
         self.assertIn("Es ist noch kein Geschäftsjahr mit Umsatz und EBIT erfasst (Bereich Finanzen).",
                       P.offene_kriterien(_leer(), 4))

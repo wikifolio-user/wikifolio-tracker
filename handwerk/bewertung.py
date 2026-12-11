@@ -666,10 +666,18 @@ def kaufpreis_vergleich(a, gp):
 
 def status(a, teil, profil=None):
     """Zusammenfassung OHNE Betraege fuer den Pruefteil (Freigabe Stufe 6)."""
+    from handwerk import scoring as SC
     v = verfahren(a, teil)
     kb = kapitalbedarf(a, teil, profil)
     gp = grenzpreis(a, teil, profil)
+    preis = W.zahl(a["antworten"].get("STA-23"))
+    d_bear = None
+    if preis is not None:
+        d, fehlt = dscr(a, teil, preis)
+        d_bear = None if fehlt else d
     return {"verfahren": v["berechnet"],
+            "pre_noten": SC.pre_noten(preis, gp["grenzpreis"], gp["ek_wert"], d_bear),
+            "liquidation_ueber_fortfuehrung": bool(v["hinweise"]),
             "kapitalbedarf": any(z["art"] in KAUFPREIS_ARTEN for z in teil["zahlungen"]) and kb["monat_spitze"] is not None,
             "grenzpreis": gp["grenzpreis"] is not None, "finanzierung": gp["finanzierung"],
             "awh_verifiziert": bool(teil.get("awh_verifiziert")), "am": W.jetzt()}

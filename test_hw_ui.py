@@ -220,6 +220,64 @@ class Oberflaeche(unittest.TestCase):
         self.assertIsNone(at.session_state["hw_bewertung"])
         self.assertIsNone(at.session_state["hw_bw_schluessel"])
 
+    def test_scoring_rundgang(self):
+        """Etappe 3c: alle Teile ohne Fehler, eine Note eintragen, eine ausgeloeste Red Flag klassifizieren."""
+        import handwerk_scoring_ui as SU
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Risiken & Scoring").run()
+        for t in SU.TEILE:
+            at.radio(key="hw_sc_teil").set_value(t).run()
+            self.assertFalse(at.exception, t)
+            self.assertFalse(at.error, t)
+        self.assertIn("Score", _texte(at) + " ".join(x.value for x in at.markdown))
+
+        at.radio(key="hw_sc_teil").set_value("Kriterien").run()
+        [t for t in at.text_area if t.label.startswith("Begründung")][0].input("Testbegründung")
+        [b for b in at.button if b.label == "💾 Eintragen"][0].click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(at.session_state["hw_akte"]["kriterien"]["ERT-01"]["begruendung"], "Testbegründung")
+
+        at.radio(key="hw_sc_teil").set_value("Red Flags").run()
+        vorher = len(at.session_state["hw_akte"]["redflags"])
+        [t for t in at.text_input if t.label.startswith("Maßnahme")][0].input("Unterlagen anfordern")
+        [t for t in at.text_input if t.label.startswith("Begründung")][0].input("Test")
+        [b for b in at.button if b.label == "💾 Ins Register übernehmen"][0].click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(len(at.session_state["hw_akte"]["redflags"]), vorher + 1)
+
+    def test_personal_recht_rundgang(self):
+        """Etappe 4a: Personal & Kultur und Recht & Steuern ohne Fehler; einen Pruefpunkt speichern."""
+        import handwerk_personal_ui as PU
+        import handwerk_recht_ui as RU
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Personal & Kultur").run()
+        for t in PU.TEILE:
+            at.radio(key="hw_pk_teil").set_value(t).run()
+            self.assertFalse(at.exception, t)
+            self.assertFalse(at.error, t)
+        at.button(key="hw_pk_kul_ok").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+
+        at.selectbox(key="hw_bereich").set_value("Recht & Steuern").run()
+        for m in RU.MODULE:
+            at.radio(key="hw_pp_modul").set_value(m).run()
+            self.assertFalse(at.exception, m)
+            self.assertFalse(at.error, m)
+        at.radio(key="hw_pp_modul").set_value("ST").run()
+        at.selectbox(key="hw_pp_wahl").set_value("ST-02").run()
+        [t for t in at.text_area if t.label.startswith("Befund")][0].input("Prüfung für 2027 angekündigt")
+        [s for s in at.selectbox if s.label == "Status"][0].set_value("auffaellig")
+        [b for b in at.button if b.label == "💾 Prüfpunkt speichern"][0].click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        w = at.session_state["hw_akte"]["antworten"]["ST-02"]["wert"]
+        self.assertEqual((w["status"], w["befund"]), ("auffaellig", "Prüfung für 2027 angekündigt"))
+
     def test_finanzen_ohne_daten(self):
         import handwerk_finanzen_ui as FU
         at = AppTest.from_function(_app, default_timeout=60).run()

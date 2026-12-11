@@ -238,3 +238,18 @@ def offene_kriterien(a):
     if mangel_ohne:
         offen.append(f"Mängel mit Priorität hoch ohne Kostenschätzung: {', '.join(mangel_ohne)}.")
     return offen
+
+
+# ---------------------------------------------------------------- Kulturmerkmale aus Interviews (W-15)
+
+def kultur_merkmale():
+    return [f for f in K.fragen() if f["id"].startswith("KUL-") and f["antworttyp"] == "note05"]
+
+
+def kultur_setzen(a, zeilen, *, nutzer, rolle=""):
+    """Inhaber- und Mitarbeiternoten je Kulturmerkmal (W-15); Ablage und Pruefung in handwerk.personal."""
+    from handwerk import personal as PE
+    try:
+        return PE.kultur_setzen(a, zeilen, nutzer=nutzer, rolle=rolle)
+    except PE.PersonalFehler as e:
+        raise BesichtigungFehler(str(e)) from e
