@@ -22,7 +22,8 @@ fachlicher Freigabe, Personal (Struktur, Ruhestand als Spanne, Schlüsselpersone
 je Quelle). Etappe 4b umgesetzt: Lieferanten mit internem Einkaufsvergleich, Markt und Zukunftsmatrix
 (Quellenpflicht MAR-01/05), Synergieregister mit Übernahme nach E5/E6, Strategic Fit. Prozessreife und IT umgesetzt: Prozessraster 25 × 8,
 Kopfmonopole, IT-Reifegrad aus Checkliste. Etappe 4c-1 umgesetzt: Risikoregister mit Risikoscore und
-existenzbedrohenden Einzelrisiken, Maßnahmenplan mit Vier-Augen-Freigabe und Sperre. Code: [`handwerk/`](../../handwerk), [`handwerk_ui.py`](../../handwerk_ui.py),
+existenzbedrohenden Einzelrisiken, Maßnahmenplan mit Vier-Augen-Freigabe und Sperre. Etappe 4c-2 umgesetzt: 8 Szenarien
+ohne Vorgabewerte (Begründungspflicht), 17 Einzelschocks und Belastungsgrenzen im Bewertungsteil. Code: [`handwerk/`](../../handwerk), [`handwerk_ui.py`](../../handwerk_ui.py),
 [`handwerk_finanzen_ui.py`](../../handwerk_finanzen_ui.py), [`handwerk_pruefung_ui.py`](../../handwerk_pruefung_ui.py) und
 [`handwerk_organisation_ui.py`](../../handwerk_organisation_ui.py), [`handwerk_bewertung_ui.py`](../../handwerk_bewertung_ui.py), [`handwerk_scoring_ui.py`](../../handwerk_scoring_ui.py), [`handwerk_personal_ui.py`](../../handwerk_personal_ui.py), [`handwerk_recht_ui.py`](../../handwerk_recht_ui.py), [`handwerk_strategie_ui.py`](../../handwerk_strategie_ui.py), [`handwerk_prozesse_ui.py`](../../handwerk_prozesse_ui.py), [`handwerk_risiko_ui.py`](../../handwerk_risiko_ui.py). Was in welcher Etappe folgt, steht
 in [10 Implementierungsplan](10_implementierungsplan.md).

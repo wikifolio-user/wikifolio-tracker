@@ -198,12 +198,21 @@ class Oberflaeche(unittest.TestCase):
         teil = at.session_state["hw_bewertung"]
         BW.parameter_setzen(teil, {k: {"mittel": 5, "quelle": "Test"} for k in
                                    ("basiszins", "marktrisikopraemie", "beta", "zuschlag_groesse", "zuschlag_inhaber",
-                                    "zuschlag_fungibilitaet", "steuersatz")} | {"wachstum": {"mittel": 1, "quelle": "T"}})
+                                    "zuschlag_fungibilitaet", "steuersatz", "fk_anteil", "fk_zins", "fk_laufzeit")}
+                              | {"wachstum": {"mittel": 1, "quelle": "T"}})
         teil["zahlungen"] = [{"monat": 1, "art": "Kaufpreis", "betrag": 400_000.0, "bedingung": ""}]
         for t in BU.TEILE:
             at.radio(key="hw_bw_teil").set_value(t).run()
             self.assertFalse(at.exception, t)
             self.assertFalse(at.error, t)
+        # Etappe 4c-2: Szenarien ohne Vorgaben - leeres Uebernehmen legt kein Szenario an
+        at.radio(key="hw_bw_teil").set_value("Szenarien & Schocks").run()
+        at.button(key="hw_bw_sz_ok").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        at.button(key="hw_bw_sk_ok").click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state["hw_bewertung"]["szenarien"], {})
         at.radio(key="hw_bw_teil").set_value("Parameter").run()
         [b for b in at.button if b.label == "💾 Parameter übernehmen"][0].click().run()
         self.assertFalse(at.exception)

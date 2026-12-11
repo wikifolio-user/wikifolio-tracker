@@ -353,6 +353,36 @@ zusätzliche Finanzierungsnotwendigkeit, DSCR.
 bei der DSCR < 1,0 oder die Liquidität negativ wird („der Betrieb hält einen
 Umsatzrückgang bis −23 % aus“).
 
+### Festlegungen der Umsetzung (Etappe 4c-2, `handwerk/szenarien.py`)
+
+- **Keine Vorgabewerte** (Entscheidung des Auftraggebers): Alle 8 Szenarien sind
+  anfangs leer und gelten als „nicht definiert“. Der Prüfer trägt Abweichungen
+  ein; sobald ein Wert steht, ist eine Begründung bzw. Quelle Pflicht. Base ohne
+  Eintrag = Ausgangslage (Bezugsjahr der Bewertung).
+- Ort: Bewertungsteil (zweites Passwort), Teil „Szenarien & Schocks“.
+- Rechenmodell für Jahr 1 nach Aufnahme: Umsatz = U × (1 + Δ %);
+  Ergebnis = E4 + ΔUmsatz × (1 − Materialquote) + Δ Marge × Umsatz − Mehrkosten
+  Personal + Synergien (Anteil × Netto-Synergieregister 5.11) − einmalige Belastung.
+  Variabel ist nur Material- und Fremdleistungsaufwand, alles andere fix.
+  EBITDA = Ergebnis + in E4 abgezogene Abschreibung; Steuern = max(EBITDA − AfA, 0) ×
+  Steuersatz; Kapitaldienst = bestehender Kapitaldienst (sofern nicht abgelöst) +
+  Annuität des Akquisitionsdarlehens (Kaufpreis STA-23, sonst Kaufpreiszahlungen;
+  Zins + Δ Zins); DSCR = (EBITDA − Steuern − Erhaltungsinvest) ÷ Kapitaldienst;
+  Cashflow = Zähler − Zusatzinvest − Umsatz ÷ 365 × Δ DSO − Kapitaldienst;
+  Liquidität = liquide Mittel + Cashflow; Finanzierungsbedarf = max(0, −Liquidität);
+  Wert = Ertragswert (mittlerer Fall) des laufenden Ergebnisses.
+- Schocks wirken auf das Base-Szenario; Datengrundlage je Schock aus der Akte
+  (Ausfallsimulation, FTE, Top-Kunde, Material-/Personalaufwand, Forderungen,
+  Gewährleistungskataster max., Investitionsstau 36 Monate, STA-13 Neubau-Anteil,
+  verbindlicher Auftragsbestand). Fehlt sie, wird der Schock mit Grund ausgewiesen
+  statt geschätzt. S-15/S-16 kürzen die im Base angesetzten Synergien
+  (S-15: Monate ÷ 12).
+- Belastungsgrenze: Bisektion über [0, Obergrenze]; „bereits ohne Schock kritisch“
+  bzw. „hält auch die Obergrenze aus“ werden ausdrücklich angezeigt.
+- **Noch nicht umgesetzt**: Kapitalbedarf und Verschuldungsverlauf je Szenario
+  (der Kapitalbedarf 5.6 rechnet weiter auf Base) und Beteiligungsrendite je
+  Szenario (folgt mit 5.11 Rendite in Etappe 5).
+
 ## 5.11 Synergien und Rendite
 
 - Synergiewert = Σ(Zusatzgewinn × Wahrscheinlichkeit) − Umsetzungskosten,

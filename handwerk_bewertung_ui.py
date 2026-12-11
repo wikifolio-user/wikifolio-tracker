@@ -25,7 +25,8 @@ from handwerk import werte as W
 from handwerk_finanzen_ui import zahl_text
 
 S = U.S
-TEILE = ["Parameter", "Verfahren & Spanne", "Brücke", "Kapitalbedarf", "Grenzpreis", "AWH-Prüfung", "Notizen"]
+TEILE = ["Parameter", "Verfahren & Spanne", "Brücke", "Kapitalbedarf", "Grenzpreis", "Szenarien & Schocks",
+         "AWH-Prüfung", "Notizen"]
 AWH_ROLLEN = {"bm", "finanz"}
 
 
@@ -67,7 +68,8 @@ def bereich(a):
                 'Vier-Augen-Prinzip).</div>', unsafe_allow_html=True)
     teil_wahl = st.radio("Teil", TEILE, horizontal=True, key=S + "bw_teil", label_visibility="collapsed")
     {"Parameter": _parameter, "Verfahren & Spanne": _verfahren, "Brücke": _bruecke, "Kapitalbedarf": _kapitalbedarf,
-     "Grenzpreis": _grenzpreis, "AWH-Prüfung": _awh, "Notizen": _notizen}[teil_wahl](a, teil)
+     "Grenzpreis": _grenzpreis, "Szenarien & Schocks": _szenarien, "AWH-Prüfung": _awh,
+     "Notizen": _notizen}[teil_wahl](a, teil)
     st.divider()
     with st.expander("Pflichtangaben Stufe 6 (Prüfteil: Normalisierung, Synergien, Beteiligungsmodell)"):
         st.caption("NOR-Beträge werden aus den Bereinigungen übernommen (Herkunft „berechnet“); eine eigene "
@@ -328,6 +330,70 @@ def _kapitalbedarf(a, teil):
                                index=[m["monat"] for m in kb["monate"]]))
     st.dataframe(pd.DataFrame([{"Posten": k, "Summe 36 Monate": zahl_text(v)} for k, v in kb["je_art"].items()]),
                  hide_index=True, width="stretch")
+
+
+# ---------------------------------------------------------------- Szenarien und Schocks (Etappe 4c-2)
+
+def _szenarien(a, teil):
+    from handwerk import szenarien as SZ
+    SZ.ergaenzen(teil)
+    st.markdown("**Szenarien** – Abweichungen gegenüber dem Bezugsjahr, Jahr 1 nach Aufnahme.")
+    st.caption("Keine Vorgabewerte: Jedes Szenario rechnet erst, wenn Sie Abweichungen mit Begründung eintragen. "
+               "Base ohne Eintrag = Ausgangslage. Variabel ist nur Material- und Fremdleistungsaufwand; alle anderen "
+               "Kosten gelten als fix. Kritisch: DSCR < 1,0 oder Liquidität < 0.")
+    zeilen = [{"Szenario": n, **{SZ.PARAMETER[k][0]: (teil["szenarien"].get(n) or {}).get("werte", {}).get(k)
+                                 for k in SZ.PARAMETER},
+               "Begründung": (teil["szenarien"].get(n) or {}).get("begruendung", "")} for n in SZ.SZENARIEN]
+    df = st.data_editor(pd.DataFrame(zeilen), hide_index=True, width="stretch", key=f"{S}bw_sz_{U._token()}",
+                        disabled=["Szenario"],
+                        column_config={SZ.PARAMETER[k][0]: st.column_config.NumberColumn(format="%.2f")
+                                       for k in SZ.PARAMETER})
+    if st.button("💾 Szenarien übernehmen", key=S + "bw_sz_ok", type="primary"):
+        rs = _records(df)
+
+        def setzen(t):
+            for z in rs:
+                SZ.szenario_setzen(t, z["Szenario"], {k: z[SZ.PARAMETER[k][0]] for k in SZ.PARAMETER},
+                                   z["Begründung"])
+        _uebernehmen(a, teil, "Szenarien geändert", setzen)
+    erg = SZ.szenarien(a, teil)
+    b = SZ.basis(a, teil)
+    if b["fehlt"]:
+        st.info("Nicht berechenbar – es fehlen: " + "; ".join(b["fehlt"]) + ".")
+        return
+    st.caption(f"Akquisitionsdarlehen auf Basis: {b['preis_quelle']}. Synergien laut Register netto "
+               f"{zahl_text(b['synergie_netto'])} je Jahr (Anteil je Szenario).")
+    st.dataframe(pd.DataFrame([{"Szenario": n, "Umsatz": zahl_text(r.get("umsatz")),
+                                "Ergebnis": zahl_text(r.get("ergebnis")), "Cashflow": zahl_text(r.get("cashflow")),
+                                "Liquidität": zahl_text(r.get("liquiditaet")),
+                                "DSCR": "—" if r.get("dscr") is None else f"{r['dscr']:.2f}".replace(".", ","),
+                                "Zusätzl. Finanzierung": zahl_text(r.get("finanzierungsbedarf")),
+                                "Wert (Ertragswert)": zahl_text(r.get("wert")),
+                                "Lage": "⚠️ kritisch" if r.get("kritisch") else ("" if r["definiert"] else "nicht definiert")}
+                               for n, r in erg.items()]), hide_index=True, width="stretch")
+    st.markdown("**Einzelschocks und Belastungsgrenzen** (auf das Base-Szenario)")
+    sc = SZ.schocks(a, teil)
+    df2 = st.data_editor(pd.DataFrame([{"Schock": f"{k} {v['name']}", "Einheit": v["einheit"],
+                                         "Stärke": v["staerke"]} for k, v in sc["schocks"].items()]),
+                         hide_index=True, width="stretch", key=f"{S}bw_sk_{U._token()}",
+                         disabled=["Schock", "Einheit"],
+                         column_config={"Stärke": st.column_config.NumberColumn(format="%.2f", min_value=0)})
+    if st.button("💾 Schockstärken übernehmen", key=S + "bw_sk_ok"):
+        w = {z["Schock"].split(" ")[0]: z["Stärke"] for z in _records(df2)}
+        _uebernehmen(a, teil, "Schockstärken geändert", lambda t: SZ.schock_setzen(t, w))
+
+    def _st(x):
+        return "—" if x is None else f"{x:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    st.dataframe(pd.DataFrame([{
+        "Schock": f"{k} {v['name']}", "Belastungsgrenze": (_st(v["grenze"]) + " " + v["einheit"]
+                                                         if v["grenze"] is not None else v["grenze_text"] or v["grund"]),
+        "Ergebnis bei Stärke": zahl_text((v["ergebnis"] or {}).get("ergebnis")),
+        "Liquidität bei Stärke": zahl_text((v["ergebnis"] or {}).get("liquiditaet")),
+        "DSCR bei Stärke": "—" if not v["ergebnis"] or v["ergebnis"].get("dscr") is None
+        else f"{v['ergebnis']['dscr']:.2f}".replace(".", ",")} for k, v in sc["schocks"].items()]),
+        hide_index=True, width="stretch")
+    st.caption("Belastungsgrenze = kleinste Stärke, ab der DSCR < 1,0 oder die Liquidität am Ende von Jahr 1 negativ "
+               "wird (Bisektion). Beteiligungsrendite und Verschuldungsverlauf je Szenario folgen in Etappe 5.")
 
 
 # ---------------------------------------------------------------- Grenzpreis
