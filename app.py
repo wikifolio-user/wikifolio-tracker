@@ -1377,6 +1377,7 @@ ANSICHT_ATZ = "🏖️ Altersteilzeit & Rente"
 ANSICHT_WIKI = "💹 KI_Invest_System"
 ANSICHT_EKS = "🎯 EKS-Investmentbewertung"
 ANSICHT_GLOSSAR = "📖 Begriffe"         # Fachbegriffe erklaert (glossar.py) - fuer alle sichtbar
+ANSICHT_DS = "🔒 Datenschutz"          # datenschutz.py - Datenschutzhinweis, fuer alle sichtbar
 ANSICHT_GESUNDHEIT = "❤️ Gesundheit"     # gesundheit_ui.py - Gesundheitsdaten, NUR fuer den Admin
 ANSICHT_KO = "🎯 Knock-out-Rechner"      # ko_rechner_ui.py - Index-Knock-out-Gewinnrechner, fuer alle
 ANSICHT_ETP = "📈 ETF-/ETP-Hebelrechner"  # etp_rechner_ui.py - taeglich gehebelte Produkte, fuer alle
@@ -1399,7 +1400,7 @@ ANSICHT_LINKS = {"zins": ANSICHT_ZINS, "abfindung": ANSICHT_ABFINDUNG, "rente": 
                  "durchschnittskurs": ANSICHT_DK, "pyramidenrechner": ANSICHT_PRR, "antizyklisch": ANSICHT_AZ,
                  "trading": ANSICHT_TI, "trading-analyse": ANSICHT_TA,
                  "momentum": ANSICHT_MOM, "index-systeme": ANSICHT_IDX,
-                 "bilanz": ANSICHT_BIL, "handwerk": ANSICHT_HW}
+                 "bilanz": ANSICHT_BIL, "handwerk": ANSICHT_HW, "datenschutz": ANSICHT_DS}
 PFAD_MUSTERDEPOT = "state/musterdepot.json"
 ANSICHTEN = [
     ANSICHT_DEPOT,
@@ -1444,6 +1445,7 @@ ANSICHTEN = [
     ANSICHT_IDX,                # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_BIL,                # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_HW,                 # hinten anhaengen (Kachel-Keys haengen am Index)
+    ANSICHT_DS,                 # hinten anhaengen (Kachel-Keys haengen am Index)
 ]
 ANSICHT_KURZ = {
     ANSICHT_DEPOT: "🏠 Depot",
@@ -1532,6 +1534,7 @@ NAV_NAMEN = {
     ANSICHT_IDX: "🧭 Index-Systeme",
     ANSICHT_BIL: "📑 Bilanzauswertung",
     ANSICHT_HW: "🔧 Handwerksbewertung",
+    ANSICHT_DS: "🔒 Datenschutz",
     ANSICHT_BENUTZER: "👥 Benutzer",
 }
 # Ausfuehrlicher Titel in der Kopfleiste (dort ist mehr Platz als auf der Kachel)
@@ -1564,7 +1567,7 @@ NAV_ZEILEN = [
     ("Geschäftsideen", [ANSICHT_EKS, ANSICHT_YT, ANSICHT_BIL, ANSICHT_HW]),      # eigene Gruppe - weitere Werkzeuge fuer Geschaeftsideen hier anhaengen
     ("Rechner", [ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_ATZ, ANSICHT_KO, ANSICHT_ETP, ANSICHT_DK, ANSICHT_PRR]),
     ("Gesundheit", [ANSICHT_GESUNDHEIT]),
-    ("Hilfe", [ANSICHT_GLOSSAR]),
+    ("Hilfe", [ANSICHT_GLOSSAR, ANSICHT_DS]),
     ("Verwaltung", [ANSICHT_BENUTZER]),
 ]
 # Ansichten ohne Depot-/Kursdaten: dort wird gar nichts vom Depot geladen
@@ -1573,7 +1576,7 @@ LEICHTE_ANSICHTEN = {ANSICHT_ANALYSE_DEPOT, "💼 Portfolio-Planer", ANSICHT_BUI
                      ANSICHT_BENUTZER, ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR,
                      ANSICHT_GESUNDHEIT, ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT,
                      ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI, ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX,
-                     ANSICHT_BIL, ANSICHT_HW}
+                     ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS}
 
 # Ansichten mit breiten Tabellen: duerfen auf grossen Monitoren breiter werden als UI.INHALT_MAX
 BREITE_ANSICHTEN = {"🏆 Watchlist Top 50", ANSICHT_WIKI, ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2, ANSICHT_BENUTZER}
@@ -1583,7 +1586,7 @@ OHNE_KURSE = {"🏆 Watchlist Top 50", ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_
               "📝 Trader-Log (Trades & Kommentare)", ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2,
               ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR, ANSICHT_GESUNDHEIT,
               ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT, ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI,
-              ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_BIL, ANSICHT_HW}
+              ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS}
 
 NAV_CSS = UI.CSS_NAV
 
@@ -2047,7 +2050,7 @@ def _sichtbar(ansicht):
     Benutzer weiter alles ausser NUR_ADMIN. Die Benutzerverwaltung nur fuer den Admin (Audit SEC-03) - auch nicht
     bei ausdruecklich deaktiviertem Login."""
     n = _nutzer()
-    if ansicht == ANSICHT_GLOSSAR:       # Begriffe: reine Erklaerungen - fuer alle
+    if ansicht in (ANSICHT_GLOSSAR, ANSICHT_DS):   # Begriffe, Datenschutzhinweis: reine Erklaerungen - fuer alle
         return True
     if ansicht in NUR_ADMIN:
         return bool(n) and n.get("rolle") == "admin"
@@ -3004,7 +3007,7 @@ def render_dashboard():
 
     if gewaehlte_ansicht == ANSICHT_BENUTZER:
         try:
-            waehlbar = alphabetisch([a for a in ANSICHTEN if a not in NUR_ADMIN and a != ANSICHT_GLOSSAR] + SCHALTER_EXTRA)
+            waehlbar = alphabetisch([a for a in ANSICHTEN if a not in NUR_ADMIN and a not in (ANSICHT_GLOSSAR, ANSICHT_DS)] + SCHALTER_EXTRA)
             def _gh_write_frisch(*args, **kwargs):
                 # nach dem Speichern den 60-s-Zwischenspeicher leeren: Sperren und
                 # Rechte wirken dann bei den anderen Benutzern beim naechsten Klick
@@ -3069,6 +3072,11 @@ def render_dashboard():
 
     if gewaehlte_ansicht == ANSICHT_GLOSSAR:
         glossar_ui.seite(st)
+        lade_fertig()
+
+    if gewaehlte_ansicht == ANSICHT_DS:
+        import datenschutz
+        datenschutz.seite(st, ueberschrift=False)
         lade_fertig()
 
     if gewaehlte_ansicht == ANSICHT_DK:
