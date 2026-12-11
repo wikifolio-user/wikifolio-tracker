@@ -4,6 +4,12 @@ import unittest
 
 import datenschutz as DS
 
+try:
+    from streamlit.testing.v1 import AppTest
+    OBERFLAECHE = True
+except ImportError:     # CI-Schritt ohne Streamlit: Oberflaechentest laeuft im Schritt test_ui_rauch
+    OBERFLAECHE = False
+
 HIER = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -72,9 +78,9 @@ def _anmeldeseite():
     login.gate(st, lambda p, d=None: d, lambda p, d=None: d, lambda *a, **k: True, None)
 
 
+@unittest.skipUnless(OBERFLAECHE, "Streamlit fehlt")
 class Anmeldeseite(unittest.TestCase):
     def test_hinweis_vor_der_anmeldung(self):
-        from streamlit.testing.v1 import AppTest
         import login
         at = AppTest.from_function(_anmeldeseite, default_timeout=60)
         at.secrets["login"] = {"admin_benutzer": "admin", "admin_passwort_hash": login.passwort_hash("test-test-1")}
