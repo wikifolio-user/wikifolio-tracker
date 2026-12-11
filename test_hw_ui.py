@@ -198,12 +198,21 @@ class Oberflaeche(unittest.TestCase):
         teil = at.session_state["hw_bewertung"]
         BW.parameter_setzen(teil, {k: {"mittel": 5, "quelle": "Test"} for k in
                                    ("basiszins", "marktrisikopraemie", "beta", "zuschlag_groesse", "zuschlag_inhaber",
-                                    "zuschlag_fungibilitaet", "steuersatz")} | {"wachstum": {"mittel": 1, "quelle": "T"}})
+                                    "zuschlag_fungibilitaet", "steuersatz", "fk_anteil", "fk_zins", "fk_laufzeit")}
+                              | {"wachstum": {"mittel": 1, "quelle": "T"}})
         teil["zahlungen"] = [{"monat": 1, "art": "Kaufpreis", "betrag": 400_000.0, "bedingung": ""}]
         for t in BU.TEILE:
             at.radio(key="hw_bw_teil").set_value(t).run()
             self.assertFalse(at.exception, t)
             self.assertFalse(at.error, t)
+        # Etappe 4c-2: Szenarien ohne Vorgaben - leeres Uebernehmen legt kein Szenario an
+        at.radio(key="hw_bw_teil").set_value("Szenarien & Schocks").run()
+        at.button(key="hw_bw_sz_ok").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        at.button(key="hw_bw_sk_ok").click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state["hw_bewertung"]["szenarien"], {})
         at.radio(key="hw_bw_teil").set_value("Parameter").run()
         [b for b in at.button if b.label == "💾 Parameter übernehmen"][0].click().run()
         self.assertFalse(at.exception)
@@ -321,6 +330,26 @@ class Oberflaeche(unittest.TestCase):
         self.assertFalse(at.exception)
         self.assertFalse(at.error)
         self.assertEqual(at.session_state["hw_akte"]["antworten"]["PRZ-01"]["wert"]["P-19"]["na"], True)
+
+    def test_beteiligungsmodelle_rundgang(self):
+        """Etappe 5a: beide Teile ohne Fehler, Empfehlung beachtet MOD-01, Speichern ohne Aenderung ist harmlos."""
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Beteiligungsmodelle").run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        tabelle = next(d.value for d in at.dataframe if "Empfehlung" in d.value.columns)
+        zeile = tabelle[tabelle["Modell"] == "Mehrheitsbeteiligung"].iloc[0]
+        self.assertEqual(zeile["Empfehlung"], "geeignet")
+        self.assertEqual(tabelle[tabelle["Modell"] == "Vollständige Übernahme"].iloc[0]["Empfehlung"],
+                         "nicht empfohlen")
+        n = len(at.session_state["hw_akte"]["audit"])
+        at.button(key="hw_bt_ok").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(len(at.session_state["hw_akte"]["audit"]), n)
+        at.radio(key="hw_bt_teil").set_value("Angaben des Verkäufers").run()
+        self.assertFalse(at.exception)
 
     def test_risiken_massnahmen_rundgang(self):
         """Etappe 4c-1: Register und Massnahmenplan ohne Fehler; Risiko anlegen, Massnahme erfuellt melden."""
