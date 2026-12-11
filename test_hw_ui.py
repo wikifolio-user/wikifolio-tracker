@@ -322,6 +322,33 @@ class Oberflaeche(unittest.TestCase):
         self.assertFalse(at.error)
         self.assertEqual(at.session_state["hw_akte"]["antworten"]["PRZ-01"]["wert"]["P-19"]["na"], True)
 
+    def test_risiken_massnahmen_rundgang(self):
+        """Etappe 4c-1: Register und Massnahmenplan ohne Fehler; Risiko anlegen, Massnahme erfuellt melden."""
+        import handwerk_risiko_ui as RU
+        at = AppTest.from_function(_app, default_timeout=60).run()
+        at.button(key="hw_demo").click().run()
+        at.selectbox(key="hw_bereich").set_value("Risiken & Maßnahmen").run()
+        for t in RU.TEILE:
+            at.radio(key="hw_ri_teil").set_value(t).run()
+            self.assertFalse(at.exception, t)
+            self.assertFalse(at.error, t)
+        at.radio(key="hw_ri_teil").set_value("Risikoregister").run()
+        [t for t in at.text_input if t.label == "Beschreibung (Pflicht)"][0].input("Neuer Wettbewerber")
+        [t for t in at.text_input if t.label == "Quelle (Pflicht)"][0].input("Beobachtung")
+        [t for t in at.text_input if t.label == "Wahrscheinlichkeit %"][0].input("25")
+        [t for t in at.text_input if t.label == "Schaden bei Eintritt €"][0].input("8000")
+        [b for b in at.button if b.label == "💾 Risiko speichern"][0].click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(len(at.session_state["hw_akte"]["risiken"]), 4)
+        at.radio(key="hw_ri_teil").set_value("Maßnahmenplan").run()
+        at.selectbox(key="hw_mn_wahl").set_value("MN-001").run()
+        at.text_input(key="hw_mn_nw").input("Schreiben Netzbetreiber vom 10.01.2027").run()
+        at.button(key="hw_mn_erf").click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.error)
+        self.assertEqual(at.session_state["hw_akte"]["massnahmen"][0]["freigabe"], "erfuellt")
+
     def test_finanzen_ohne_daten(self):
         import handwerk_finanzen_ui as FU
         at = AppTest.from_function(_app, default_timeout=60).run()

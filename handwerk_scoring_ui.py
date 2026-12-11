@@ -78,6 +78,9 @@ def _ergebnis(a, erg):
                  f"{len(RF.register(a))} im Register")])
     for d in erg["deckel"]:
         st.caption("Deckel: " + d)
+    if erg.get("existenzbedrohend"):
+        st.error("Existenzbedrohende Einzelrisiken (unabhängig vom Score): " + ", ".join(erg["existenzbedrohend"])
+                 + " – Details im Bereich Risiken & Maßnahmen.")
     if erg["kooperation"]:
         st.caption("Kooperation ohne Kapital: Bereich PRE entfällt, KOO zählt (Gewicht 5).")
     if erg["cluster"]:

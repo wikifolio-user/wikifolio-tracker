@@ -319,6 +319,31 @@ Code: [`handwerk/prozesse.py`](../../handwerk/prozesse.py), Oberfläche
 - **PRZ-04, PRZ-05, PRZ-06** bleiben manuell; die Seite zeigt dazu Software- und Lizenzkosten, nicht übertragbare
   Lizenzen (IT-05) und Systeme ohne vollständigen Export (IT-02).
 
+## Umgesetzt in Etappe 4c-1: Risikoregister und Maßnahmenplan
+
+Code: [`handwerk/risiken.py`](../../handwerk/risiken.py), Oberfläche
+[`handwerk_risiko_ui.py`](../../handwerk_risiko_ui.py) („Risiken & Maßnahmen“).
+
+- **18 Kategorien** (Vorgabe dieser Umsetzung, die Aufgabe nennt nur die Zahl; im Verbundprofil änderbar):
+  Inhaber, Führung, Personal, Kunden, Aufträge/Projekte, Gewährleistung, Lieferanten, Markt, Finanzen/Liquidität,
+  Steuern, Recht/Haftung, Zulassungen, Arbeitssicherheit/Umwelt, Anlagen/Fahrzeuge, Immobilien, IT/Daten,
+  Integration/Kultur, Reputation.
+- **Felder** laut Datenmodell; Pflicht sind Kategorie, Beschreibung, Quelle, Wahrscheinlichkeit und Schaden bei
+  Eintritt. Maximal plausibler Schaden ≥ Schaden bei Eintritt.
+- **Erwartungswert** = Wahrscheinlichkeit × Schaden bei Eintritt. **Risikoscore** = 100 − 100 × Σ Erwartungswerte
+  der nicht im Wert berücksichtigten Risiken ÷ E4 des letzten Jahres, begrenzt auf 0 … 100 (Normierung ohne
+  Quelle). Er erscheint als Teilscore und wird nicht mit dem Gesamtscore verrechnet.
+- **Existenzbedrohend:** maximal plausibler Schaden ≥ Eigenkapital des letzten Abschlusses oder Prüferurteil.
+  Solche Risiken stehen immer einzeln und rot im Bereich Risiken & Scoring – unabhängig vom Score.
+- **Maßnahmenplan:** Vorschläge aus Red Flags Klasse 2 (zwingend, vor Aufnahme), 3 (vertragliche Absicherung),
+  4 (Investition) und aus Risiken mit Gegenmaßnahme; Übernahme durch den Prüfer. Ablauf offen → erfüllt (Nachweis
+  Pflicht, Abhängigkeiten zuerst) → freigegeben (Beteiligungsmanager oder Geschäftsführung, Vier-Augen-Prinzip).
+  Jede inhaltliche Änderung hebt Erfüllung und Freigabe auf. Die Freigabe einer Maßnahme zu einer Red Flag setzt
+  diese auf „erledigt“ (mit Nachweis).
+- **Sperre:** Solange eine zwingende Maßnahme vor Aufnahme nicht freigegeben oder eine Red Flag Klasse 2 offen ist,
+  zeigt der Maßnahmenplan die Sperre; die endgültige Aufnahmeempfehlung (Etappe 5) prüft sie.
+- Die 15 Maßnahmen-Vorlagen der Aufgabe liegen nicht vor und sind nicht hinterlegt.
+
 ## 6.8 Entscheidungsstatus
 
 Die Anwendung **schlägt** einen Status vor und begründet ihn. Den Status setzen

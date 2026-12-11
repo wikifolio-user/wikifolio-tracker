@@ -8,7 +8,7 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 DATEIEN = [os.path.join("handwerk", f) for f in sorted(os.listdir(os.path.join(HIER, "handwerk"))) if f.endswith(".py")]
 DATEIEN += ["handwerk_ui.py", "handwerk_finanzen_ui.py", "handwerk_pruefung_ui.py", "handwerk_organisation_ui.py",
             "handwerk_bewertung_ui.py", "handwerk_scoring_ui.py", "handwerk_personal_ui.py", "handwerk_recht_ui.py",
-            "handwerk_strategie_ui.py", "handwerk_prozesse_ui.py",
+            "handwerk_strategie_ui.py", "handwerk_prozesse_ui.py", "handwerk_risiko_ui.py",
             "bilanz_import.py", "bilanz.py"]          # Importer, den handwerk.finanzen fuer Jahresabschluesse nutzt
 VERBOTEN = [r"\bimport requests\b", r"\burllib\b", r"\bhttpx\b", r"https?://", r"\bsocket\b", r"\baiohttp\b",
             r"anthropic|openai|mistral|gemini|groq", r"notify_app_error", r"github_store|gh_write", r"\bki_anbieter\b"]
