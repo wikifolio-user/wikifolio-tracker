@@ -220,6 +220,26 @@ class SeitErstellung(unittest.TestCase):
         self.assertEqual(A.seit_erstellung(a, a[0][0], "x"), {})
         self.assertIsNone(A.seit_erstellung(a, a[-1][0] - datetime.timedelta(days=100))["pa"])
 
+    def test_1_jahr_und_sharpe_aus_erstellung(self):
+        import random
+        rnd = random.Random(11)                                 # Boersenkurse erst seit gut 3 Monaten
+        a = reihe_aus([0.0016 + rnd.gauss(0, 0.015) for _ in range(70)], start=180.0)
+        k = A.kennzahlen(a)
+        e = A.seit_erstellung(a, a[0][0] - datetime.timedelta(days=480))
+        self.assertIsNotNone(e["perf_1j"])
+        self.assertGreater(e["perf_1j"], 30)                    # 100 -> 180 in 16 Monaten, dann +50 % p. a.
+        m, q = A.messwerte(k, erst=e)
+        self.assertEqual((m["perf_1j"], q["perf_1j"]), (e["perf_1j"], A.ERSTELLUNG))
+        self.assertEqual(q["sharpe"], A.ERSTELLUNG)
+        self.assertGreater(m["sharpe"], 1)
+        bew = A.bewerten(k, prog=A.prognose(k, a, e), erst=e)
+        rend = {x["schluessel"]: x for x in bew["kriterien"]}
+        self.assertEqual(rend["rendite_pa"]["quelle"], A.ERSTELLUNG)
+        self.assertEqual(rend["perf_1j"]["quelle"], A.ERSTELLUNG)
+        self.assertEqual(rend["sharpe"]["quelle"], A.ERSTELLUNG)
+        # Ohne Luecke bis zur Kursreihe bzw. bei langer Reihe keine Schaetzung
+        self.assertIsNone(A.seit_erstellung(a, a[0][0] - datetime.timedelta(days=100))["perf_1j"])
+
     def test_messwerte_nutzen_erstellung(self):
         a = gleichmaessig(80, 0.5, start=180.0)
         k = A.kennzahlen(a)
@@ -278,7 +298,7 @@ class Prognose(unittest.TestCase):
         vola = next(x for x in mit["kriterien"] if x["schluessel"] == "vola")
         self.assertEqual(vola["quelle"], A.IST)                     # Gemessenes bleibt
         mdd = next(x for x in mit["kriterien"] if x["schluessel"] == "maxdd")
-        self.assertLessEqual(mdd["wert"], k["maxdd"])               # unter 1 Jahr: der schlechtere Wert
+        self.assertEqual((mdd["wert"], mdd["quelle"]), (k["maxdd"], A.IST))   # Gemessenes geht vor
         self.assertTrue(any("Prognosegestützt" in h for h in mit["gesamt"]["hinweise"]))
 
 
@@ -398,7 +418,8 @@ def _ui_app():
             k *= 1 + rnd.gauss(mu, sigma)
             aus.append((t + i * 86400_000, k))
         return aus
-    daten = {"1": roh(1, 0.002, 0.02), "2": roh(2, 0.0004, 0.01), "3": roh(3, 0.003, 0.015, n=70)}
+    daten = {"1": roh(1, 0.002, 0.02), "2": roh(2, 0.0004, 0.01), "3": roh(3, 0.003, 0.015, n=70),
+             "4": roh(4, 0.003, 0.015, n=70)}
 
     def historie(iid):
         if iid not in daten:
@@ -410,7 +431,9 @@ def _ui_app():
                            "aktualisiere": None, "pfad": "x", "speichern": False,
                            "vergleiche": {"Mein wikifolio": "2", "Fehlt": "9"},
                            "indizes": {"Welt (X)": "2", "Ohne Kurse (Y)": "9"},
-                           "auflegung": lambda iid: {"datum": "2022-06-01", "kurs": 100.0} if iid == "3" else None})
+                           "auflegung": lambda iid: {"datum": "2022-06-01", "kurs": 100.0} if iid == "3" else None,
+                           "auflegung_speichern": lambda iid, d, k: st.session_state.__setitem__(
+                               "test_gemerkt", (iid, str(d), k)) or True})
 
 
 @unittest.skipUnless(OBERFLAECHE, "Streamlit fehlt")
@@ -459,6 +482,21 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("Vorsprung zu großen Indizes", html)
         self.assertTrue(any("Noch ohne Kurse: Ohne Kurse (Y)" in c.value for c in at.caption))
         self.assertIn("Kursprognose", " ".join(str(c.proto) for c in at.get("plotly_chart")))
+
+    def test_ohne_erstellungsdatum_hinweis_und_merken(self):
+        import datetime as dt
+        at = AppTest.from_function(_ui_app, default_timeout=90)
+        at.session_state["ac_anlage"] = {"instrument_id": "4", "name": "Ohne-Datum", "wkn": "LS9OHN",
+                                         "isin": "", "kategorie": "wikifolio"}
+        at.run()
+        self.assertFalse(at.exception, at.exception)
+        self.assertTrue(any("Erstellungsdatum fehlt" in w.value for w in at.warning))
+        at.date_input(key="ac_ed_4").set_value(dt.date(2022, 1, 3)).run()
+        self.assertFalse(any("Erstellungsdatum fehlt" in w.value for w in at.warning))
+        html = " ".join(m.value for m in at.markdown)
+        self.assertIn("seit Erstellung", html)
+        at.button(key="ac_merken_4").click().run()
+        self.assertEqual(at.session_state["test_gemerkt"], ("4", "2022-01-03", 100.0))
 
     def test_fehlende_kurse(self):
         at = self._lauf()

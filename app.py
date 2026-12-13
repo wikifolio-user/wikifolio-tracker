@@ -3180,7 +3180,9 @@ def render_dashboard():
                                    "speichern": GH_STATE_READY, "vergleiche": _vgl,
                                    "indizes": {n: i for n, i in (getattr(config, "BENCHMARKS", None) or {}).items()
                                                if n.split(" (")[0] in ("MSCI World", "S&P 500", "Nasdaq-100", "DAX")},
-                                   "auflegung": lambda iid: lade_auflegungen().get(str(iid))})
+                                   "auflegung": lambda iid: lade_auflegungen().get(str(iid)),
+                                   "auflegung_speichern": lambda iid, d, k: speichere_auflegung(iid, d, k)
+                                   if GH_STATE_READY else False})
         except Exception as e:
             st.error(f"⚠️ Fehler im Anlage-Check: {e}")
             notify_app_error("Tab-AnlageCheck", e)
