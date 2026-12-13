@@ -3178,6 +3178,8 @@ def render_dashboard():
             anlage_check_ui.seite({"suche": suche_instrument, "historie": lade_rohhistorie, "lesen": gh_read,
                                    "aktualisiere": gh_aktualisiere, "pfad": upfad("state/anlage_check.json"),
                                    "speichern": GH_STATE_READY, "vergleiche": _vgl,
+                                   "indizes": {n: i for n, i in (getattr(config, "BENCHMARKS", None) or {}).items()
+                                               if n.split(" (")[0] in ("MSCI World", "S&P 500", "Nasdaq-100", "DAX")},
                                    "auflegung": lambda iid: lade_auflegungen().get(str(iid))})
         except Exception as e:
             st.error(f"⚠️ Fehler im Anlage-Check: {e}")

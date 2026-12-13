@@ -145,16 +145,32 @@ def _datum(x):
         return None
 
 
-def auswerten(reihe, erstellung=None, startindex=None, basis=None):
-    """Alles, was die Seite und "Alle neu bewerten" brauchen: -> (k, erst, prog, v, zeilen, bew)."""
+def auswerten(reihe, erstellung=None, startindex=None, basis=None, indizes=None):
+    """Alles, was die Seite und "Alle neu bewerten" brauchen: -> (k, erst, prog, v, zeilen, bew, ix)."""
     k = A.kennzahlen(reihe)
     if not k:
-        return {}, {}, {}, {}, [], A.bewerten({})
+        return {}, {}, {}, {}, [], A.bewerten({}), {}
     erst = A.seit_erstellung(reihe, erstellung, startindex) if erstellung and startindex else {}
     prog = A.prognose(k, reihe, erst)
     v = A.vergleich(reihe, basis) if basis else {}
     zeilen = A.beimischung(reihe, basis) if basis else []
-    return k, erst, prog, v, zeilen, A.bewerten(k, v, zeilen, prog, erst)
+    ix = A.index_vergleich(reihe, indizes, erst) if indizes else {}
+    return k, erst, prog, v, zeilen, A.bewerten(k, v, zeilen, prog, erst, ix), ix
+
+
+def _indizes_laden(h, ohne=None):
+    """Kursreihen der grossen Indizes -> ({Name: Reihe}, [Namen ohne Kurse]). ohne: instrument_id der Anlage
+    selbst (prueft man z. B. den MSCI-World-ETF, wird er nicht mit sich selbst verglichen)."""
+    reihen, fehlt = {}, []
+    for name, iid in (h.get("indizes") or {}).items():
+        if ohne is not None and str(iid) == str(ohne):
+            continue
+        r, f = _reihe(h, iid)
+        if f or not r:
+            fehlt.append(name)
+        else:
+            reihen[name] = r
+    return reihen, fehlt
 
 
 # ------------------------------------------------------------------------------------------ Auswahl
@@ -415,6 +431,46 @@ def _vergleich_block(v, zeilen, basis_name):
             "Sharpe": _de(z["sharpe"], 2)} for z in zeilen]), hide_index=True, width="stretch")
 
 
+def _index_block(ix, name, fehlt):
+    if not ix:
+        st.info("Kein Indexvergleich möglich – zu wenig gemeinsame Kurse"
+                + (f" (noch ohne Kurse: {', '.join(fehlt)})." if fehlt else "."))
+        return
+    gesamt = A._index_ampel(ix["vorsprung"])
+    karten = [_karte("Gesamt", f"schlägt {ix['geschlagen']} von {ix['anzahl']}",
+                     f"Ø Vorsprung {_pz(ix['vorsprung'], 1, True, ' Pp.')}", gesamt)]
+    for z in ix["zeilen"]:
+        if z["basis"].startswith("seit Erstellung"):
+            detail = f"{z['basis']}: Anlage {_pz(z['anlage_erst'], 1, True)} · Index {_pz(z['index_erst'], 1, True)}"
+        else:
+            detail = f"{z['von']:%d.%m.%y}–{z['bis']:%d.%m.%y}: Anlage {_pz(z['perf_anlage'], 1, True)} · " \
+                     f"Index {_pz(z['perf_index'], 1, True)}"
+        karten.append(_karte(z["name"].split(" (")[0], _pz(z["vorsprung"], 1, True, " Pp."), detail, z["ampel"]))
+    _raster(karten)
+    fig = go.Figure([go.Scatter(x=[d for d, _ in ix["anlage"]], y=[x for _, x in ix["anlage"]], name=name,
+                                mode="lines", line=dict(width=3))]
+                    + [go.Scatter(x=[d for d, _ in z["kurve"]], y=[x for _, x in z["kurve"]],
+                                  name=z["name"].split(" (")[0], mode="lines", line=dict(width=1.5))
+                       for z in ix["zeilen"] if z["kurve"]])
+    fig.update_layout(title=f"Wertentwicklung ab {ix['start']:%d.%m.%Y} (Start = 100)", height=380,
+                      margin=dict(l=10, r=10, t=50, b=10), legend=dict(orientation="h", y=-0.15))
+    st.plotly_chart(UI.chart_stil(fig), width="stretch")
+    if ix["anlage"] and len(ix["anlage"]) > 1 and ix["anlage"][1][0] - ix["anlage"][0][0] > datetime.timedelta(days=10):
+        st.caption("Vor dem ersten Börsenkurs ist die Anlage nur als gerade Linie vom Startwert bekannt – der echte "
+                   "Verlauf dazwischen fehlt.")
+    st.markdown("**Im gemeinsamen Zeitraum der Börsenkurse**")
+    st.dataframe(pd.DataFrame([{
+        "Index": z["name"].split(" (")[0], "Anlage": _pz(z.get("perf_anlage"), 1, True),
+        "Index ": _pz(z.get("perf_index"), 1, True), "Vorsprung": _pz(z.get("vorsprung_zeitraum"), 1, True, " Pp."),
+        "Max. Verlust Anlage": _pz(z.get("maxdd_anlage")), "Max. Verlust Index": _pz(z.get("maxdd_index")),
+        "Schwankung Index": _pz(z.get("vola_index")), "Korrelation": _de(z.get("korrelation"), 2),
+        "Beta": _de(z.get("beta"), 2)} for z in ix["zeilen"]]), hide_index=True, width="stretch")
+    st.caption("Ampel je Index: 🟢 Vorsprung ab 0 Prozentpunkten, 🟡 bis −3, 🔴 darunter – seit Erstellung (p. a. ab "
+               "1 Jahr), sonst im gemeinsamen Zeitraum. Indizes über ETFs bzw. Zertifikate auf ls-tc.de, also inkl. "
+               "deren Kosten; ohne Dividenden-Feinheiten. Der Mittelwert fließt als Kriterium in die Gesamtwertung."
+               + (f" Noch ohne Kurse: {', '.join(fehlt)}." if fehlt else ""))
+
+
 def _mein_block(e, basis_name):
     if not e:
         return
@@ -460,13 +516,16 @@ def _pruefen(h):
             basis, bf = _reihe(h, basis_id)
             if bf:
                 st.caption(f"Vergleichswert: {bf}")
-    k, erst, prog, v, zeilen, bew = auswerten(reihe, ed, es, basis)
+    indizes, idx_fehlt = _indizes_laden(h, anlage["instrument_id"])
+    k, erst, prog, v, zeilen, bew, ix = auswerten(reihe, ed, es, basis, indizes)
     _gesamt(bew, anlage, k, erst, prog)
     mein = A.mein_ergebnis(reihe, kd, kk, stck, basis or None) if kd else {}
     _mein_block(mein, basis_name)
 
-    t1, t2, t3, t4, t5 = st.tabs(["🚦 Übersicht", "🔮 Prognose", "📊 Kennzahlen & Charts", "⚖️ Vergleich",
-                                  "💾 Speichern"])
+    t1, t2, t6, t3, t4, t5 = st.tabs(["🚦 Übersicht", "🔮 Prognose", "🌍 Indizes", "📊 Kennzahlen & Charts",
+                                      "⚖️ Vergleich", "💾 Speichern"])
+    with t6:
+        _index_block(ix, anlage["name"], idx_fehlt)
     with t1:
         _dashboard(bew)
         _staerken(bew)
@@ -537,12 +596,14 @@ def _alle_neu(h, d):
     vergleiche = h.get("vergleiche") or {}
     basis_id = str(next(iter(vergleiche.values()))) if vergleiche else None
     basis = _reihe(h, basis_id)[0] if basis_id else []
+    indizes, _ = _indizes_laden(h)
     neu, offen = {}, []
     for e in d["eintraege"]:
         reihe, fehler = _reihe(h, e["instrument_id"])
         b = [] if fehler or e["instrument_id"] == basis_id else basis
-        k, _erst, _prog, _v, _z, bew = auswerten(reihe if not fehler else [], _datum(e.get("erstellung")),
-                                                 e.get("startindex"), b)
+        eigene = {n: r for n, r in indizes.items() if str((h.get("indizes") or {}).get(n)) != e["instrument_id"]}
+        k, _erst, _prog, _v, _z, bew, _ix = auswerten(reihe if not fehler else [], _datum(e.get("erstellung")),
+                                                      e.get("startindex"), b, eigene)
         if not k:
             offen.append(e["name"])
             continue
@@ -580,6 +641,8 @@ def _methodik():
         f"Schwankung wie gemessen (sonst {A.ANKER_VOLA * 100:.0f} %). Daraus folgen Sharpe, Sortino, Gewinnmonate, "
         f"schlechtester Monat und – per Simulation von {A.PROGNOSE_PFADE} Jahrespfaden – der zu erwartende "
         "max. Verlust (unter 1 Jahr zählt der schlechtere aus Ist und Prognose).\n"
+        "- **Große Indizes:** Vorsprung zu MSCI World, S&P 500, Nasdaq-100 und DAX (über ETFs) – seit Erstellung, "
+        "sonst im gemeinsamen Zeitraum; der Mittelwert ist ein Kriterium im Bereich *Rendite*.\n"
         "- **Passung** nur mit Vergleichswert: Korrelation (auf **Wochenbasis**, ab "
         f"{A.MIN_WOCHEN} Wochen) und die historische Wirkung von {A.BEIMISCHUNG_REFERENZ} % Beimischung auf "
         "max. Verlust und Sharpe des Pakets.")

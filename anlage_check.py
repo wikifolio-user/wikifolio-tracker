@@ -269,6 +269,78 @@ def vergleich(reihe, basis, fenster=63):
     }
 
 
+# ------------------------------------------------------------------------------------------ grosse Indizes
+INDEX_GRUEN, INDEX_GELB = 0.0, -3.0   # Vorsprung in Prozentpunkten (p. a. ab 1 Jahr, sonst gesamt)
+
+
+def _index_ampel(vorsprung):
+    if vorsprung is None:
+        return GRAU
+    return GRUEN if vorsprung >= INDEX_GRUEN else (GELB if vorsprung >= INDEX_GELB else ROT)
+
+
+def index_vergleich(reihe, indizes, erst=None):
+    """Anlage gegen mehrere grosse Indizes {Name: Kursreihe}. Je Index:
+      - gemeinsamer Zeitraum der Boersenkurse: Rendite beider, Vorsprung, max. Verlust beider, Schwankung des
+        Index, Korrelation/Beta (Wochenbasis, wie vergleich());
+      - seit Erstellung (wenn erst gegeben und der Index so weit zurueckreicht): Rendite des Index ab dem
+        Erstellungstag - Vorsprung p. a. ab 1 Jahr, sonst gesamt.
+    Bewertet wird der Vorsprung seit Erstellung, sonst der im gemeinsamen Zeitraum.
+    -> {"zeilen": [...], "vorsprung": Mittel, "geschlagen": n, "anzahl": n, "start", "anlage": Kurve} oder {}."""
+    erst = erst or {}
+    zeilen = []
+    ende = reihe[-1][0] if reihe else None
+    for name, ir in (indizes or {}).items():
+        if not reihe or not ir:
+            continue
+        z = {"name": name}
+        tage, ka, kb = gemeinsam(reihe, ir)
+        if len(tage) >= MIN_PUNKTE:
+            v = vergleich(reihe, ir)
+            vi = _vola(kb)
+            z.update({"von": tage[0], "bis": tage[-1], "perf_anlage": _r((ka[-1] / ka[0] - 1) * 100, 1),
+                      "perf_index": _r((kb[-1] / kb[0] - 1) * 100, 1),
+                      "maxdd_anlage": _r(drawdowns(list(zip(tage, ka)))[0], 1),
+                      "maxdd_index": _r(drawdowns(list(zip(tage, kb)))[0], 1),
+                      "vola_index": _r(None if vi is None else vi * 100, 1),
+                      "korrelation": v.get("korrelation"), "beta": v.get("beta")})
+            z["vorsprung_zeitraum"] = _r(z["perf_anlage"] - z["perf_index"], 1)
+        i0 = _kurs_am(ir, erst["datum"]) if erst.get("datum") else None
+        i1 = _kurs_am(ir, ende)
+        if i0 and i1:
+            perf_i = (i1 / i0 - 1) * 100
+            z["perf_index_erst"] = _r(perf_i, 1)
+            z["pa_index_erst"] = _r(((i1 / i0) ** (365.25 / erst["tage"]) - 1) * 100, 1) \
+                if erst.get("pa") is not None else None
+            if z["pa_index_erst"] is not None:
+                z["vorsprung"], z["basis"] = _r(erst["pa"] - z["pa_index_erst"], 1), "seit Erstellung p. a."
+                z["anlage_erst"], z["index_erst"] = erst["pa"], z["pa_index_erst"]
+            else:
+                z["vorsprung"], z["basis"] = _r(erst["perf"] - perf_i, 1), "seit Erstellung"
+                z["anlage_erst"], z["index_erst"] = erst["perf"], z["perf_index_erst"]
+        elif z.get("vorsprung_zeitraum") is not None:
+            z["vorsprung"], z["basis"] = z["vorsprung_zeitraum"], "gemeinsamer Zeitraum"
+        else:
+            continue
+        z["ampel"] = _index_ampel(z["vorsprung"])
+        zeilen.append(z)
+    if not zeilen:
+        return {}
+    # Kurven fuer den Chart (Start = 100): ab Erstellung, wenn bekannt, sonst ab Beginn der Kursreihe
+    start = erst["datum"] if erst.get("datum") and all("perf_index_erst" in z for z in zeilen) else reihe[0][0]
+    if start < reihe[0][0]:
+        anlage = [(start, 100.0)] + [(d, 100.0 * k / erst["start"]) for d, k in reihe]
+    else:
+        anlage = [(d, 100.0 * k / reihe[0][1]) for d, k in reihe]
+    for z in zeilen:
+        ir = indizes[z["name"]]
+        i0 = _kurs_am(ir, start)
+        z["kurve"] = [(d, 100.0 * k / i0) for d, k in ir if start <= d <= ende] if i0 else []
+    vs = [z["vorsprung"] for z in zeilen]
+    return {"zeilen": zeilen, "vorsprung": _r(sum(vs) / len(vs), 1), "geschlagen": sum(1 for x in vs if x >= 0),
+            "anzahl": len(vs), "start": start, "anlage": anlage}
+
+
 def _mischreihe(tage, ka, kb, anteil):
     """Paket aus Basis (1-anteil) und Anlage (anteil), taeglich auf die Gewichte zurueckgesetzt."""
     w = anteil / 100.0
@@ -474,6 +546,9 @@ KRITERIEN = (
      "Grün ab +0,5 Prozentpunkte, gelb ab −1."),
     ("effekt_sharpe", "passung", f"Sharpe bei {BEIMISCHUNG_REFERENZ} % Beimischung", 0.05, -0.05, True, "",
      f"Veränderung der Sharpe Ratio des Pakets bei {BEIMISCHUNG_REFERENZ} % Anteil. Grün ab +0,05, gelb ab −0,05."),
+    ("index_vorsprung", "rendite", "Vorsprung zu großen Indizes", INDEX_GRUEN, INDEX_GELB, True, " Pp.",
+     "Mittlerer Vorsprung zu den großen Indizes (MSCI World, S&P 500, Nasdaq-100, DAX) – seit Erstellung (p. a. "
+     "ab 1 Jahr), sonst im gemeinsamen Zeitraum. Grün ab 0 Prozentpunkten (schlägt sie), gelb bis −3."),
 )
 KRITERIUM = {k[0]: k for k in KRITERIEN}
 GRENZE_GESAMT = (70, 45)     # Gesamtpunkte: gruen ab 70, gelb ab 45
@@ -499,7 +574,7 @@ def _stufe(punkte, grenzen):
 IST, ERSTELLUNG, PROGNOSE = "Ist", "seit Erstellung", "Prognose"
 
 
-def messwerte(k, v=None, b=None, prog=None, erst=None):
+def messwerte(k, v=None, b=None, prog=None, erst=None, ix=None):
     """Werte aller Kriterien aus Kennzahlen k, Vergleich v, Beimischung b, optional Prognose und Stand seit
     Erstellung -> (werte, quelle je Kriterium). Gemessene Werte gehen vor; die Prognose fuellt nur Luecken -
     beim max. Verlust zaehlt unter 1 Jahr Historie der schlechtere Wert aus Ist und Prognose."""
@@ -515,6 +590,9 @@ def messwerte(k, v=None, b=None, prog=None, erst=None):
         plausibel = k.get("perf_1j") if k.get("perf_1j") is not None else k.get("perf_gesamt")
         quelle["rendite_plausibel"] = IST
     eff = beimischung_effekt(b) if b else {}
+    m["index_vorsprung"] = (ix or {}).get("vorsprung")
+    if any(z.get("basis", "").startswith("seit Erstellung") for z in (ix or {}).get("zeilen") or []):
+        quelle["index_vorsprung"] = ERSTELLUNG
     m.update({"rendite_plausibel": plausibel, "korrelation": v.get("korrelation"),
               "effekt_maxdd": eff.get("maxdd"), "effekt_sharpe": eff.get("sharpe")})
     if prog:
@@ -528,17 +606,17 @@ def messwerte(k, v=None, b=None, prog=None, erst=None):
     return m, quelle
 
 
-def bewerten(k, v=None, b=None, prog=None, erst=None):
+def bewerten(k, v=None, b=None, prog=None, erst=None, ix=None):
     """Mehrfach-Methodik: Ampel je Kriterium, Punkte je Bereich (gruen 100 / gelb 50 / rot 0, grau zaehlt
     nicht), gewichtetes Gesamturteil mit K.-o.-Regel. -> dict mit kriterien, bereiche, gesamt."""
     if not k:
         return {"kriterien": [], "bereiche": [], "gesamt": {"ampel": GRAU, "punkte": None, "abdeckung": 0,
                                                              "vorlaeufig": True, "hinweise": ["Zu wenig Kursdaten."]}}
-    m, quelle = messwerte(k, v, b, prog, erst)
+    m, quelle = messwerte(k, v, b, prog, erst, ix)
     mit_vergleich = bool(v)
     kriterien = []
     for s, ber, titel, *_rest in KRITERIEN:
-        if ber == "passung" and not mit_vergleich:
+        if (ber == "passung" and not mit_vergleich) or (s == "index_vorsprung" and not ix):
             continue
         kriterien.append({"schluessel": s, "bereich": ber, "titel": titel, "wert": m.get(s),
                           "ampel": ampel(s, m.get(s)), "einheit": KRITERIUM[s][6], "erklaerung": KRITERIUM[s][7],

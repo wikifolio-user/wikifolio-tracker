@@ -297,6 +297,47 @@ class WochenKorrelation(unittest.TestCase):
         self.assertEqual(v["korrelation"], v["korrelation_woche"])
 
 
+class IndexVergleich(unittest.TestCase):
+    def test_gemeinsamer_zeitraum(self):
+        a = gleichmaessig(300, 0.30)
+        idx = {"Index A": gleichmaessig(300, 0.10), "Index B": gleichmaessig(300, 0.40), "Leer": []}
+        ix = A.index_vergleich(a, idx)
+        self.assertEqual(ix["anzahl"], 2)
+        self.assertEqual(ix["geschlagen"], 1)
+        za, zb = ix["zeilen"]
+        self.assertEqual(za["basis"], "gemeinsamer Zeitraum")
+        self.assertEqual(za["ampel"], A.GRUEN)
+        self.assertEqual(zb["ampel"], A.ROT)
+        self.assertGreater(za["vorsprung"], 0)
+        self.assertAlmostEqual(ix["vorsprung"], (za["vorsprung"] + zb["vorsprung"]) / 2, places=0)
+        self.assertEqual(ix["anlage"][0][1], 100.0)
+        self.assertAlmostEqual(za["kurve"][0][1], 100.0)
+
+    def test_seit_erstellung_vor_der_kursreihe(self):
+        import random
+        rnd = random.Random(4)
+        index = reihe_aus([0.0004 + rnd.gauss(0, 0.01) for _ in range(500)])     # ~2 Jahre Index
+        anlage = [p for p in reihe_aus([0.002 + rnd.gauss(0, 0.012) for _ in range(500)], start=100.0)
+                  if p[0] >= index[0][0] + datetime.timedelta(days=600)]       # Boersenkurse erst spaet
+        e = A.seit_erstellung(anlage, index[0][0] + datetime.timedelta(days=10))
+        ix = A.index_vergleich(anlage, {"Welt": index}, e)
+        z = ix["zeilen"][0]
+        self.assertEqual(z["basis"], "seit Erstellung p. a.")
+        self.assertAlmostEqual(z["vorsprung"], e["pa"] - z["pa_index_erst"], places=0)
+        self.assertEqual(ix["start"], e["datum"])
+        self.assertEqual(ix["anlage"][0], (e["datum"], 100.0))
+        bew = A.bewerten(A.kennzahlen(anlage), erst=e, ix=ix)
+        k = next(x for x in bew["kriterien"] if x["schluessel"] == "index_vorsprung")
+        self.assertEqual((k["wert"], k["quelle"]), (ix["vorsprung"], A.ERSTELLUNG))
+
+    def test_ohne_indizes_kein_kriterium(self):
+        a = gleichmaessig(100, 0.1)
+        self.assertEqual(A.index_vergleich(a, {}), {})
+        self.assertEqual(A.index_vergleich(a, {"X": gleichmaessig(10, 0.1)}), {})
+        schl = [x["schluessel"] for x in A.bewerten(A.kennzahlen(a))["kriterien"]]
+        self.assertNotIn("index_vorsprung", schl)
+
+
 class MeinErgebnis(unittest.TestCase):
     def test_gewinn_und_vorsprung(self):
         a = gleichmaessig(600, 0.20)
@@ -368,6 +409,7 @@ def _ui_app():
     anlage_check_ui.seite({"suche": lambda q: [], "historie": historie, "lesen": lambda p, d: d,
                            "aktualisiere": None, "pfad": "x", "speichern": False,
                            "vergleiche": {"Mein wikifolio": "2", "Fehlt": "9"},
+                           "indizes": {"Welt (X)": "2", "Ohne Kurse (Y)": "9"},
                            "auflegung": lambda iid: {"datum": "2022-06-01", "kurs": 100.0} if iid == "3" else None})
 
 
@@ -409,6 +451,14 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("Kursprognose", " ".join(str(c.proto) for c in at.get("plotly_chart")))
         self.assertNotIn("– %", html)
         self.assertEqual(str(at.date_input(key="ac_ed_3").value), "2022-06-01")
+
+    def test_indizes(self):
+        at = self._lauf()
+        html = " ".join(m.value for m in at.markdown)
+        self.assertIn("schlägt", html)
+        self.assertIn("Vorsprung zu großen Indizes", html)
+        self.assertTrue(any("Noch ohne Kurse: Ohne Kurse (Y)" in c.value for c in at.caption))
+        self.assertIn("Kursprognose", " ".join(str(c.proto) for c in at.get("plotly_chart")))
 
     def test_fehlende_kurse(self):
         at = self._lauf()
