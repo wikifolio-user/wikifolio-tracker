@@ -190,6 +190,7 @@ def kennzahlen(reihe):
         "maxdd": _r(mdd, 1), "dd_akt": _r(dd_akt, 1),
         "tage_unter_hoch": unter_hoch, "laengste_erholung": laengste,
         "sharpe": _r(_q(ueber, vola)), "sortino": _r(_q(ueber, abw)),
+        "abwaerts": _r(None if abw is None else abw * 100, 1),
         "calmar": _r(_q(cagr, abs(mdd) / 100 if mdd else None)),
         "gewinnmonate": _r(100.0 * sum(1 for r in mr if r > 0) / len(mr), 0) if len(mr) >= 6 else None,
         "bester_monat": _r(max(mr), 1) if len(mr) >= 6 else None,
@@ -328,10 +329,16 @@ def seit_erstellung(reihe, datum, startindex=100.0):
         return {}
     tage = (reihe[-1][0] - datum).days
     faktor = reihe[-1][1] / startindex
+    # 1 Jahr: Liegt der Tag vor 12 Monaten zwischen Erstellung und erstem Boersenkurs, wird der Stand dort
+    # geometrisch zwischen Startwert und erstem Kurs geschaetzt (gleichmaessiges Wachstum angenommen).
+    vor_1j, perf_1j = reihe[-1][0] - datetime.timedelta(days=365), None
+    if datum < vor_1j < reihe[0][0]:
+        anteil = (vor_1j - datum).days / (reihe[0][0] - datum).days
+        perf_1j = _r((reihe[-1][1] / (startindex * (reihe[0][1] / startindex) ** anteil) - 1) * 100, 1)
     return {"datum": datum, "start": startindex, "tage": tage, "jahre": _r(tage / 365.25),
             "perf": _r((faktor - 1) * 100, 1),
             "pa": _r((faktor ** (365.25 / tage) - 1) * 100, 1) if tage >= MIN_TAGE_PA else None,
-            "vor_reihe": datum < reihe[0][0]}
+            "perf_1j": perf_1j, "vor_reihe": datum < reihe[0][0]}
 
 
 # ------------------------------------------------------------------------------------------ Prognose
@@ -501,8 +508,8 @@ IST, ERSTELLUNG, PROGNOSE = "Ist", "seit Erstellung", "Prognose"
 
 def messwerte(k, v=None, b=None, prog=None, erst=None):
     """Werte aller Kriterien aus Kennzahlen k, Vergleich v, Beimischung b, optional Prognose und Stand seit
-    Erstellung -> (werte, quelle je Kriterium). Gemessene Werte gehen vor; die Prognose fuellt nur Luecken -
-    beim max. Verlust zaehlt unter 1 Jahr Historie der schlechtere Wert aus Ist und Prognose."""
+    Erstellung -> (werte, quelle je Kriterium). Gemessene Werte gehen vor; die Prognose fuellt nur Luecken
+    (auch beim max. Verlust: der gemessene zaehlt, die Prognose dafuer steht nur im Prognose-Reiter)."""
     v, b, erst = v or {}, b or [], erst or {}
     m = {s: k.get(s) for s in KRITERIUM}
     quelle = {s: IST for s in KRITERIUM}
@@ -510,6 +517,15 @@ def messwerte(k, v=None, b=None, prog=None, erst=None):
         m["rendite_pa"], quelle["rendite_pa"] = erst["pa"], ERSTELLUNG
     if erst.get("jahre") is not None and erst["jahre"] > (k.get("jahre") or 0):
         m["jahre"], quelle["jahre"] = erst["jahre"], ERSTELLUNG
+    if m.get("perf_1j") is None and erst.get("perf_1j") is not None:
+        m["perf_1j"], quelle["perf_1j"] = erst["perf_1j"], ERSTELLUNG
+    if erst.get("pa") is not None and m.get("sharpe") is None:
+        # Rendite seit Erstellung, Schwankung aus den vorhandenen Boersenkursen
+        ueber = erst["pa"] - RISIKOFREI * 100
+        if k.get("vola"):
+            m["sharpe"], quelle["sharpe"] = _r(ueber / k["vola"]), ERSTELLUNG
+        if k.get("abwaerts") and m.get("sortino") is None:
+            m["sortino"], quelle["sortino"] = _r(ueber / k["abwaerts"]), ERSTELLUNG
     plausibel, quelle["rendite_plausibel"] = m["rendite_pa"], quelle["rendite_pa"]
     if plausibel is None:
         plausibel = k.get("perf_1j") if k.get("perf_1j") is not None else k.get("perf_gesamt")
@@ -522,8 +538,6 @@ def messwerte(k, v=None, b=None, prog=None, erst=None):
             if wert is None:
                 continue
             if m.get(s) is None:
-                m[s], quelle[s] = wert, PROGNOSE
-            elif s == "maxdd" and (k.get("tage") or 0) < MIN_TAGE_PA and wert < m[s]:
                 m[s], quelle[s] = wert, PROGNOSE
     return m, quelle
 
