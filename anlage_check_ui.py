@@ -195,6 +195,7 @@ def _erstellung(h, anlage, reihe):
         except Exception:  # noqa: BLE001 - Vorbelegung ist nur Komfort
             a = {}
         d0, s0 = _datum(a.get("datum")), a.get("kurs") or s0
+    gemerkt = d0
     wiki = _ist_wikifolio(anlage)
     if not s0:
         s0 = 100.0 if wiki else 0.0
@@ -210,8 +211,23 @@ def _erstellung(h, anlage, reihe):
                             key=P + f"es_{iid}",
                             help="wikifolios starten immer bei Indexstand 100. Andere Anlagen: Kurs am Startdatum.")
         if reihe:
-            st.caption(f"Börsenkurse ab {reihe[0][0]:%d.%m.%Y}. Aus Datum und Startwert folgen Rendite und Dauer "
-                       "seit Erstellung – Schwankung und Verluste davor lassen sich daraus nicht ablesen.")
+            st.caption(f"Börsenkurse ab {reihe[0][0]:%d.%m.%Y}. Aus Datum und Startwert folgen Rendite p. a., "
+                       "Rendite 1 Jahr (geschätzt, wenn die Börsenkurse später beginnen) und Sharpe/Sortino seit "
+                       "Erstellung – Verluste vor dem Börsenstart lassen sich daraus nicht ablesen.")
+        if d and s > 0 and d != gemerkt and h.get("auflegung_speichern"):
+            if st.button("📌 Erstellungsdatum für die App merken", key=P + f"merken_{iid}",
+                         help="Wird dann hier und in den Prognosen der App automatisch vorbelegt."):
+                try:
+                    ok = h["auflegung_speichern"](iid, d, s)
+                except Exception:  # noqa: BLE001 - Speicher nicht erreichbar
+                    ok = False
+                (st.success if ok else st.error)("Gemerkt." if ok else "Merken fehlgeschlagen.")
+    if wiki and reihe and not d and reihe[0][0] - datetime.timedelta(days=60) > \
+            (reihe[-1][0] - datetime.timedelta(days=365)):
+        st.warning("📅 **Erstellungsdatum fehlt.** Die Börsenkurse reichen nur bis "
+                   f"{reihe[0][0]:%d.%m.%Y} zurück – Rendite p. a. und 1 Jahr kommen deshalb nur aus der gedämpften "
+                   "Prognose und liegen meist weit unter der echten Entwicklung. Datum oben unter "
+                   "**Stand seit Erstellung** eintragen (steht auf der wikifolio-Seite).")
     return (d, s) if d and s > 0 else (None, None)
 
 
@@ -276,7 +292,9 @@ def _dashboard(bew):
         zeilen = []
         for x in (x for x in bew["kriterien"] if x["bereich"] == b["bereich"]):
             herkunft = {A.PROGNOSE: "Wert aus der Modell-Prognose (Historie zu kurz für eine Messung).",
-                        A.ERSTELLUNG: "Wert aus dem Stand seit Erstellung."}.get(x["quelle"], "Gemessen.")
+                        A.ERSTELLUNG: "Wert aus dem Stand seit Erstellung (ab Startwert; 1 Jahr geschätzt, "
+                                      "wenn die Börsenkurse später beginnen; Sharpe/Sortino mit der Schwankung "
+                                      "der vorhandenen Börsenkurse)."}.get(x["quelle"], "Gemessen.")
             zeilen.append(
                 f'<details><summary><span>{A.SYMBOL[x["ampel"]]}</span><span class="n">{_e(x["titel"])}</span>'
                 f'{_tag(x["quelle"])}<span class="v">{_e(_wert(x))}</span></summary>'
