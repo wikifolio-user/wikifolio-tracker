@@ -179,7 +179,7 @@ class Methodik(unittest.TestCase):
         self.assertEqual(jahre["ampel"], A.ROT)
 
     def test_rendite_nachhaltigkeit(self):
-        self.assertEqual(A.messwerte({"rendite_pa": None, "perf_1j": 70})["rendite_plausibel"], 70)
+        self.assertEqual(A.messwerte({"rendite_pa": None, "perf_1j": 70})[0]["rendite_plausibel"], 70)
         self.assertEqual(A.ampel("rendite_plausibel", 70), A.ROT)
         self.assertEqual(A.ampel("rendite_plausibel", 25), A.GRUEN)
 
@@ -202,6 +202,99 @@ class Methodik(unittest.TestCase):
     def test_deterministisch(self):
         a = gleichmaessig(700, 0.12)
         self.assertEqual(A.bewerten(A.kennzahlen(a)), A.bewerten(A.kennzahlen(a)))
+
+
+class SeitErstellung(unittest.TestCase):
+    def test_vor_der_kursreihe(self):
+        a = gleichmaessig(100, 0.3, start=150.0)          # Kursreihe beginnt erst bei 150
+        e = A.seit_erstellung(a, a[0][0] - datetime.timedelta(days=500), 100.0)
+        self.assertTrue(e["vor_reihe"])
+        self.assertAlmostEqual(e["perf"], (a[-1][1] / 100 - 1) * 100, places=1)
+        self.assertIsNotNone(e["pa"])
+        self.assertGreater(e["jahre"], 1.3)
+
+    def test_ungueltig(self):
+        a = gleichmaessig(100, 0.1)
+        self.assertEqual(A.seit_erstellung(a, None), {})
+        self.assertEqual(A.seit_erstellung(a, a[-1][0]), {})
+        self.assertEqual(A.seit_erstellung(a, a[0][0], "x"), {})
+        self.assertIsNone(A.seit_erstellung(a, a[-1][0] - datetime.timedelta(days=100))["pa"])
+
+    def test_messwerte_nutzen_erstellung(self):
+        a = gleichmaessig(80, 0.5, start=180.0)
+        k = A.kennzahlen(a)
+        e = A.seit_erstellung(a, a[0][0] - datetime.timedelta(days=500))
+        m, q = A.messwerte(k, erst=e)
+        self.assertEqual(m["rendite_pa"], e["pa"])
+        self.assertEqual(q["rendite_pa"], A.ERSTELLUNG)
+        self.assertEqual(m["jahre"], e["jahre"])
+
+
+class Prognose(unittest.TestCase):
+    def test_daempfung_richtung_anker(self):
+        import random
+        rnd = random.Random(7)
+        a = reihe_aus([rnd.gauss(0.004, 0.01) for _ in range(80)])
+        k = A.kennzahlen(a)
+        pr = A.prognose(k, a)
+        self.assertLess(pr["rendite_pa"], pr["eigen_pa"])           # kurzer Hoehenflug wird gedaempft
+        self.assertGreater(pr["rendite_pa"], A.ANKER * 100)
+        self.assertLess(pr["gewicht"], 15)                          # ~0,3 J. -> Gewicht ~9 %
+        h1 = pr["horizonte"][0]
+        self.assertLess(h1["p10"], h1["median"])
+        self.assertLess(h1["median"], h1["p90"])
+        self.assertLess(pr["maxdd_p10"], pr["maxdd_median"])
+        self.assertLess(pr["maxdd_median"], 0)
+        self.assertEqual(len(pr["pfad"]), 37)
+
+    def test_deterministisch(self):
+        a = gleichmaessig(100, 0.2)
+        k = A.kennzahlen(a)
+        self.assertEqual(A.prognose(k, a), A.prognose(k, a))
+
+    def test_mehr_historie_mehr_gewicht(self):
+        a = gleichmaessig(100, 0.4, start=200.0)
+        k = A.kennzahlen(a)
+        kurz = A.prognose(k, a)
+        e = A.seit_erstellung(a, a[0][0] - datetime.timedelta(days=700))
+        lang = A.prognose(k, a, e)
+        self.assertEqual(lang["basis"], "seit Erstellung")
+        self.assertGreater(lang["gewicht"], kurz["gewicht"])
+
+    def test_zu_wenig(self):
+        self.assertEqual(A.prognose({}, []), {})
+
+    def test_fuellt_luecken_und_markiert(self):
+        import random
+        rnd = random.Random(8)
+        a = reihe_aus([rnd.gauss(0.001, 0.02) for _ in range(80)])
+        k = A.kennzahlen(a)
+        ohne = A.bewerten(k)
+        mit = A.bewerten(k, prog=A.prognose(k, a))
+        self.assertGreater(mit["gesamt"]["abdeckung"], ohne["gesamt"]["abdeckung"])
+        self.assertGreater(mit["gesamt"]["prognose"], 3)
+        sharpe = next(x for x in mit["kriterien"] if x["schluessel"] == "sharpe")
+        self.assertEqual(sharpe["quelle"], A.PROGNOSE)
+        vola = next(x for x in mit["kriterien"] if x["schluessel"] == "vola")
+        self.assertEqual(vola["quelle"], A.IST)                     # Gemessenes bleibt
+        mdd = next(x for x in mit["kriterien"] if x["schluessel"] == "maxdd")
+        self.assertLessEqual(mdd["wert"], k["maxdd"])               # unter 1 Jahr: der schlechtere Wert
+        self.assertTrue(any("Prognosegestützt" in h for h in mit["gesamt"]["hinweise"]))
+
+
+class WochenKorrelation(unittest.TestCase):
+    def test_zeitversatz_taeglich_null_woechentlich_hoch(self):
+        # Anlage folgt dem Vergleich mit einem Tag Versatz: taeglich kaum Gleichlauf, woechentlich deutlich
+        import random
+        rnd = random.Random(9)
+        r = [rnd.gauss(0, 0.01) for _ in range(400)]
+        basis = reihe_aus(r)
+        anlage = reihe_aus([0.0] + r[:-1])
+        v = A.vergleich(anlage, basis)
+        self.assertLess(abs(v["korrelation_tag"]), 0.2)
+        self.assertGreater(v["korrelation_woche"], 0.6)
+        self.assertEqual(v["korrelation_basis"], "Wochen")
+        self.assertEqual(v["korrelation"], v["korrelation_woche"])
 
 
 class MeinErgebnis(unittest.TestCase):
@@ -264,7 +357,7 @@ def _ui_app():
             k *= 1 + rnd.gauss(mu, sigma)
             aus.append((t + i * 86400_000, k))
         return aus
-    daten = {"1": roh(1, 0.002, 0.02), "2": roh(2, 0.0004, 0.01)}
+    daten = {"1": roh(1, 0.002, 0.02), "2": roh(2, 0.0004, 0.01), "3": roh(3, 0.003, 0.015, n=70)}
 
     def historie(iid):
         if iid not in daten:
@@ -274,7 +367,8 @@ def _ui_app():
                                               "isin": "", "kategorie": "wikifolio"})
     anlage_check_ui.seite({"suche": lambda q: [], "historie": historie, "lesen": lambda p, d: d,
                            "aktualisiere": None, "pfad": "x", "speichern": False,
-                           "vergleiche": {"Mein wikifolio": "2", "Fehlt": "9"}})
+                           "vergleiche": {"Mein wikifolio": "2", "Fehlt": "9"},
+                           "auflegung": lambda iid: {"datum": "2022-06-01", "kurs": 100.0} if iid == "3" else None})
 
 
 @unittest.skipUnless(OBERFLAECHE, "Streamlit fehlt")
@@ -301,6 +395,20 @@ class Oberflaeche(unittest.TestCase):
         self.assertFalse(at.exception)
         self.assertIn("Gespeichert.", [s.value for s in at.success])
         self.assertEqual(len(at.session_state["ac_liste_lokal"]["eintraege"]), 1)
+
+    def test_kurze_historie_prognose_und_erstellung(self):
+        at = AppTest.from_function(_ui_app, default_timeout=90)
+        at.session_state["ac_anlage"] = {"instrument_id": "3", "name": "Neu-wikifolio", "wkn": "LS9NEU",
+                                         "isin": "", "kategorie": "wikifolio"}
+        at.run()
+        self.assertFalse(at.exception, at.exception)
+        html = " ".join(m.value for m in at.markdown)
+        self.assertIn("ac-dash", html)
+        self.assertIn("ac-tag", html)                         # Prognose-/Erstellungs-Marken im Dashboard
+        self.assertIn("Seit Erstellung", html)                # vorbelegt aus h["auflegung"]
+        self.assertIn("Kursprognose", " ".join(str(c.proto) for c in at.get("plotly_chart")))
+        self.assertNotIn("– %", html)
+        self.assertEqual(str(at.date_input(key="ac_ed_3").value), "2022-06-01")
 
     def test_fehlende_kurse(self):
         at = self._lauf()
