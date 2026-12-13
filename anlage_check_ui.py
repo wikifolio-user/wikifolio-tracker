@@ -263,7 +263,7 @@ def _einstieg(anlage):
 
 
 # ------------------------------------------------------------------------------------------ Ergebnis
-def _gesamt(bew, anlage, k, erst, prog):
+def _gesamt(bew, anlage, k, erst, prog, ix=None):
     g = bew["gesamt"]
     pkt = "–" if g["punkte"] is None else f"{g['punkte']:.0f} / 100 Punkte"
     hinw = "<br>".join(_e(x) for x in g["hinweise"])
@@ -293,6 +293,9 @@ def _gesamt(bew, anlage, k, erst, prog):
         karten.append(_karte("Prognose p. a.", _pz(prog["rendite_pa"], 1, True),
                              f"Spanne 1 J.: {_pz(prog['horizonte'][0]['p10'], 0, True)} bis "
                              f"{_pz(prog['horizonte'][0]['p90'], 0, True)}"))
+    if ix:
+        karten.append(_karte("Vs. große Indizes", f"schlägt {ix['geschlagen']} von {ix['anzahl']}",
+                             f"Ø Vorsprung {_pz(ix['vorsprung'], 1, True, ' Pp.')}", A._index_ampel(ix["vorsprung"])))
     karten.append(_karte("Schwankung p. a.", _pz(k["vola"]), "gemessen"))
     karten.append(_karte("Max. Verlust", _pz(k["maxdd"]), "bisher" + (
         f" · Prognose 1 J.: {_pz(prog['maxdd_median'], 0)}" if prog else "")))
@@ -457,6 +460,21 @@ def _vergleich_block(v, zeilen, basis_name):
             "Sharpe": _de(z["sharpe"], 2)} for z in zeilen]), hide_index=True, width="stretch")
 
 
+def _index_streifen(ix):
+    """Kurzfassung des Indexvergleichs fuer die Uebersicht: je Index Vorsprung mit Ampel."""
+    if not ix:
+        return
+    basis = ix["zeilen"][0]["basis"]
+    st.markdown(f"**🌍 Im Vergleich zu den großen Indizes** · schlägt {ix['geschlagen']} von {ix['anzahl']} "
+                f"<span class='ac-legende'>({_e(basis)}; Details im Reiter 🌍 Indizes)</span>",
+                unsafe_allow_html=True)
+    _raster(_karte(z["name"].split(" (")[0], _pz(z["vorsprung"], 1, True, " Pp."),
+                   (f"Anlage {_pz(z['anlage_erst'], 1, True)} · Index {_pz(z['index_erst'], 1, True)}"
+                    if "anlage_erst" in z else
+                    f"Anlage {_pz(z.get('perf_anlage'), 1, True)} · Index {_pz(z.get('perf_index'), 1, True)}"),
+                   z["ampel"]) for z in ix["zeilen"])
+
+
 def _index_block(ix, name, fehlt):
     if not ix:
         st.info("Kein Indexvergleich möglich – zu wenig gemeinsame Kurse"
@@ -544,7 +562,7 @@ def _pruefen(h):
                 st.caption(f"Vergleichswert: {bf}")
     indizes, idx_fehlt = _indizes_laden(h, anlage["instrument_id"])
     k, erst, prog, v, zeilen, bew, ix = auswerten(reihe, ed, es, basis, indizes)
-    _gesamt(bew, anlage, k, erst, prog)
+    _gesamt(bew, anlage, k, erst, prog, ix)
     mein = A.mein_ergebnis(reihe, kd, kk, stck, basis or None) if kd else {}
     _mein_block(mein, basis_name)
 
@@ -553,6 +571,7 @@ def _pruefen(h):
     with t6:
         _index_block(ix, anlage["name"], idx_fehlt)
     with t1:
+        _index_streifen(ix)
         _dashboard(bew, k)
         _staerken(bew)
     with t2:

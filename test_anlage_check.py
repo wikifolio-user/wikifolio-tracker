@@ -510,6 +510,8 @@ class Oberflaeche(unittest.TestCase):
         html = " ".join(m.value for m in at.markdown)
         self.assertIn("schlägt", html)
         self.assertIn("Vorsprung zu großen Indizes", html)
+        self.assertIn("Im Vergleich zu den großen Indizes", html)
+        self.assertIn("Vs. große Indizes", html)
         self.assertTrue(any("Noch ohne Kurse: Ohne Kurse (Y)" in c.value for c in at.caption))
         self.assertIn("Kursprognose", " ".join(str(c.proto) for c in at.get("plotly_chart")))
 
