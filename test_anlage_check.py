@@ -298,7 +298,7 @@ class Prognose(unittest.TestCase):
         vola = next(x for x in mit["kriterien"] if x["schluessel"] == "vola")
         self.assertEqual(vola["quelle"], A.IST)                     # Gemessenes bleibt
         mdd = next(x for x in mit["kriterien"] if x["schluessel"] == "maxdd")
-        self.assertLessEqual(mdd["wert"], k["maxdd"])               # unter 1 Jahr: der schlechtere Wert
+        self.assertEqual((mdd["wert"], mdd["quelle"]), (k["maxdd"], A.IST))   # Gemessenes geht vor
         self.assertTrue(any("Prognosegestützt" in h for h in mit["gesamt"]["hinweise"]))
 
 

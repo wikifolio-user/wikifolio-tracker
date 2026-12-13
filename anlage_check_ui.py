@@ -282,7 +282,7 @@ def _gesamt(bew, anlage, k, erst, prog):
     _raster(karten)
 
 
-def _dashboard(bew):
+def _dashboard(bew, k=None):
     """Je Bereich eine Karte mit seinen Kriterien als kompakte Zeilen; Antippen zeigt Grenzen und Erklärung."""
     st.markdown(f'<div class="ac-legende">Antippen für Grenzen und Erklärung · {_tag(A.PROGNOSE)} = aus der '
                 f'Modell-Prognose · {_tag(A.ERSTELLUNG)} = aus dem Stand seit Erstellung · ⚪ = nicht bewertbar'
@@ -295,6 +295,9 @@ def _dashboard(bew):
                         A.ERSTELLUNG: "Wert aus dem Stand seit Erstellung (ab Startwert; 1 Jahr geschätzt, "
                                       "wenn die Börsenkurse später beginnen; Sharpe/Sortino mit der Schwankung "
                                       "der vorhandenen Börsenkurse)."}.get(x["quelle"], "Gemessen.")
+            if x["schluessel"] == "maxdd" and x["quelle"] == A.IST and k and (k.get("tage") or 0) < A.MIN_TAGE_PA:
+                herkunft = (f"Gemessen seit Börsenstart ({k['tage']} Tage) – kurze Zeit, daher eher zu niedrig. "
+                            "Die Modell-Schätzung für 1 Jahr steht im Reiter 🔮 Prognose.")
             zeilen.append(
                 f'<details><summary><span>{A.SYMBOL[x["ampel"]]}</span><span class="n">{_e(x["titel"])}</span>'
                 f'{_tag(x["quelle"])}<span class="v">{_e(_wert(x))}</span></summary>'
@@ -486,7 +489,7 @@ def _pruefen(h):
     t1, t2, t3, t4, t5 = st.tabs(["🚦 Übersicht", "🔮 Prognose", "📊 Kennzahlen & Charts", "⚖️ Vergleich",
                                   "💾 Speichern"])
     with t1:
-        _dashboard(bew)
+        _dashboard(bew, k)
         _staerken(bew)
     with t2:
         _prognose_block(prog, anlage["name"])
@@ -597,7 +600,7 @@ def _methodik():
         f"Gewicht = Jahre ÷ (Jahre + {A.GLAUBW_JAHRE:.0f}) – ein Höhenflug von wenigen Monaten zählt also wenig. "
         f"Schwankung wie gemessen (sonst {A.ANKER_VOLA * 100:.0f} %). Daraus folgen Sharpe, Sortino, Gewinnmonate, "
         f"schlechtester Monat und – per Simulation von {A.PROGNOSE_PFADE} Jahrespfaden – der zu erwartende "
-        "max. Verlust (unter 1 Jahr zählt der schlechtere aus Ist und Prognose).\n"
+        "max. Verlust (nur als Info im Prognose-Reiter – gemessene Werte gehen immer vor).\n"
         "- **Passung** nur mit Vergleichswert: Korrelation (auf **Wochenbasis**, ab "
         f"{A.MIN_WOCHEN} Wochen) und die historische Wirkung von {A.BEIMISCHUNG_REFERENZ} % Beimischung auf "
         "max. Verlust und Sharpe des Pakets.")

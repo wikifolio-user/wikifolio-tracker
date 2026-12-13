@@ -508,8 +508,8 @@ IST, ERSTELLUNG, PROGNOSE = "Ist", "seit Erstellung", "Prognose"
 
 def messwerte(k, v=None, b=None, prog=None, erst=None):
     """Werte aller Kriterien aus Kennzahlen k, Vergleich v, Beimischung b, optional Prognose und Stand seit
-    Erstellung -> (werte, quelle je Kriterium). Gemessene Werte gehen vor; die Prognose fuellt nur Luecken -
-    beim max. Verlust zaehlt unter 1 Jahr Historie der schlechtere Wert aus Ist und Prognose."""
+    Erstellung -> (werte, quelle je Kriterium). Gemessene Werte gehen vor; die Prognose fuellt nur Luecken
+    (auch beim max. Verlust: der gemessene zaehlt, die Prognose dafuer steht nur im Prognose-Reiter)."""
     v, b, erst = v or {}, b or [], erst or {}
     m = {s: k.get(s) for s in KRITERIUM}
     quelle = {s: IST for s in KRITERIUM}
@@ -538,8 +538,6 @@ def messwerte(k, v=None, b=None, prog=None, erst=None):
             if wert is None:
                 continue
             if m.get(s) is None:
-                m[s], quelle[s] = wert, PROGNOSE
-            elif s == "maxdd" and (k.get("tage") or 0) < MIN_TAGE_PA and wert < m[s]:
                 m[s], quelle[s] = wert, PROGNOSE
     return m, quelle
 
