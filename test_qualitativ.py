@@ -151,5 +151,41 @@ class Agent(unittest.TestCase):
         self.assertEqual(m["peer"]["10-K"]["Software"], {"Marke": 1.0})
 
 
+try:
+    import qualitativ_ui as QU
+except ImportError:                     # CI ohne Streamlit
+    QU = None
+
+
+@unittest.skipUnless(QU, "Streamlit fehlt")
+class KiKarte(unittest.TestCase):
+    KI_ = {"marktposition": "Marktführer", "alleinstellungsmerkmal": "CUDA <Ökosystem>",
+           "moat_typen": ["Netzwerkeffekt", "Wechselkosten"], "moat_trend": "wachsend",
+           "five_forces": {"rivalitaet": "mittel", "neue_anbieter": "niedrig", "ersatzprodukte": "mittel",
+                           "lieferantenmacht": "hoch", "kundenmacht": "mittel"},
+           "abhaengigkeiten": ["Auftragsfertiger", "Exportkontrollen"], "disruptionsrisiko": "mittel",
+           "begruendung": "Der Konzern dominiert beschleunigtes Rechnen klar. Zweiter Satz mit Details.",
+           "konfidenz": 0.8, "quelle": "KI (Gemini)", "datum": "2026-12-13"}
+
+    def test_karte(self):
+        h = QU.ki_html(self.KI_, "Gemini")
+        self.assertIn("🏆 Marktführer", h)
+        self.assertIn("80 %", h)
+        self.assertIn("Der Konzern dominiert beschleunigtes Rechnen klar.", h)   # Kernaussage
+        self.assertIn("Ganze Begründung lesen", h)
+        self.assertEqual(h.count('class="ki-chip"'), 2)
+        self.assertIn("Lieferantenmacht", h)
+        self.assertIn("↗ wachsend", h)
+        self.assertIn("&lt;Ökosystem&gt;", h)                                 # escaped
+        self.assertEqual(h.count("<li>"), 2)
+
+    def test_luecken(self):
+        self.assertEqual(QU.ki_html(None), "")
+        h = QU.ki_html({"moat_typen": ["keiner"], "konfidenz": "x"})
+        self.assertIn("kein Burggraben", h)
+        self.assertIn("0 %", h)
+        self.assertIn("keine genannt", h)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -39,6 +39,36 @@ a.ql-link, .ql-box a, .ql-q + a { color:var(--accent,#7C9CFF) !important; text-d
 a.ql-knopf { display:inline-block; padding:10px 16px; border-radius:14px; text-decoration:none !important;
   border:1px solid var(--glas-rand, rgba(255,255,255,.2)); color:var(--text,#E8ECF6) !important; font-weight:600;
   margin:4px 0 8px; }
+.ki { border:1px solid rgba(167,139,250,.35); border-radius:18px; padding:14px; margin:6px 0 10px;
+  background:linear-gradient(160deg, rgba(167,139,250,.10), rgba(255,255,255,.02) 45%); }
+.ki-kopf { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
+.ki-ring { flex:0 0 auto; width:54px; height:54px; border-radius:50%; display:grid; place-items:center;
+  background:conic-gradient(#A78BFA calc(var(--p) * 1%), rgba(127,127,127,.22) 0); }
+.ki-ring > span { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; font-size:.78rem;
+  font-weight:800; background:var(--surface-2,#191A1B); }
+.ki-pos { font-size:1.15rem; font-weight:800; line-height:1.25; }
+.ki-kern { color:var(--label,#C9CDD2); font-size:.86rem; line-height:1.45; margin-top:2px; }
+.ki-raster { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px; }
+@media (max-width: 640px) { .ki-raster { grid-template-columns:1fr; } }
+.ki-feld { background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.08); border-radius:14px;
+  padding:10px 12px; min-width:0; }
+.ki-t { font-size:.74rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase;
+  color:var(--label,#A9ACB0); margin-bottom:6px; }
+.ki-txt { font-size:.88rem; line-height:1.5; overflow-wrap:anywhere; }
+.ki-chip { display:inline-block; padding:3px 10px; border-radius:999px; margin:0 6px 6px 0; font-size:.8rem;
+  font-weight:600; background:rgba(124,156,255,.14); border:1px solid rgba(124,156,255,.35); }
+.ki-chip.aus { background:rgba(127,127,127,.12); border-color:rgba(127,127,127,.3); }
+.ki-z { display:grid; grid-template-columns:minmax(0,1fr) 92px 62px; gap:8px; align-items:center; font-size:.84rem;
+  margin:5px 0; }
+.ki-z2 { display:flex; justify-content:space-between; gap:8px; font-size:.84rem; margin:5px 0; }
+.ki-m { display:flex; gap:3px; } .ki-m i { flex:1; height:8px; border-radius:3px; background:rgba(127,127,127,.22); }
+.ki-w { text-align:right; font-weight:700; font-size:.78rem; }
+.ki-l { list-style:none; margin:0; padding:0; } .ki-l li { font-size:.86rem; line-height:1.45; padding:4px 0 4px 22px;
+  position:relative; border-top:1px solid rgba(255,255,255,.06); } .ki-l li:first-child { border-top:0; }
+.ki-l li::before { content:"⚠️"; position:absolute; left:0; font-size:.75rem; top:6px; }
+.ki details { margin-top:10px; } .ki summary { cursor:pointer; font-size:.84rem; font-weight:700;
+  color:var(--accent,#7C9CFF); }
+.ki-fuss { color:var(--label,#A9ACB0); font-size:.74rem; margin-top:8px; }
 </style>
 """
 
@@ -90,21 +120,104 @@ document.getElementById("k").addEventListener("click", async () => {{
 </script>""", height=90)
 
 
+STUFE = {"niedrig": 1, "mittel": 2, "hoch": 3}
+STUFE_FARBE = {1: "#34D399", 2: "#FACC15", 3: "#F87171"}      # wenig Druck / Risiko = gut fuer das Unternehmen
+FORCES = (("rivalitaet", "Rivalität"), ("neue_anbieter", "Neue Anbieter"), ("ersatzprodukte", "Ersatzprodukte"),
+          ("lieferantenmacht", "Lieferantenmacht"), ("kundenmacht", "Kundenmacht"))
+TREND = {"wachsend": ("↗ wachsend", "#34D399"), "stabil": ("→ stabil", "#FACC15"),
+         "schrumpfend": ("↘ schrumpfend", "#F87171")}
+
+
+def _symbol_position(text):
+    t = str(text or "").lower()
+    for wort, s in (("führer", "🏆"), ("fuehrer", "🏆"), ("herausforder", "🚀"), ("nische", "🎯"),
+                    ("verfolger", "🏃"), ("schwach", "📉")):
+        if wort in t:
+            return s
+    return "📍"
+
+
+def _meter(stufe_text):
+    """3-stufige Anzeige (niedrig/mittel/hoch) -> (html der Balken, html des Worts)."""
+    n = STUFE.get(str(stufe_text or "").lower())
+    f = STUFE_FARBE.get(n, "#94A3B8")
+    balken = "".join(f'<i style="background:{f}"></i>' if n and i < n else "<i></i>" for i in range(3))
+    return f'<div class="ki-m">{balken}</div>', f'<span class="ki-w" style="color:{f}">{_e(stufe_text or "–")}</span>'
+
+
+ABKUERZUNGEN = {"mrd", "mio", "tsd", "bzw", "ca", "nr", "inkl", "insb", "z.b", "u.a", "usw", "evtl", "vgl", "dr",
+                "st", "co", "inc", "corp", "ltd"}
+
+
+def _kernsatz(text, max_zeichen=220):
+    """Erster Satz der Begruendung als Kernaussage."""
+    t = str(text or "").strip()
+    satz = t
+    for m in re.finditer(r"[.!?](?=\s+[A-ZÄÖÜ]|$)", t):
+        wort = t[:m.start()].rsplit(" ", 1)[-1].lower()
+        if m.end() >= 40 and wort not in ABKUERZUNGEN:
+            satz = t[:m.end()]
+            break
+    return satz if len(satz) <= max_zeichen else satz[:max_zeichen].rsplit(" ", 1)[0] + " …"
+
+
+def ki_html(ki, titel=""):
+    """KI-Einschaetzung als Karte: Kopf (Marktposition, Kernaussage, Konfidenz-Ring), dann Felder fuer
+    Alleinstellung, Burggraben (Typen, Trend, Disruptionsrisiko), Wettbewerbsdruck (Five Forces als Ampel-Balken)
+    und Abhaengigkeiten; die volle Begruendung zum Aufklappen. -> html (leer ohne ki)."""
+    if not ki:
+        return ""
+    try:
+        konf = max(0.0, min(1.0, float(ki.get("konfidenz") or 0))) * 100
+    except (TypeError, ValueError):
+        konf = 0.0
+    typen = [t for t in ki.get("moat_typen") or [] if str(t).lower() != "keiner"]
+    chips = "".join(f'<span class="ki-chip">{_e(t)}</span>' for t in typen) or \
+        '<span class="ki-chip aus">kein Burggraben</span>'
+    trend_t, trend_f = TREND.get(str(ki.get("moat_trend") or "").lower(), (ki.get("moat_trend") or "–", "#94A3B8"))
+    d_balken, d_wort = _meter(ki.get("disruptionsrisiko"))
+    ff = ki.get("five_forces") or {}
+    zeilen, druck = [], []
+    for schl, name in FORCES:
+        if schl not in ff:
+            continue
+        b, w = _meter(ff[schl])
+        zeilen.append(f'<div class="ki-z"><span>{_e(name)}</span>{b}{w}</div>')
+        if STUFE.get(str(ff[schl]).lower()):
+            druck.append(STUFE[str(ff[schl]).lower()])
+    druck_txt = ""
+    if druck:
+        mittel = sum(druck) / len(druck)
+        stufe = "niedrig" if mittel < 1.67 else ("mittel" if mittel < 2.34 else "hoch")
+        druck_txt = (f' · gesamt <b style="color:{STUFE_FARBE[STUFE[stufe]]}">{stufe}</b>')
+    abh = "".join(f"<li>{_e(a)}</li>" for a in ki.get("abhaengigkeiten") or []) or "<li>keine genannt</li>"
+    begr = _e(ki.get("begruendung"))
+    return (
+        f'<div class="ki">{_q(ki.get("quelle") or "KI", "q-k")}'
+        f'<div class="ki-kopf"><div class="ki-ring" style="--p:{konf:.0f}"><span>{konf:.0f} %</span></div>'
+        f'<div style="min-width:0"><div class="ki-pos">{_symbol_position(ki.get("marktposition"))} '
+        f'{_e(ki.get("marktposition") or "–")}</div><div class="ki-kern">{_e(_kernsatz(ki.get("begruendung")))}'
+        f'</div></div></div>'
+        '<div class="ki-raster">'
+        f'<div class="ki-feld"><div class="ki-t">💎 Alleinstellung</div><div class="ki-txt">'
+        f'{_e(ki.get("alleinstellungsmerkmal") or "–")}</div></div>'
+        f'<div class="ki-feld"><div class="ki-t">🏰 Burggraben</div>{chips}'
+        f'<div class="ki-z2"><span>Trend</span><span class="ki-w" style="color:{trend_f}">{_e(trend_t)}</span></div>'
+        f'<div class="ki-z"><span>Disruptionsrisiko</span>{d_balken}{d_wort}</div></div>'
+        f'<div class="ki-feld"><div class="ki-t">⚔️ Wettbewerbsdruck (Five Forces){druck_txt}</div>'
+        f'{"".join(zeilen) or "<div class=ki-txt>–</div>"}</div>'
+        f'<div class="ki-feld"><div class="ki-t">🔗 Abhängigkeiten</div><ul class="ki-l">{abh}</ul></div>'
+        '</div>'
+        + (f'<details><summary>Ganze Begründung lesen</summary><div class="ki-txt" style="margin-top:6px">{begr}'
+           '</div></details>' if begr else "")
+        + f'<div class="ki-fuss">Konfidenz der KI {konf:.0f} % · {_e(titel)} · {_datum(ki.get("datum"))} · '
+        'Grün = wenig Druck bzw. Risiko für das Unternehmen</div></div>')
+
+
 def _ki_anzeige(ki, titel):
     if not ki:
         return
-    ff = ki.get("five_forces") or {}
-    zeilen = [f"<b>Marktposition:</b> {_e(ki.get('marktposition'))}",
-              f"<b>Alleinstellungsmerkmal:</b> {_e(ki.get('alleinstellungsmerkmal'))}",
-              f"<b>Burggraben:</b> {_e(', '.join(ki.get('moat_typen') or []) or 'keiner')} · Trend "
-              f"{_e(ki.get('moat_trend'))} · Disruptionsrisiko {_e(ki.get('disruptionsrisiko'))}",
-              "<b>Five Forces:</b> " + " · ".join(f"{_e(k.replace('_', ' '))}: {_e(v)}" for k, v in ff.items()),
-              "<b>Abhängigkeiten:</b> " + (_e(", ".join(ki.get("abhaengigkeiten") or [])) or "–"),
-              f"<b>Begründung:</b> {_e(ki.get('begruendung'))}",
-              f"<span class='ql-m'>Konfidenz {ki.get('konfidenz', 0) * 100:.0f} % · {_e(titel)} · "
-              f"{_datum(ki.get('datum'))}</span>"]
-    st.markdown(f"<div class='ql-box'>{_q(ki.get('quelle') or 'KI', 'q-k')}<br>" + "<br>".join(zeilen) + "</div>",
-                unsafe_allow_html=True)
+    st.markdown(ki_html(ki, titel), unsafe_allow_html=True)
     st.caption("Automatisch erstellt, kann Fehler enthalten – keine Anlageberatung.")
 
 
