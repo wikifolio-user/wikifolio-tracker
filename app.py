@@ -1378,6 +1378,7 @@ ANSICHT_WIKI = "💹 KI_Invest_System"
 ANSICHT_EKS = "🎯 EKS-Investmentbewertung"
 ANSICHT_GLOSSAR = "📖 Begriffe"         # Fachbegriffe erklaert (glossar.py) - fuer alle sichtbar
 ANSICHT_DS = "🔒 Datenschutz"          # datenschutz.py - Datenschutzhinweis, fuer alle sichtbar
+ANSICHT_AC = "🔬 Anlage-Check"         # anlage_check_ui.py - Anlage pruefen + Ampel-Methodik, nur Admin
 ANSICHT_GESUNDHEIT = "❤️ Gesundheit"     # gesundheit_ui.py - Gesundheitsdaten, NUR fuer den Admin
 ANSICHT_KO = "🎯 Knock-out-Rechner"      # ko_rechner_ui.py - Index-Knock-out-Gewinnrechner, fuer alle
 ANSICHT_ETP = "📈 ETF-/ETP-Hebelrechner"  # etp_rechner_ui.py - taeglich gehebelte Produkte, fuer alle
@@ -1400,7 +1401,8 @@ ANSICHT_LINKS = {"zins": ANSICHT_ZINS, "abfindung": ANSICHT_ABFINDUNG, "rente": 
                  "durchschnittskurs": ANSICHT_DK, "pyramidenrechner": ANSICHT_PRR, "antizyklisch": ANSICHT_AZ,
                  "trading": ANSICHT_TI, "trading-analyse": ANSICHT_TA,
                  "momentum": ANSICHT_MOM, "index-systeme": ANSICHT_IDX,
-                 "bilanz": ANSICHT_BIL, "handwerk": ANSICHT_HW, "datenschutz": ANSICHT_DS}
+                 "bilanz": ANSICHT_BIL, "handwerk": ANSICHT_HW, "datenschutz": ANSICHT_DS,
+                 "anlage-check": ANSICHT_AC}
 PFAD_MUSTERDEPOT = "state/musterdepot.json"
 ANSICHTEN = [
     ANSICHT_DEPOT,
@@ -1446,6 +1448,7 @@ ANSICHTEN = [
     ANSICHT_BIL,                # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_HW,                 # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_DS,                 # hinten anhaengen (Kachel-Keys haengen am Index)
+    ANSICHT_AC,                 # hinten anhaengen (Kachel-Keys haengen am Index)
 ]
 ANSICHT_KURZ = {
     ANSICHT_DEPOT: "🏠 Depot",
@@ -1490,6 +1493,7 @@ ANSICHT_KURZ = {
     ANSICHT_IDX: "🧭 Index",
     ANSICHT_BIL: "📑 Bilanz",
     ANSICHT_HW: "🔧 Handwerk",
+    ANSICHT_AC: "🔬 Anlage-Check",
 }
 # Anzeigenamen in Menue und Kopfleiste (die internen Schluessel bleiben gleich)
 NAV_NAMEN = {
@@ -1535,6 +1539,7 @@ NAV_NAMEN = {
     ANSICHT_BIL: "📑 Bilanzauswertung",
     ANSICHT_HW: "🔧 Handwerksbewertung",
     ANSICHT_DS: "🔒 Datenschutz",
+    ANSICHT_AC: "🔬 Anlage-Check",
     ANSICHT_BENUTZER: "👥 Benutzer",
 }
 # Ausfuehrlicher Titel in der Kopfleiste (dort ist mehr Platz als auf der Kachel)
@@ -1561,7 +1566,7 @@ NAV_ZEILEN = [
     ("Depot", [ANSICHT_DEPOT, ANSICHT_WIKI, "📈 Charts", ANSICHT_ANALYSE, ANSICHT_ANALYSE_DEPOT,
                "📝 Trader-Log (Trades & Kommentare)", ANSICHT_EINST]),
     ("Planung & Analyse", ["🔮 Zukunfts-Prognose", "📊 Szenario-Simulator (5 Jahre)", "💼 Portfolio-Werkzeuge",
-                           "🔎 Investment-Scanner", "🏆 Watchlist Top 50", ANSICHT_BEWERTUNG]),
+                           "🔎 Investment-Scanner", "🏆 Watchlist Top 50", ANSICHT_BEWERTUNG, ANSICHT_AC]),
     ("Märkte", [ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_AZ, ANSICHT_TA]),             # Marktstimmung und Index-Werkzeuge
     ("Trading Intelligence", [ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX]),     # eigener Bereich: Signal-Agenten (nur Admin)
     ("Geschäftsideen", [ANSICHT_EKS, ANSICHT_YT, ANSICHT_BIL, ANSICHT_HW]),      # eigene Gruppe - weitere Werkzeuge fuer Geschaeftsideen hier anhaengen
@@ -1576,7 +1581,7 @@ LEICHTE_ANSICHTEN = {ANSICHT_ANALYSE_DEPOT, "💼 Portfolio-Planer", ANSICHT_BUI
                      ANSICHT_BENUTZER, ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR,
                      ANSICHT_GESUNDHEIT, ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT,
                      ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI, ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX,
-                     ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS}
+                     ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS, ANSICHT_AC}
 
 # Ansichten mit breiten Tabellen: duerfen auf grossen Monitoren breiter werden als UI.INHALT_MAX
 BREITE_ANSICHTEN = {"🏆 Watchlist Top 50", ANSICHT_WIKI, ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2, ANSICHT_BENUTZER}
@@ -1586,7 +1591,7 @@ OHNE_KURSE = {"🏆 Watchlist Top 50", ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_
               "📝 Trader-Log (Trades & Kommentare)", ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2,
               ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR, ANSICHT_GESUNDHEIT,
               ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT, ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI,
-              ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS}
+              ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS, ANSICHT_AC}
 
 NAV_CSS = UI.CSS_NAV
 
@@ -2041,7 +2046,7 @@ def ti_isins():
 
 # Ansichten mit Daten oder Zugaengen des Admins (Gesundheit, Forschung, YouTube-Konto, Benutzerverwaltung): immer nur
 # der angemeldete Admin - deshalb auch keine Schalter dafuer in der Benutzerverwaltung (sie haetten nichts bewirkt).
-NUR_ADMIN = (ANSICHT_BENUTZER, ANSICHT_GESUNDHEIT, ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_YT)
+NUR_ADMIN = (ANSICHT_BENUTZER, ANSICHT_GESUNDHEIT, ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_YT, ANSICHT_AC)
 
 
 def _sichtbar(ansicht):
@@ -3159,6 +3164,19 @@ def render_dashboard():
         except Exception as e:
             st.error(f"⚠️ Fehler in Antizyklische Einstiege: {e}")
             notify_app_error("Tab-Antizyklisch", e)
+        lade_fertig()
+
+    if gewaehlte_ansicht == ANSICHT_AC:
+        try:
+            import anlage_check_ui
+            _vgl = {f"Mein wikifolio ({config.WKN})": config.LS_INSTRUMENT_ID}
+            _vgl.update(getattr(config, "BENCHMARKS", None) or {})
+            anlage_check_ui.seite({"suche": suche_instrument, "historie": lade_rohhistorie, "lesen": gh_read,
+                                   "aktualisiere": gh_aktualisiere, "pfad": upfad("state/anlage_check.json"),
+                                   "speichern": GH_STATE_READY, "vergleiche": _vgl})
+        except Exception as e:
+            st.error(f"⚠️ Fehler im Anlage-Check: {e}")
+            notify_app_error("Tab-AnlageCheck", e)
         lade_fertig()
 
     if gewaehlte_ansicht == ANSICHT_TA:
