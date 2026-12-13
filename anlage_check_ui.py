@@ -21,7 +21,8 @@ P = "ac_"
 OHNE = "— ohne Vergleich —"
 FARBE = {A.GRUEN: "#4ADE80", A.GELB: "#FACC15", A.ROT: "#F87171", A.GRAU: "#94A3B8"}
 MONATE = ("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
-MARKE = {A.PROGNOSE: ("Prognose", "#A78BFA"), A.ERSTELLUNG: ("seit Erstellung", "#38BDF8")}
+MARKE = {A.PROGNOSE: ("Prognose", "#A78BFA"), A.ERSTELLUNG: ("seit Erstellung", "#38BDF8"),
+         A.HOCHRECHNUNG: ("Hochrechnung", "#F472B6")}
 
 CSS = """<style>
 .ac-gesamt { display:flex; gap:16px; align-items:center; border-radius:16px; padding:14px 18px; margin:6px 0 10px;
@@ -79,7 +80,7 @@ def _wert(x):
     e = x["einheit"]
     if e == " Tage":
         return f"{int(x['wert'])} Tage"
-    return _de(x["wert"], 2 if e in ("", " Pp.") else 1) + e
+    return _de(x["wert"], 2 if e == "" or (e == " Pp." and x.get("schluessel") != "index_vorsprung") else 1) + e
 
 
 def _grenzen(s):
@@ -301,13 +302,17 @@ def _gesamt(bew, anlage, k, erst, prog):
 def _dashboard(bew, k=None):
     """Je Bereich eine Karte mit seinen Kriterien als kompakte Zeilen; Antippen zeigt Grenzen und Erklärung."""
     st.markdown(f'<div class="ac-legende">Antippen für Grenzen und Erklärung · {_tag(A.PROGNOSE)} = aus der '
-                f'Modell-Prognose · {_tag(A.ERSTELLUNG)} = aus dem Stand seit Erstellung · ⚪ = nicht bewertbar'
+                f'Modell-Prognose · {_tag(A.HOCHRECHNUNG)} = echte Monate + Prognose bis 1 Jahr · '
+                f'{_tag(A.ERSTELLUNG)} = aus dem Stand seit Erstellung · ⚪ = nicht bewertbar'
                 '</div>', unsafe_allow_html=True)
     teile = []
     for b in bew["bereiche"]:
         zeilen = []
         for x in (x for x in bew["kriterien"] if x["bereich"] == b["bereich"]):
             herkunft = {A.PROGNOSE: "Wert aus der Modell-Prognose (Historie zu kurz für eine Messung).",
+                        A.HOCHRECHNUNG: "Auf 1 Jahr hochgerechnet: echte Entwicklung seit Börsenstart plus die "
+                                        "restlichen Monate mit der gedämpften Prognose-Rendite. Mit eingetragenem "
+                                        "Erstellungsdatum gilt stattdessen die echte Rendite seit Erstellung.",
                         A.ERSTELLUNG: "Wert aus dem Stand seit Erstellung (ab Startwert; 1 Jahr geschätzt, "
                                       "wenn die Börsenkurse später beginnen; Sharpe/Sortino mit der Schwankung "
                                       "der vorhandenen Börsenkurse)."}.get(x["quelle"], "Gemessen.")
@@ -331,12 +336,12 @@ def _staerken(bew):
     c1, c2 = st.columns(2)
     with c1:
         st.markdown("**Stärken**")
-        st.markdown("\n".join(f"- 🟢 {x['titel']}: {_wert(x)}" + (" *(Prognose)*" if x["quelle"] == A.PROGNOSE
+        st.markdown("\n".join(f"- 🟢 {x['titel']}: {_wert(x)}" + (f" *({x['quelle']})*" if x["quelle"] in A.PROGNOSE_QUELLEN
                                                                    else "") for x in gut)
                     or "_keine grünen Kriterien_")
     with c2:
         st.markdown("**Schwächen**")
-        st.markdown("\n".join(f"- 🔴 {x['titel']}: {_wert(x)}" + (" *(Prognose)*" if x["quelle"] == A.PROGNOSE
+        st.markdown("\n".join(f"- 🔴 {x['titel']}: {_wert(x)}" + (f" *({x['quelle']})*" if x["quelle"] in A.PROGNOSE_QUELLEN
                                                                    else "") for x in schlecht)
                     or "_keine roten Kriterien_")
 
@@ -590,7 +595,7 @@ def _liste(h):
         zeilen.append({"Ampel": A.SYMBOL.get(l_.get("ampel"), "⚪"), "Anlage": e["name"],
                        "WKN/ISIN": e["wkn"] or e["isin"], "Punkte": l_.get("punkte"),
                        "Rendite p. a.": _pz(r, 1, True) + (" (Prognose)" if r is not None
-                                                           and l_.get("rendite_quelle") == A.PROGNOSE else ""),
+                                                           and l_.get("rendite_quelle") in A.PROGNOSE_QUELLEN else ""),
                        "Max. Verlust": _pz(l_.get("maxdd")), "Kursstand": l_.get("stand") or "–",
                        "Notiz": e["notiz"][:60]})
     st.dataframe(pd.DataFrame(zeilen), hide_index=True, width="stretch")
@@ -656,6 +661,9 @@ def _methodik():
         "- **Gemessen** werden Renditen p. a., Sharpe, Sortino und Calmar erst ab **1 Jahr** Daten.\n"
         "- **Stand seit Erstellung:** Ist das Erstellungsdatum bekannt (wikifolios starten bei Indexstand 100), "
         "zählen Rendite p. a. und Dauer ab dort – auch wenn die Börsenkurse erst mit der Erstemission beginnen.\n"
+        "- **Hochrechnung auf 1 Jahr:** Bei weniger als 1 Jahr Kursen (und ohne Erstellungsdatum) zählen Rendite "
+        "p. a. und 1 Jahr als echte Entwicklung bisher plus die restlichen Monate mit der gedämpften "
+        "Prognose-Rendite – nicht linear hochgezogen.\n"
         "- **Prognose bei kurzer Historie:** Fehlt ein Messwert, setzt ein Modell ihn ein (markiert "
         f"*Prognose*). Erwartete Rendite = eigene Rendite × Gewicht + {A.ANKER * 100:.0f} % Anker × (1 − Gewicht), "
         f"Gewicht = Jahre ÷ (Jahre + {A.GLAUBW_JAHRE:.0f}) – ein Höhenflug von wenigen Monaten zählt also wenig. "

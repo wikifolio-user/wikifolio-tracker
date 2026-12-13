@@ -578,7 +578,19 @@ def _stufe(punkte, grenzen):
     return GRUEN if punkte >= grenzen[0] else GELB if punkte >= grenzen[1] else ROT
 
 
-IST, ERSTELLUNG, PROGNOSE = "Ist", "seit Erstellung", "Prognose"
+IST, ERSTELLUNG, PROGNOSE, HOCHRECHNUNG = "Ist", "seit Erstellung", "Prognose", "Hochrechnung"
+PROGNOSE_QUELLEN = (PROGNOSE, HOCHRECHNUNG)
+
+
+def hochrechnung_1j(k, prog):
+    """Realistische Jahres-Hochrechnung bei weniger als 1 Jahr Kursen: die echte Entwicklung bisher plus die
+    restliche Zeit bis zu einem Jahr mit der (gedaempften) Prognose-Rendite. Kein lineares Hochziehen der
+    letzten Monate (das ergaebe bei +30 % in 3 Monaten +185 %). -> % oder None."""
+    tage, perf = (k or {}).get("tage") or 0, (k or {}).get("perf_gesamt")
+    if not prog or prog.get("rendite_pa") is None or perf is None or not 60 <= tage < MIN_TAGE_PA:
+        return None
+    rest = 1 - tage / 365.25
+    return _r(((1 + perf / 100) * (1 + prog["rendite_pa"] / 100) ** rest - 1) * 100, 1)
 
 
 def messwerte(k, v=None, b=None, prog=None, erst=None, ix=None):
@@ -601,6 +613,11 @@ def messwerte(k, v=None, b=None, prog=None, erst=None, ix=None):
             m["sharpe"], quelle["sharpe"] = _r(ueber / k["vola"]), ERSTELLUNG
         if k.get("abwaerts") and m.get("sortino") is None:
             m["sortino"], quelle["sortino"] = _r(ueber / k["abwaerts"]), ERSTELLUNG
+    hoch = hochrechnung_1j(k, prog)
+    if hoch is not None:
+        for s in ("rendite_pa", "perf_1j"):
+            if m.get(s) is None:
+                m[s], quelle[s] = hoch, HOCHRECHNUNG
     plausibel, quelle["rendite_plausibel"] = m["rendite_pa"], quelle["rendite_pa"]
     if plausibel is None:
         plausibel = k.get("perf_1j") if k.get("perf_1j") is not None else k.get("perf_gesamt")
@@ -656,8 +673,9 @@ def bewerten(k, v=None, b=None, prog=None, erst=None, ix=None):
     if ko and stufe == GRUEN:
         stufe = GELB
         hinweise.append(f"Begrenzt auf Gelb: Bereich {', '.join(ko)} ist rot (K.-o.-Regel).")
-    n_prog = sum(1 for x in kriterien if x["quelle"] == PROGNOSE and x["ampel"] != GRAU)
-    ist_abdeckung = round(100.0 * sum(1 for x in kriterien if x["ampel"] != GRAU and x["quelle"] != PROGNOSE)
+    n_prog = sum(1 for x in kriterien if x["quelle"] in PROGNOSE_QUELLEN and x["ampel"] != GRAU)
+    ist_abdeckung = round(100.0 * sum(1 for x in kriterien if x["ampel"] != GRAU
+                                      and x["quelle"] not in PROGNOSE_QUELLEN)
                           / len(kriterien)) if kriterien else 0
     vorlaeufig = abdeckung < MIN_ABDECKUNG
     if vorlaeufig:

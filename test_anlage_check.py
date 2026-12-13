@@ -302,6 +302,36 @@ class Prognose(unittest.TestCase):
         self.assertTrue(any("Prognosegestützt" in h for h in mit["gesamt"]["hinweise"]))
 
 
+class Hochrechnung(unittest.TestCase):
+    def test_echte_monate_plus_prognose(self):
+        import random
+        rnd = random.Random(21)
+        a = reihe_aus([0.003 + rnd.gauss(0, 0.012) for _ in range(66)])        # ~3 Monate, deutlich im Plus
+        k = A.kennzahlen(a)
+        pr = A.prognose(k, a)
+        h = A.hochrechnung_1j(k, pr)
+        rest = 1 - k["tage"] / 365.25
+        self.assertAlmostEqual(h, ((1 + k["perf_gesamt"] / 100) * (1 + pr["rendite_pa"] / 100) ** rest - 1) * 100,
+                               places=0)
+        self.assertGreater(h, k["perf_gesamt"])                    # mehr als bisher, weil noch Monate fehlen
+        linear = ((1 + k["perf_gesamt"] / 100) ** (365.25 / k["tage"]) - 1) * 100
+        self.assertLess(h, linear)                                 # aber weit unter dem linearen Hochziehen
+        bew = A.bewerten(k, prog=pr)
+        w = {x["schluessel"]: x for x in bew["kriterien"]}
+        self.assertEqual((w["rendite_pa"]["wert"], w["rendite_pa"]["quelle"]), (h, A.HOCHRECHNUNG))
+        self.assertEqual(w["perf_1j"]["quelle"], A.HOCHRECHNUNG)
+
+    def test_nicht_bei_erstellung_oder_langer_reihe(self):
+        a = gleichmaessig(70, 0.3, start=150.0)
+        k = A.kennzahlen(a)
+        e = A.seit_erstellung(a, a[0][0] - datetime.timedelta(days=500))
+        m, q = A.messwerte(k, prog=A.prognose(k, a, e), erst=e)
+        self.assertEqual(q["rendite_pa"], A.ERSTELLUNG)
+        lang = gleichmaessig(400, 0.1)
+        self.assertIsNone(A.hochrechnung_1j(A.kennzahlen(lang), A.prognose(A.kennzahlen(lang), lang)))
+        self.assertIsNone(A.hochrechnung_1j({"tage": 30, "perf_gesamt": 5}, {"rendite_pa": 8}))
+
+
 class WochenKorrelation(unittest.TestCase):
     def test_zeitversatz_taeglich_null_woechentlich_hoch(self):
         # Anlage folgt dem Vergleich mit einem Tag Versatz: taeglich kaum Gleichlauf, woechentlich deutlich
