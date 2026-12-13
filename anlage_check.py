@@ -24,6 +24,11 @@ HANDELSTAGE = 252
 MIN_PUNKTE = 30            # darunter keine Auswertung
 MIN_TAGE_PA = 365          # Renditen p. a. erst ab einem Jahr Historie (kuerzer: hochgerechnet waere irrefuehrend)
 MIN_GEMEINSAM = 60         # gemeinsame Handelstage fuer Korrelation/Beimischung
+MIN_WOCHEN = 8             # Wochenrenditen fuer die Wochen-Korrelation (sonst Tagesrenditen)
+ANKER = 0.08               # langfristiger Renditeanker p. a. (wie analyse.ANKER / Portfolio-Planer)
+ANKER_VOLA = 0.20          # Schwankung, wenn keine Tagesdaten vorliegen
+GLAUBW_JAHRE = 3.0         # Prognose: Gewicht der eigenen Rendite = Jahre / (Jahre + 3)
+PROGNOSE_PFADE = 500       # Simulation des max. Verlusts (fester Startwert -> immer gleiches Ergebnis)
 ANTEILE = (0, 10, 20, 30, 40, 50)
 BEIMISCHUNG_REFERENZ = 20  # Anteil, an dem die Passung bewertet wird
 
@@ -205,8 +210,8 @@ def gemeinsam(a, b):
     return tage, [da[d] for d in tage], [db[d] for d in tage]
 
 
-def _korrelation(x, y):
-    if len(x) < 20:
+def _korrelation(x, y, min_n=20):
+    if len(x) < min_n:
         return None
     mx, my = sum(x) / len(x), sum(y) / len(y)
     sxy = sum((p - mx) * (q - my) for p, q in zip(x, y))
@@ -230,6 +235,20 @@ def vergleich(reihe, basis, fenster=63):
         mb, ma = sum(rb) / len(rb), sum(ra) / len(ra)
         cov = sum((p - ma) * (q - mb) for p, q in zip(ra, rb)) / (len(rb) - 1)
         beta = cov / var_b ** 2
+    # Wochenrenditen: robuster bei zeitversetzten Maerkten (z. B. US-Aktien im Depot, Kursfeststellung am
+    # Abend) - an einzelnen Tagen laufen die Reihen sonst scheinbar unabhaengig
+    woche = {}
+    for i, d in enumerate(tage):
+        woche[d.isocalendar()[:2]] = i
+    idx = [woche[w] for w in sorted(woche)]
+    wa = _log_renditen([ka[i] for i in idx])
+    wb = _log_renditen([kb[i] for i in idx])
+    kor_w = _korrelation(wa, wb, MIN_WOCHEN)
+    beta_w = None
+    sb = _std(wb) if len(wb) >= MIN_WOCHEN else None
+    if sb:
+        mb, ma = sum(wb) / len(wb), sum(wa) / len(wa)
+        beta_w = sum((p - ma) * (q - mb) for p, q in zip(wa, wb)) / (len(wb) - 1) / sb ** 2
     n = max(1, len(rb) // 10)
     schwach = sorted(range(len(rb)), key=lambda i: rb[i])[:n]
     roll = []
@@ -239,7 +258,10 @@ def vergleich(reihe, basis, fenster=63):
             roll.append((tage[i], round(k, 3)))
     return {
         "von": tage[0], "bis": tage[-1], "tage": len(tage),
-        "korrelation": _r(kor), "beta": _r(beta),
+        "korrelation": _r(kor_w if kor_w is not None else kor),
+        "beta": _r(beta_w if beta_w is not None else beta),
+        "korrelation_basis": "Wochen" if kor_w is not None else "Tage", "wochen": len(wa),
+        "korrelation_tag": _r(kor), "beta_tag": _r(beta), "korrelation_woche": _r(kor_w), "beta_woche": _r(beta_w),
         "schwach_anlage": _r(100 * (math.exp(sum(ra[i] for i in schwach) / n) - 1), 2),
         "schwach_basis": _r(100 * (math.exp(sum(rb[i] for i in schwach) / n) - 1), 2),
         "normiert": [(d, 100 * x / ka[0], 100 * y / kb[0]) for d, x, y in zip(tage, ka, kb)],
@@ -291,6 +313,104 @@ def beimischung_effekt(zeilen, anteil=BEIMISCHUNG_REFERENZ):
     def diff(f):
         return None if mit[f] is None or null[f] is None else round(mit[f] - null[f], 2)
     return {"maxdd": diff("maxdd"), "sharpe": diff("sharpe"), "vola": diff("vola")}
+
+
+# ------------------------------------------------------------------------------------------ Seit Erstellung
+def seit_erstellung(reihe, datum, startindex=100.0):
+    """Wertentwicklung seit der Erstellung (wikifolios starten bei Indexstand 100) bis zum letzten Kurs - auch
+    wenn die Kursreihe der Boerse erst spaeter beginnt (Erstemission). -> dict oder {}.
+    Nur Rendite und Dauer - Schwankung und Verluste davor sind aus einem einzelnen Startwert nicht ableitbar."""
+    try:
+        startindex = float(startindex)
+    except (TypeError, ValueError):
+        return {}
+    if not reihe or not datum or startindex <= 0 or datum >= reihe[-1][0]:
+        return {}
+    tage = (reihe[-1][0] - datum).days
+    faktor = reihe[-1][1] / startindex
+    return {"datum": datum, "start": startindex, "tage": tage, "jahre": _r(tage / 365.25),
+            "perf": _r((faktor - 1) * 100, 1),
+            "pa": _r((faktor ** (365.25 / tage) - 1) * 100, 1) if tage >= MIN_TAGE_PA else None,
+            "vor_reihe": datum < reihe[0][0]}
+
+
+# ------------------------------------------------------------------------------------------ Prognose
+def _phi(x):
+    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+
+Z90 = 1.2815515655446004     # 10-%-/90-%-Quantil der Normalverteilung
+Z_MONAT = 1.3829941271006392  # 1/12-Quantil: schlechtester von 12 Monaten im Erwartungswert (Naeherung)
+
+
+def prognose(k, reihe, erst=None, pfade=PROGNOSE_PFADE):
+    """Modell-Prognose fuer kurze Historien - transparent und ohne Zufall im Ergebnis:
+      Wachstum (log, p. a.) g = w * eigene Rendite + (1 - w) * Anker 8 %,  w = Jahre / (Jahre + 3)
+        (eigene Rendite seit Erstellung, sonst seit Beginn der Kursreihe; je laenger die Historie, desto mehr
+        zaehlt sie - kurze Hoehenfluege werden Richtung Marktschnitt gedaempft),
+      Schwankung sigma = gemessene Tagesschwankung p. a. (ohne Tagesdaten 20 %),
+      Kursverlauf lognormal: Median exp(g t), 10/90-%-Spanne exp(g t -/+ 1,28 sigma sqrt(t)),
+      Verlustwahrscheinlichkeit Phi(-g sqrt(t) / sigma), max. Verlust im naechsten Jahr aus 500 simulierten
+      Jahrespfaden (fester Startwert). -> dict oder {} (zu wenig Daten)."""
+    if not k or not reihe:
+        return {}
+    sigma = (k.get("vola") or 0) / 100.0
+    sigma_quelle = "gemessen"
+    if not sigma > 0:
+        sigma, sigma_quelle = ANKER_VOLA, "Annahme"
+    if erst and erst.get("perf") is not None and (erst.get("tage") or 0) >= 91:
+        jahre_info = erst["tage"] / 365.25
+        g_eigen = math.log(1 + erst["perf"] / 100.0) / jahre_info
+        basis = "seit Erstellung"
+    elif (k.get("tage") or 0) >= 60 and k.get("perf_gesamt") is not None:
+        jahre_info = k["tage"] / 365.25
+        g_eigen = math.log(1 + k["perf_gesamt"] / 100.0) / jahre_info
+        basis = "seit Beginn der Kursreihe"
+    else:
+        return {}
+    w = jahre_info / (jahre_info + GLAUBW_JAHRE)
+    g = w * g_eigen + (1 - w) * math.log(1 + ANKER)
+    mu = g + sigma ** 2 / 2                         # erwartete (arithmetische) Rendite p. a., log-Naeherung
+
+    def spanne(t):
+        return {"jahre": t, "median": _r((math.exp(g * t) - 1) * 100, 1),
+                "p10": _r((math.exp(g * t - Z90 * sigma * math.sqrt(t)) - 1) * 100, 1),
+                "p90": _r((math.exp(g * t + Z90 * sigma * math.sqrt(t)) - 1) * 100, 1),
+                "verlust_wkt": _r(100 * _phi(-g * math.sqrt(t) / sigma), 0)}
+
+    import random
+    rnd = random.Random(20261213)
+    dt, mdds = 1 / HANDELSTAGE, []
+    for _ in range(pfade):
+        x, hoch, mdd = 0.0, 0.0, 0.0
+        for _t in range(HANDELSTAGE):
+            x += g * dt + sigma * math.sqrt(dt) * rnd.gauss(0, 1)
+            hoch = max(hoch, x)
+            mdd = min(mdd, x - hoch)
+        mdds.append(math.exp(mdd) - 1)
+    mdds.sort()
+    mdd_median, mdd_p10 = mdds[len(mdds) // 2] * 100, mdds[len(mdds) // 10] * 100
+    sm = sigma / math.sqrt(12)
+    kurs = reihe[-1][1]
+    pfad = [(m, kurs * math.exp(g * m / 12), kurs * math.exp(g * m / 12 - Z90 * sigma * math.sqrt(m / 12)),
+             kurs * math.exp(g * m / 12 + Z90 * sigma * math.sqrt(m / 12))) for m in range(0, 37)]
+    rendite = (math.exp(g) - 1) * 100
+    return {
+        "basis": basis, "jahre_info": _r(jahre_info), "gewicht": _r(w * 100, 0), "eigen_pa": _r((math.exp(g_eigen) - 1) * 100, 1),
+        "anker_pa": ANKER * 100, "rendite_pa": _r(rendite, 1), "sigma": _r(sigma * 100, 1), "sigma_quelle": sigma_quelle,
+        "horizonte": [spanne(1), spanne(3), spanne(5)], "maxdd_median": _r(mdd_median, 1), "maxdd_p10": _r(mdd_p10, 1),
+        "stand": reihe[-1][0], "kurs": kurs, "pfad": pfad,
+        # Werte fuer die Kriterien, die die kurze Kursreihe noch nicht liefert
+        "kriterien": {
+            "rendite_pa": _r(rendite, 1), "perf_1j": _r(rendite, 1),
+            "sharpe": _r((mu - RISIKOFREI) / sigma), "sortino": _r((mu - RISIKOFREI) / (sigma / math.sqrt(2))),
+            "calmar": _r((rendite / 100) / abs(mdd_median / 100)) if mdd_median else None,
+            "gewinnmonate": _r(100 * _phi((g / 12) / sm), 0),
+            "schlechtester_monat": _r((math.exp(g / 12 - Z_MONAT * sm) - 1) * 100, 1),
+            "roll12_positiv": _r(100 - 100 * _phi(-g / sigma), 0),
+            "maxdd": _r(mdd_median, 1),
+        },
+    }
 
 
 # ------------------------------------------------------------------------------------------ Methodik
@@ -347,7 +467,8 @@ KRITERIEN = (
      "Rendite p. a. (unter 1 Jahr: 12-Monats- bzw. Gesamtrendite). Über 30 % p. a. sind selten dauerhaft "
      "haltbar (gelb), über 50 % rot – oft Hebel, Klumpen oder ein einzelner Boom."),
     ("korrelation", "passung", "Korrelation", 0.5, 0.8, False, "",
-     "Gleichlauf der Tagesrenditen mit dem Vergleichswert. Grün bis 0,5 (streut gut), gelb bis 0,8."),
+     "Gleichlauf der Wochenrenditen mit dem Vergleichswert (ab 8 Wochen, sonst Tagesrenditen). Grün bis 0,5 "
+     "(streut gut), gelb bis 0,8."),
     ("effekt_maxdd", "passung", f"Max. Verlust bei {BEIMISCHUNG_REFERENZ} % Beimischung", 0.5, -1.0, True, " Pp.",
      f"Veränderung des max. Verlusts des Pakets bei {BEIMISCHUNG_REFERENZ} % Anteil (+ = weniger Verlust). "
      "Grün ab +0,5 Prozentpunkte, gelb ab −1."),
@@ -375,33 +496,53 @@ def _stufe(punkte, grenzen):
     return GRUEN if punkte >= grenzen[0] else GELB if punkte >= grenzen[1] else ROT
 
 
-def messwerte(k, v=None, b=None):
-    """Werte aller Kriterien aus Kennzahlen k, Vergleich v und Beimischung b."""
-    v, b = v or {}, b or []
-    plausibel = k.get("rendite_pa")
+IST, ERSTELLUNG, PROGNOSE = "Ist", "seit Erstellung", "Prognose"
+
+
+def messwerte(k, v=None, b=None, prog=None, erst=None):
+    """Werte aller Kriterien aus Kennzahlen k, Vergleich v, Beimischung b, optional Prognose und Stand seit
+    Erstellung -> (werte, quelle je Kriterium). Gemessene Werte gehen vor; die Prognose fuellt nur Luecken -
+    beim max. Verlust zaehlt unter 1 Jahr Historie der schlechtere Wert aus Ist und Prognose."""
+    v, b, erst = v or {}, b or [], erst or {}
+    m = {s: k.get(s) for s in KRITERIUM}
+    quelle = {s: IST for s in KRITERIUM}
+    if erst.get("pa") is not None:
+        m["rendite_pa"], quelle["rendite_pa"] = erst["pa"], ERSTELLUNG
+    if erst.get("jahre") is not None and erst["jahre"] > (k.get("jahre") or 0):
+        m["jahre"], quelle["jahre"] = erst["jahre"], ERSTELLUNG
+    plausibel, quelle["rendite_plausibel"] = m["rendite_pa"], quelle["rendite_pa"]
     if plausibel is None:
         plausibel = k.get("perf_1j") if k.get("perf_1j") is not None else k.get("perf_gesamt")
+        quelle["rendite_plausibel"] = IST
     eff = beimischung_effekt(b) if b else {}
-    m = {s: k.get(s) for s in KRITERIUM}
     m.update({"rendite_plausibel": plausibel, "korrelation": v.get("korrelation"),
               "effekt_maxdd": eff.get("maxdd"), "effekt_sharpe": eff.get("sharpe")})
-    return m
+    if prog:
+        for s, wert in (prog.get("kriterien") or {}).items():
+            if wert is None:
+                continue
+            if m.get(s) is None:
+                m[s], quelle[s] = wert, PROGNOSE
+            elif s == "maxdd" and (k.get("tage") or 0) < MIN_TAGE_PA and wert < m[s]:
+                m[s], quelle[s] = wert, PROGNOSE
+    return m, quelle
 
 
-def bewerten(k, v=None, b=None):
+def bewerten(k, v=None, b=None, prog=None, erst=None):
     """Mehrfach-Methodik: Ampel je Kriterium, Punkte je Bereich (gruen 100 / gelb 50 / rot 0, grau zaehlt
     nicht), gewichtetes Gesamturteil mit K.-o.-Regel. -> dict mit kriterien, bereiche, gesamt."""
     if not k:
         return {"kriterien": [], "bereiche": [], "gesamt": {"ampel": GRAU, "punkte": None, "abdeckung": 0,
                                                              "vorlaeufig": True, "hinweise": ["Zu wenig Kursdaten."]}}
-    m = messwerte(k, v, b)
+    m, quelle = messwerte(k, v, b, prog, erst)
     mit_vergleich = bool(v)
     kriterien = []
     for s, ber, titel, *_rest in KRITERIEN:
         if ber == "passung" and not mit_vergleich:
             continue
         kriterien.append({"schluessel": s, "bereich": ber, "titel": titel, "wert": m.get(s),
-                          "ampel": ampel(s, m.get(s)), "einheit": KRITERIUM[s][6], "erklaerung": KRITERIUM[s][7]})
+                          "ampel": ampel(s, m.get(s)), "einheit": KRITERIUM[s][6], "erklaerung": KRITERIUM[s][7],
+                          "quelle": quelle.get(s, IST)})
     bereiche, summe, gewichte = [], 0.0, 0.0
     for ber, titel, gewicht in BEREICHE:
         teil = [x for x in kriterien if x["bereich"] == ber]
@@ -423,14 +564,21 @@ def bewerten(k, v=None, b=None):
     if ko and stufe == GRUEN:
         stufe = GELB
         hinweise.append(f"Begrenzt auf Gelb: Bereich {', '.join(ko)} ist rot (K.-o.-Regel).")
+    n_prog = sum(1 for x in kriterien if x["quelle"] == PROGNOSE and x["ampel"] != GRAU)
+    ist_abdeckung = round(100.0 * sum(1 for x in kriterien if x["ampel"] != GRAU and x["quelle"] != PROGNOSE)
+                          / len(kriterien)) if kriterien else 0
     vorlaeufig = abdeckung < MIN_ABDECKUNG
     if vorlaeufig:
         hinweise.append(f"Vorläufig: nur {abdeckung} % der Kriterien bewertbar (zu kurze Historie).")
+    if n_prog:
+        hinweise.append(f"Prognosegestützt: {n_prog} Kriterien aus der Modell-Prognose (nur {ist_abdeckung} % "
+                        "gemessen) – das Urteil ist eine Einschätzung, keine Erfahrung aus der Vergangenheit.")
     if not mit_vergleich:
         hinweise.append("Ohne Vergleichswert – Bereich Passung nicht bewertet.")
     return {"kriterien": kriterien, "bereiche": bereiche,
             "gesamt": {"ampel": stufe, "punkte": _r(gesamt, 0), "abdeckung": abdeckung, "vorlaeufig": vorlaeufig,
-                       "urteil": URTEIL[stufe], "hinweise": hinweise}}
+                       "urteil": URTEIL[stufe], "hinweise": hinweise, "prognose": n_prog,
+                       "ist_abdeckung": ist_abdeckung}}
 
 
 def staerken_schwaechen(bewertung, n=4):
@@ -489,6 +637,14 @@ def leer():
     return {"eintraege": []}
 
 
+def _zahl(x):
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return None
+    return x if x > 0 else None
+
+
 def bereinigen(d):
     """Gespeicherte Liste pruefen: nur Eintraege mit instrument_id, Felder als Text/Zahl."""
     aus = leer()
@@ -501,6 +657,7 @@ def bereinigen(d):
             "kategorie": str(e.get("kategorie") or "")[:40],
             "kaufdatum": str(e.get("kaufdatum") or "")[:10], "kaufkurs": e.get("kaufkurs"),
             "stueck": e.get("stueck"), "notiz": str(e.get("notiz") or "")[:500],
+            "erstellung": str(e.get("erstellung") or "")[:10], "startindex": _zahl(e.get("startindex")),
             "letzte": e.get("letzte") if isinstance(e.get("letzte"), dict) else None,
         })
     return aus
@@ -523,5 +680,9 @@ def eintrag_entfernen(d, instrument_id):
 def kurzfassung(bewertung, k, stand):
     """Was an einem gespeicherten Eintrag als letztes Ergebnis steht."""
     g = bewertung.get("gesamt") or {}
+    wert = {x["schluessel"]: x for x in bewertung.get("kriterien") or []}
+    r = wert.get("rendite_pa") or {}
     return {"ampel": g.get("ampel"), "punkte": g.get("punkte"), "stand": str(stand),
-            "rendite_pa": k.get("rendite_pa"), "maxdd": k.get("maxdd"), "jahre": k.get("jahre")}
+            "rendite_pa": r.get("wert", k.get("rendite_pa")), "rendite_quelle": r.get("quelle", IST),
+            "maxdd": k.get("maxdd"), "jahre": k.get("jahre"),
+            "prognose": g.get("prognose") or 0}
