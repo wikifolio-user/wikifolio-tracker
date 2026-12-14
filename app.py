@@ -1380,6 +1380,7 @@ ANSICHT_GLOSSAR = "📖 Begriffe"         # Fachbegriffe erklaert (glossar.py) -
 ANSICHT_DS = "🔒 Datenschutz"          # datenschutz.py - Datenschutzhinweis, fuer alle sichtbar
 ANSICHT_AC = "🔬 Anlage-Check"         # anlage_check_ui.py - Anlage pruefen + Ampel-Methodik, nur Admin
 ANSICHT_IR = "💰 Investitionsrechner"   # investitionsrechner_ui.py - Kauf, Entnahme, Zinseszins, nur Admin
+ANSICHT_IJ = "📅 Indizes & Jahre"   # index_jahre_ui.py - grosse Indizes + Jahresuebersicht, fuer alle
 ANSICHT_MT = "📬 Mail-Trades"   # mail_trades_ui.py - Kauf/Verkauf aus Mails (nur lesend), Simulation, nur Admin
 ANSICHT_GESUNDHEIT = "❤️ Gesundheit"     # gesundheit_ui.py - Gesundheitsdaten, NUR fuer den Admin
 ANSICHT_KO = "🎯 Knock-out-Rechner"      # ko_rechner_ui.py - Index-Knock-out-Gewinnrechner, fuer alle
@@ -1405,7 +1406,7 @@ ANSICHT_LINKS = {"zins": ANSICHT_ZINS, "abfindung": ANSICHT_ABFINDUNG, "rente": 
                  "momentum": ANSICHT_MOM, "index-systeme": ANSICHT_IDX,
                  "bilanz": ANSICHT_BIL, "handwerk": ANSICHT_HW, "datenschutz": ANSICHT_DS,
                  "anlage-check": ANSICHT_AC, "investitionsrechner": ANSICHT_IR,
-                 "mail-trades": ANSICHT_MT}
+                 "mail-trades": ANSICHT_MT, "indizes": ANSICHT_IJ}
 PFAD_MUSTERDEPOT = "state/musterdepot.json"
 ANSICHTEN = [
     ANSICHT_DEPOT,
@@ -1454,6 +1455,7 @@ ANSICHTEN = [
     ANSICHT_AC,                 # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_IR,                 # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_MT,                 # hinten anhaengen (Kachel-Keys haengen am Index)
+    ANSICHT_IJ,                 # hinten anhaengen (Kachel-Keys haengen am Index)
 ]
 ANSICHT_KURZ = {
     ANSICHT_DEPOT: "🏠 Depot",
@@ -1500,6 +1502,7 @@ ANSICHT_KURZ = {
     ANSICHT_HW: "🔧 Handwerk",
     ANSICHT_AC: "🔬 Anlage-Check",
     ANSICHT_IR: "💰 Investition",
+    ANSICHT_IJ: "📅 Indizes",
     ANSICHT_MT: "📬 Mail-Trades",
 }
 # Anzeigenamen in Menue und Kopfleiste (die internen Schluessel bleiben gleich)
@@ -1548,6 +1551,7 @@ NAV_NAMEN = {
     ANSICHT_DS: "🔒 Datenschutz",
     ANSICHT_AC: "🔬 Anlage-Check",
     ANSICHT_IR: "💰 Investitionsrechner",
+    ANSICHT_IJ: "📅 Indizes & Jahre",
     ANSICHT_MT: "📬 Mail-Trades",
     ANSICHT_BENUTZER: "👥 Benutzer",
 }
@@ -1576,7 +1580,7 @@ NAV_ZEILEN = [
                "📝 Trader-Log (Trades & Kommentare)", ANSICHT_EINST]),
     ("Planung & Analyse", ["🔮 Zukunfts-Prognose", "📊 Szenario-Simulator (5 Jahre)", "💼 Portfolio-Werkzeuge",
                            "🔎 Investment-Scanner", "🏆 Watchlist Top 50", ANSICHT_BEWERTUNG, ANSICHT_AC]),
-    ("Märkte", [ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_AZ, ANSICHT_TA]),             # Marktstimmung und Index-Werkzeuge
+    ("Märkte", [ANSICHT_IJ, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_AZ, ANSICHT_TA]),             # Marktstimmung und Index-Werkzeuge
     ("Trading Intelligence", [ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX]),     # eigener Bereich: Signal-Agenten (nur Admin)
     ("Mail-Agent", [ANSICHT_MT]),     # eigener Bereich: Kauf/Verkauf aus Mails (nur Admin)
     ("Geschäftsideen", [ANSICHT_EKS, ANSICHT_YT, ANSICHT_BIL, ANSICHT_HW]),      # eigene Gruppe - weitere Werkzeuge fuer Geschaeftsideen hier anhaengen
@@ -1591,7 +1595,7 @@ LEICHTE_ANSICHTEN = {ANSICHT_ANALYSE_DEPOT, "💼 Portfolio-Planer", ANSICHT_BUI
                      ANSICHT_BENUTZER, ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR,
                      ANSICHT_GESUNDHEIT, ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT,
                      ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI, ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX,
-                     ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS, ANSICHT_AC, ANSICHT_IR, ANSICHT_MT}
+                     ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS, ANSICHT_AC, ANSICHT_IR, ANSICHT_MT, ANSICHT_IJ}
 
 # Ansichten mit breiten Tabellen: duerfen auf grossen Monitoren breiter werden als UI.INHALT_MAX
 BREITE_ANSICHTEN = {"🏆 Watchlist Top 50", ANSICHT_WIKI, ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2, ANSICHT_BENUTZER}
@@ -1601,7 +1605,7 @@ OHNE_KURSE = {"🏆 Watchlist Top 50", ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_
               "📝 Trader-Log (Trades & Kommentare)", ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2,
               ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR, ANSICHT_GESUNDHEIT,
               ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT, ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI,
-              ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS, ANSICHT_AC, ANSICHT_IR, ANSICHT_MT}
+              ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS, ANSICHT_AC, ANSICHT_IR, ANSICHT_MT, ANSICHT_IJ}
 
 NAV_CSS = UI.CSS_NAV
 
@@ -3270,6 +3274,16 @@ def render_dashboard():
         except Exception as e:
             st.error(f"⚠️ Fehler im Knock-out-Rechner: {e}")
             notify_app_error("Tab-KO-Rechner", e)
+    if gewaehlte_ansicht == ANSICHT_IJ:
+        try:
+            import index_jahre_ui
+            index_jahre_ui.seite({"ohlc": lambda: kurs_vorrat().ohlc(), "indizes": lambda: kurs_vorrat().indizes(),
+                                  "historie": lade_rohhistorie})
+        except Exception as e:
+            st.error(f"⚠️ Fehler in Indizes & Jahre: {e}")
+            notify_app_error("Tab-IndizesJahre", e)
+        lade_fertig()
+
     if gewaehlte_ansicht == ANSICHT_GAP:
         try:
             import gap_analyzer_ui
