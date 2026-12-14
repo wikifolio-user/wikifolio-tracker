@@ -248,10 +248,48 @@ def _erstellung(h, anlage, reihe):
     return (d, s) if d and s > 0 else (None, None)
 
 
-def _einstieg(anlage):
-    """Optionaler eigener Einstieg -> (kaufdatum, kaufkurs, stueck) oder (None, None, None)."""
+ANNAHMEN = ("Prognose, langfristig → 8 %", "Eigene Annahme (konstant)")
+
+
+def _entnahme_eingaben(anlage, kurs, stck):
+    """Eingaben fuer den Entnahmeplan (im Einstieg-Bereich) -> dict oder None (aus)."""
+    iid = anlage["instrument_id"]
+    v = (st.session_state.get(P + "einstieg") or {}).get("entnahme") or {}
+    st.markdown("**📤 Entnahmeplan & Zukunftssimulation**")
+    if not st.toggle("Entnahmeplan simulieren", value=bool(v.get("aktiv")), key=P + f"en_an_{iid}"):
+        return None
+    wert = round(stck * kurs, 2) if stck and kurs else 0.0
+    c1, c2 = st.columns(2)
+    kapital = c1.number_input("Anfangskapital (€)", min_value=0.0, step=1000.0, format="%.2f",
+                              value=float(v.get("kapital") or wert or 100000.0), key=P + f"en_k_{iid}",
+                              help="Vorgabe: Stück × aktueller Kurs, sonst 100.000 €.")
+    entnahme = c2.number_input("Entnahme pro Monat (€)", min_value=0.0, step=50.0, format="%.2f",
+                               value=float(v.get("entnahme") or 500.0), key=P + f"en_e_{iid}")
+    c3, c4, c5 = st.columns(3)
+    jahre = c3.number_input("Laufzeit (Jahre)", min_value=1, max_value=60, step=1,
+                            value=int(v.get("jahre") or 25), key=P + f"en_j_{iid}")
+    start = c4.number_input("Entnahme ab Jahr", min_value=0.0, max_value=40.0, step=1.0, format="%.0f",
+                            value=float(v.get("start_jahre") or 0.0), key=P + f"en_s_{iid}",
+                            help="0 = sofort; z. B. 5 = erst 5 Jahre wachsen lassen.")
+    dyn = c5.number_input("Erhöhung p. a. (%)", min_value=0.0, max_value=10.0, step=0.5, format="%.1f",
+                          value=float(v.get("dynamik_pa") or 2.0), key=P + f"en_d_{iid}",
+                          help="Entnahme steigt jedes Jahr um diesen Satz (Inflationsausgleich).")
+    annahme = st.radio("Rendite-Annahme", ANNAHMEN, horizontal=True, key=P + f"en_a_{iid}",
+                       index=ANNAHMEN.index(v["annahme"]) if v.get("annahme") in ANNAHMEN else 0)
+    rendite = None
+    if annahme == ANNAHMEN[1]:
+        rendite = st.number_input("Rendite p. a. (%)", min_value=-20.0, max_value=40.0, step=0.5, format="%.1f",
+                                  value=float(v.get("rendite_pa") or 8.0), key=P + f"en_r_{iid}")
+    return {"aktiv": True, "kapital": kapital, "entnahme": entnahme, "jahre": int(jahre), "start_jahre": start,
+            "dynamik_pa": dyn, "annahme": annahme, "rendite_pa": rendite}
+
+
+def _einstieg(anlage, kurs=None):
+    """Optionaler eigener Einstieg + Entnahmeplan -> (kaufdatum, kaufkurs, stueck, plan) - Kauf (None, None, None)
+    wenn nicht angegeben, plan None wenn aus."""
     vorgabe = st.session_state.get(P + "einstieg") or {}
-    with st.expander("💶 Mein Einstieg (optional – für die Gewinnprüfung)", expanded=bool(vorgabe.get("kaufkurs"))):
+    offen = bool(vorgabe.get("kaufkurs")) or bool((vorgabe.get("entnahme") or {}).get("aktiv"))
+    with st.expander("💶 Mein Einstieg & Entnahmeplan (optional)", expanded=offen):
         c1, c2, c3 = st.columns(3)
         kd = c1.date_input("Kaufdatum", value=_datum(vorgabe.get("kaufdatum")), format="DD.MM.YYYY",
                            key=P + f"kd_{anlage['instrument_id']}")
@@ -259,7 +297,8 @@ def _einstieg(anlage):
                              step=0.01, format="%.2f", key=P + f"kk_{anlage['instrument_id']}")
         stck = c3.number_input("Stück", min_value=0.0, value=float(vorgabe.get("stueck") or 0.0), step=1.0,
                                format="%.4f", key=P + f"st_{anlage['instrument_id']}")
-    return (kd, kk, stck) if kd and kk > 0 else (None, None, None)
+        plan = _entnahme_eingaben(anlage, kurs, stck)
+    return ((kd, kk, stck) if kd and kk > 0 else (None, None, None)) + (plan,)
 
 
 # ------------------------------------------------------------------------------------------ Ergebnis
@@ -515,6 +554,63 @@ def _index_block(ix, name, fehlt):
                + (f" Noch ohne Kurse: {', '.join(fehlt)}." if fehlt else ""))
 
 
+def _entnahme_block(plan, prog, k):
+    if not plan:
+        return
+    st.markdown("#### 📤 Entnahmeplan & Zukunftssimulation")
+    if plan["annahme"] == ANNAHMEN[1] and plan.get("rendite_pa") is not None:
+        rendite, herkunft, ziel = plan["rendite_pa"], "eigene Annahme, konstant", None
+    elif prog:
+        rendite, ziel = prog["rendite_pa"], A.ANKER * 100
+        herkunft = (f"Start mit der Prognose, Mehrertrag halbiert sich alle {_de(A.ENTNAHME_HALBWERT, 0)} Jahre "
+                    f"Richtung {_de(ziel, 0)} %")
+    else:
+        st.info("Für die Prognose-Rendite sind zu wenig Kurse da – bitte eine eigene Rendite-Annahme wählen.")
+        return
+    vola = k.get("vola") or (prog or {}).get("sigma") or A.ANKER_VOLA * 100
+    e = A.entnahmeplan(plan["kapital"], plan["entnahme"], plan["jahre"], rendite, vola, plan["start_jahre"],
+                       plan["dynamik_pa"], ziel_pa=ziel)
+    if not e:
+        st.warning("Bitte Anfangskapital und Laufzeit angeben.")
+        return
+    amp = A.entnahme_ampel(e["erfolg_wkt"])
+    j = e["jahre"]
+    _raster([
+        _karte("Plan hält bis zum Ende", _pz(e["erfolg_wkt"], 0),
+               f"Wahrscheinlichkeit, dass das Geld {j} Jahre reicht"
+               + (f" · sonst leer nach ~{_de(e['pleite_median_jahre'], 0)} J." if e["pleite_median_jahre"] else ""),
+               amp),
+        _karte("Kapital am Ende (typisch)", _pz(e["end_median"], 0, e=" €"),
+               f"schlecht (10 %): {_pz(e['end_p10'], 0, e=' €')} · gut (90 %): {_pz(e['end_p90'], 0, e=' €')}"),
+        _karte("Kapital erhalten", _pz(e["erhalt_wkt"], 0), "Wkt., dass am Ende mind. das Anfangskapital da ist",
+               A.GRUEN if e["erhalt_wkt"] >= 50 else A.GELB),
+        _karte(f"Sichere Entnahme ({A.ENTNAHME_SICHER} %)", _pz(e["sicher_entnahme"], 0, e=" € / Monat"),
+               f"deine: {_pz(plan['entnahme'], 0, e=' €')} = {_pz(e['entnahmerate'], 1)} p. a. vom Kapital",
+               A.GRUEN if plan["entnahme"] <= e["sicher_entnahme"] else A.ROT)])
+    heute = datetime.date.today()
+    xs = [heute.replace(year=heute.year + jj) if not (heute.month == 2 and heute.day == 29)
+          else heute + datetime.timedelta(days=365 * jj) for jj, *_ in e["fan"]]
+    fig = go.Figure([
+        go.Scatter(x=xs, y=[p90 for *_, p90 in e["fan"]], mode="lines", line=dict(width=0), showlegend=False,
+                   hoverinfo="skip"),
+        go.Scatter(x=xs, y=[p10 for _j, p10, _m, _p in e["fan"]], mode="lines", line=dict(width=0), fill="tonexty",
+                   fillcolor="rgba(52,211,153,.18)", name="80 %-Spanne"),
+        go.Scatter(x=xs, y=[med for _j, _p, med, _q in e["fan"]], mode="lines", name="Typischer Verlauf",
+                   line=dict(color="#34D399", width=3)),
+        go.Scatter(x=[xs[0], xs[-1]], y=[e["kapital"]] * 2, mode="lines", name="Anfangskapital",
+                   line=dict(color="#94A3B8", width=1, dash="dot"))])
+    oben = max(e["kapital"] * 1.2, min(max(p90 for *_, p90 in e["fan"]), 3 * max(m for _j, _p, m, _q in e["fan"])))
+    fig.update_yaxes(range=[0, oben])
+    fig.update_layout(title=f"Kapital mit Entnahme – {e['pfade']} simulierte Verläufe", height=360,
+                      margin=dict(l=10, r=10, t=50, b=10), legend=dict(orientation="h", y=-0.15))
+    st.plotly_chart(UI.chart_stil(fig), width="stretch")
+    st.caption(f"Annahme: Rendite {_pz(rendite, 1)} p. a. ({herkunft}; Ø über die Laufzeit "
+               f"{_pz(e['rendite_mittel'], 1)}), Schwankung {_pz(vola, 1)} p. a., Entnahme "
+               f"ab Jahr {_de(plan['start_jahre'], 0)}, jährlich +{_de(plan['dynamik_pa'], 1)} %. Ohne Steuern, "
+               "Kosten und Inflation des Kapitals; fester Zufalls-Startwert (gleiches Ergebnis bei gleichen "
+               "Eingaben). Ampel: 🟢 ab 90 %, 🟡 ab 75 %. Simulation, keine Garantie.")
+
+
 def _mein_block(e, basis_name):
     if not e:
         return
@@ -543,7 +639,7 @@ def _pruefen(h):
     basis_name = _vergleich_waehlen(h)
     reihe, fehler = _reihe(h, anlage["instrument_id"])
     ed, es = _erstellung(h, anlage, reihe)
-    kd, kk, stck = _einstieg(anlage)
+    kd, kk, stck, plan = _einstieg(anlage, reihe[-1][1] if reihe else None)
     if fehler:
         st.warning(fehler)
         st.button("🔄 Erneut prüfen", key=P + "erneut")
@@ -565,6 +661,7 @@ def _pruefen(h):
     _gesamt(bew, anlage, k, erst, prog, ix)
     mein = A.mein_ergebnis(reihe, kd, kk, stck, basis or None) if kd else {}
     _mein_block(mein, basis_name)
+    _entnahme_block(plan, prog, k)
 
     t1, t2, t6, t3, t4, t5 = st.tabs(["🚦 Übersicht", "🔮 Prognose", "🌍 Indizes", "📊 Kennzahlen & Charts",
                                       "⚖️ Vergleich", "💾 Speichern"])
@@ -590,7 +687,7 @@ def _pruefen(h):
         if st.button("💾 In meine Liste speichern", key=P + "speichern", type="primary"):
             eintrag = dict(anlage, kaufdatum=kd.isoformat() if kd else "", kaufkurs=kk or None,
                            stueck=stck or None, notiz=notiz, erstellung=ed.isoformat() if ed else "",
-                           startindex=es, letzte=A.kurzfassung(bew, k, k["ende"]))
+                           startindex=es, entnahme=plan, letzte=A.kurzfassung(bew, k, k["ende"]))
             if _liste_aendern(h, lambda d: A.eintrag_setzen(d, eintrag), f"{anlage['name']} gespeichert"):
                 st.success("Gespeichert.")
             else:
@@ -625,7 +722,7 @@ def _liste(h):
         e = d["eintraege"][i]
         st.session_state[P + "anlage"] = {x: e[x] for x in ("instrument_id", "name", "wkn", "isin", "kategorie")}
         st.session_state[P + "einstieg"] = {x: e.get(x) for x in ("kaufdatum", "kaufkurs", "stueck", "notiz",
-                                                                   "erstellung", "startindex")}
+                                                                   "erstellung", "startindex", "entnahme")}
         st.success(f"{e['name']} geöffnet – zum Reiter **🔎 Prüfen** wechseln.")
     if c2.button("🔄 Alle neu bewerten", key=P + "alle", width="stretch"):
         _alle_neu(h, d)

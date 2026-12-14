@@ -332,6 +332,50 @@ class Hochrechnung(unittest.TestCase):
         self.assertIsNone(A.hochrechnung_1j({"tage": 30, "perf_gesamt": 5}, {"rendite_pa": 8}))
 
 
+class Entnahmeplan(unittest.TestCase):
+    def test_ohne_schwankung_wie_rechnung(self):
+        # 0 % Rendite, 0 Schwankung: 120.000 € reichen fuer 1.000 €/Monat genau 10 Jahre
+        e = A.entnahmeplan(120000, 1000, 10, 0, 0, pfade=50)
+        self.assertEqual(e["erfolg_wkt"], 100)
+        self.assertAlmostEqual(e["end_median"], 0, delta=1)
+        self.assertEqual(A.entnahmeplan(120000, 1001, 10, 0, 0, pfade=50)["erfolg_wkt"], 0)
+        self.assertAlmostEqual(e["sicher_entnahme"], 1000, delta=2)
+        self.assertEqual(len(e["fan"]), 11)
+
+    def test_mehr_entnahme_weniger_sicher(self):
+        a = A.entnahmeplan(100000, 300, 25, 7, 18, pfade=300)
+        b = A.entnahmeplan(100000, 800, 25, 7, 18, pfade=300)
+        self.assertGreater(a["erfolg_wkt"], b["erfolg_wkt"])
+        self.assertGreater(a["end_median"], b["end_median"])
+        self.assertEqual(A.entnahme_ampel(a["erfolg_wkt"]), A.GRUEN)
+        self.assertEqual(A.entnahme_ampel(b["erfolg_wkt"]), A.ROT)
+        self.assertLess(b["sicher_entnahme"], 800)
+        self.assertEqual(a, A.entnahmeplan(100000, 300, 25, 7, 18, pfade=300))          # fester Startwert
+        spaeter = A.entnahmeplan(100000, 800, 25, 7, 18, start_jahre=10, pfade=300)
+        self.assertGreater(spaeter["erfolg_wkt"], b["erfolg_wkt"])                      # erst wachsen lassen
+
+    def test_dynamik_und_ungueltig(self):
+        ohne = A.entnahmeplan(100000, 500, 20, 5, 0, pfade=20)
+        mit = A.entnahmeplan(100000, 500, 20, 5, 0, dynamik_pa=3, pfade=20)
+        self.assertLess(mit["end_median"], ohne["end_median"])
+        self.assertEqual(A.entnahmeplan(0, 500, 20, 5, 10), {})
+        self.assertEqual(A.entnahmeplan(1000, 5, 0, 5, 10), {})
+        self.assertEqual(A.entnahmeplan("x", 5, 10, 5, 10), {})
+
+    def test_hohe_rendite_laeuft_zum_ziel(self):
+        konst = A.entnahmeplan(100000, 0, 30, 25, 0, pfade=10)
+        fade = A.entnahmeplan(100000, 0, 30, 25, 0, pfade=10, ziel_pa=8)
+        self.assertAlmostEqual(konst["rendite_mittel"], 25, delta=0.1)
+        self.assertLess(fade["rendite_mittel"], 11)
+        self.assertGreater(fade["rendite_mittel"], 8)
+        self.assertLess(fade["end_median"], konst["end_median"] / 20)
+
+    def test_liste_speichert_plan(self):
+        d = A.eintrag_setzen(A.leer(), {"instrument_id": "1", "name": "X", "entnahme": {"aktiv": True, "kapital": 5,
+                                                                                        "boese": 1}})
+        self.assertEqual(d["eintraege"][0]["entnahme"], {"aktiv": True, "kapital": 5})
+
+
 class WochenKorrelation(unittest.TestCase):
     def test_zeitversatz_taeglich_null_woechentlich_hoch(self):
         # Anlage folgt dem Vergleich mit einem Tag Versatz: taeglich kaum Gleichlauf, woechentlich deutlich
@@ -529,6 +573,17 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("seit Erstellung", html)
         at.button(key="ac_merken_4").click().run()
         self.assertEqual(at.session_state["test_gemerkt"], ("4", "2022-01-03", 100.0))
+
+    def test_entnahmeplan(self):
+        at = self._lauf()
+        at.toggle(key="ac_en_an_1").set_value(True).run()
+        self.assertFalse(at.exception, at.exception)
+        html = " ".join(m.value for m in at.markdown)
+        self.assertIn("Plan hält bis zum Ende", html)
+        self.assertIn("Sichere Entnahme", html)
+        self.assertIn("simulierte Verl", " ".join(str(c.proto) for c in at.get("plotly_chart")))
+        at.button(key="ac_speichern").click().run()
+        self.assertEqual(at.session_state["ac_liste_lokal"]["eintraege"][0]["entnahme"]["entnahme"], 500.0)
 
     def test_fehlende_kurse(self):
         at = self._lauf()

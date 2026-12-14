@@ -697,6 +697,106 @@ def staerken_schwaechen(bewertung, n=4):
     return ([x for x in kr if x["ampel"] == GRUEN][:n], [x for x in kr if x["ampel"] == ROT][:n])
 
 
+# ------------------------------------------------------------------------------------------ Entnahmeplan
+ENTNAHME_PFADE = 1000
+ENTNAHME_FELDER = ("aktiv", "kapital", "entnahme", "jahre", "start_jahre", "dynamik_pa", "annahme", "rendite_pa")
+ENTNAHME_SICHER = 90          # "sichere" Entnahme: haelt in mind. 90 % der simulierten Verlaeufe
+
+
+def _zufall_matrix(pfade, monate, saat=20261214):
+    """Feste Standard-Normal-Zufallszahlen (gleicher Startwert -> immer dasselbe Ergebnis, und jede Variante der
+    Entnahme sieht dieselben Marktverlaeufe)."""
+    import random
+    rnd = random.Random(saat)
+    return [[rnd.gauss(0, 1) for _ in range(monate)] for _ in range(pfade)]
+
+
+def _entnahme_lauf(z, kapital, entnahme, monate, mu_ms, s_m, start_m, dynamik):
+    """Ein Pfad: Monatsrendite lognormal, ab start_m monatlich entnehmen (jaehrlich um dynamik erhoeht).
+    -> (Kapital je Jahresende, Monat der Pleite oder None)."""
+    wert, jahre, pleite = kapital, [kapital], None
+    for m in range(monate):
+        wert *= math.exp(mu_ms[m] + s_m * z[m])
+        if m >= start_m:
+            wert -= entnahme * (1 + dynamik) ** ((m - start_m) // 12)
+        if wert < -0.005:                    # Rundungsrest bei exakt aufgebrauchtem Kapital zaehlt nicht
+            wert, pleite = 0.0, m + 1
+            jahre += [0.0] * (monate // 12 + 1 - len(jahre))
+            break
+        if (m + 1) % 12 == 0:
+            jahre.append(wert)
+    return jahre, pleite
+
+
+ENTNAHME_HALBWERT = 2.0      # Jahre, in denen sich ein Mehrertrag ueber den Anker halbiert
+
+
+def entnahmeplan(kapital, entnahme, jahre, rendite_pa, vola_pa, start_jahre=0, dynamik_pa=0.0,
+                 pfade=ENTNAHME_PFADE, ziel_pa=None, halbwertszeit=ENTNAHME_HALBWERT):
+    """Monte-Carlo-Entnahmeplan: Anfangskapital, feste monatliche Entnahme (ab start_jahre, jaehrlich um
+    dynamik_pa % steigend), Laufzeit jahre; Rendite und Schwankung p. a. in %. Ohne Steuern und Kosten.
+    ziel_pa: langfristige Rendite - der Abstand von rendite_pa dorthin halbiert sich alle halbwertszeit Jahre
+    (heisse Phasen halten selten Jahrzehnte); None = rendite_pa ueber die ganze Laufzeit.
+    -> {erfolg_wkt, erhalt_wkt, end_median, end_p10, end_p90, pleite_median_jahre, fan: [(jahr, p10, p50, p90)],
+        sicher_entnahme, entnahmerate} oder {} bei unsinnigen Angaben."""
+    try:
+        kapital, entnahme, jahre = float(kapital), float(entnahme), int(jahre)
+        rendite_pa, vola_pa = float(rendite_pa), max(0.0, float(vola_pa))
+    except (TypeError, ValueError):
+        return {}
+    if kapital <= 0 or entnahme < 0 or not 1 <= jahre <= 60 or rendite_pa <= -100:
+        return {}
+    monate, start_m = jahre * 12, max(0, int(round(start_jahre * 12)))
+    s = vola_pa / 100.0
+    def r_jahr(t):
+        if ziel_pa is None:
+            return rendite_pa
+        return ziel_pa + (rendite_pa - ziel_pa) * 0.5 ** (t / max(0.1, halbwertszeit))
+    mu_m = [math.log(1 + r_jahr(m / 12) / 100.0) / 12 for m in range(monate)]   # Median-Wachstum je Monat
+    s_m, dyn = s / math.sqrt(12), dynamik_pa / 100.0
+    rendite_mittel = (math.exp(sum(mu_m) * 12 / monate) - 1) * 100
+    zz = _zufall_matrix(pfade, monate)
+    laeufe = [_entnahme_lauf(z, kapital, entnahme, monate, mu_m, s_m, start_m, dyn) for z in zz]
+    enden = sorted(l[0][-1] for l in laeufe)
+    pleiten = sorted(l[1] for l in laeufe if l[1])
+
+    def q(werte, p):
+        return werte[min(len(werte) - 1, int(p * len(werte)))]
+    fan = []
+    for j in range(jahre + 1):
+        werte = sorted(l[0][j] for l in laeufe)
+        fan.append((j, q(werte, 0.10), q(werte, 0.50), q(werte, 0.90)))
+
+    # hoechste Entnahme, die in mind. ENTNAHME_SICHER % der Verlaeufe bis zum Ende reicht (weniger Pfade, gleiche Zufallszahlen)
+    teil = zz[:300]
+
+    def haelt(w):
+        ok = sum(1 for z in teil if _entnahme_lauf(z, kapital, w, monate, mu_m, s_m, start_m, dyn)[1] is None)
+        return 100.0 * ok / len(teil) >= ENTNAHME_SICHER
+    lo, hi = 0.0, kapital / 12.0
+    if haelt(hi):
+        sicher = hi
+    else:
+        for _ in range(18):
+            mitte = (lo + hi) / 2
+            lo, hi = (mitte, hi) if haelt(mitte) else (lo, mitte)
+        sicher = lo
+    return {"erfolg_wkt": _r(100.0 * (pfade - len(pleiten)) / pfade, 0),
+            "erhalt_wkt": _r(100.0 * sum(1 for e in enden if e >= kapital) / pfade, 0),
+            "end_median": _r(q(enden, 0.5), 0), "end_p10": _r(q(enden, 0.1), 0), "end_p90": _r(q(enden, 0.9), 0),
+            "pleite_median_jahre": _r(pleiten[len(pleiten) // 2] / 12, 1) if pleiten else None,
+            "fan": fan, "sicher_entnahme": _r(sicher, 0), "entnahmerate": _r(entnahme * 12 / kapital * 100, 1),
+            "jahre": jahre, "kapital": kapital, "entnahme": entnahme, "rendite_pa": rendite_pa, "vola_pa": vola_pa,
+            "ziel_pa": ziel_pa, "rendite_mittel": _r(rendite_mittel, 1),
+            "start_jahre": start_jahre, "dynamik_pa": dynamik_pa, "pfade": pfade}
+
+
+def entnahme_ampel(erfolg_wkt):
+    if erfolg_wkt is None:
+        return GRAU
+    return GRUEN if erfolg_wkt >= 90 else (GELB if erfolg_wkt >= 75 else ROT)
+
+
 # ------------------------------------------------------------------------------------------ eigener Einstieg
 def mein_ergebnis(reihe, kaufdatum, kaufkurs, stueck=None, basis=None):
     """Eigener Einstieg: Gewinn seit Kaufdatum zum letzten Kurs, p. a. ab 1 Jahr, und dieselbe Zeit im
@@ -768,6 +868,8 @@ def bereinigen(d):
             "kaufdatum": str(e.get("kaufdatum") or "")[:10], "kaufkurs": e.get("kaufkurs"),
             "stueck": e.get("stueck"), "notiz": str(e.get("notiz") or "")[:500],
             "erstellung": str(e.get("erstellung") or "")[:10], "startindex": _zahl(e.get("startindex")),
+            "entnahme": {x: e["entnahme"][x] for x in ENTNAHME_FELDER if x in e["entnahme"]}
+            if isinstance(e.get("entnahme"), dict) else None,
             "letzte": e.get("letzte") if isinstance(e.get("letzte"), dict) else None,
         })
     return aus
