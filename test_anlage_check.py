@@ -463,6 +463,22 @@ class Liste(unittest.TestCase):
         d = A.eintrag_entfernen(d, 7)
         self.assertEqual([e["instrument_id"] for e in d["eintraege"]], ["5"])
 
+    def test_eingaben_merken(self):
+        d = A.eintrag_setzen(A.leer(), {"instrument_id": "1", "name": "X"})
+        d = A.eingaben_setzen(d, {"instrument_id": "7", "name": "Neu", "wkn": "LS9"},
+                              {"kaufkurs": "120,5", "stueck": 3, "erstellung": "2025-05-15", "startindex": 100,
+                               "entnahme": {"aktiv": True, "kapital": 5000, "x": 1}, "boese": 1})
+        self.assertEqual(len(d["eintraege"]), 1)                            # Liste bleibt
+        e = d["eingaben"]["7"]
+        self.assertEqual((e["kaufkurs"], e["stueck"], e["erstellung"]), (None, 3.0, "2025-05-15"))
+        self.assertEqual(e["entnahme"], {"aktiv": True, "kapital": 5000})
+        self.assertNotIn("boese", e)
+        self.assertEqual(d["zuletzt"]["instrument_id"], "7")
+        d2 = A.eintrag_entfernen(A.eintrag_setzen(d, {"instrument_id": "2"}), "1")  # Eingaben ueberleben Listenpflege
+        self.assertIn("7", d2["eingaben"])
+        self.assertEqual(d2["zuletzt"]["name"], "Neu")
+        self.assertEqual(A.bereinigen({"eingaben": "x", "zuletzt": {"name": "ohne id"}}), A.leer())
+
     def test_bereinigen_kaputt(self):
         self.assertEqual(A.bereinigen("x"), A.leer())
         self.assertEqual(A.bereinigen({"eintraege": [1, {"name": "ohne id"}]}), A.leer())
@@ -584,6 +600,25 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("simulierte Verl", " ".join(str(c.proto) for c in at.get("plotly_chart")))
         at.button(key="ac_speichern").click().run()
         self.assertEqual(at.session_state["ac_liste_lokal"]["eintraege"][0]["entnahme"]["entnahme"], 500.0)
+
+    def test_eingaben_bleiben_gespeichert(self):
+        at = self._lauf()
+        self.assertNotIn("eingaben", at.session_state["ac_liste_lokal"] if "ac_liste_lokal" in at.session_state
+                         else {})                                           # erster Lauf: nichts schreiben
+        at.number_input(key="ac_kk_1").set_value(123.45).run()
+        at.number_input(key="ac_st_1").set_value(2.0).run()
+        self.assertFalse(at.exception, at.exception)
+        gemerkt = at.session_state["ac_liste_lokal"]["eingaben"]["1"]
+        self.assertEqual((gemerkt["kaufkurs"], gemerkt["stueck"]), (123.45, 2.0))
+        # neue Sitzung mit demselben Speicher: Anlage und Eingaben sind wieder da
+        speicher = at.session_state["ac_liste_lokal"]
+        neu = AppTest.from_function(_ui_app, default_timeout=90)
+        neu.session_state["ac_liste_lokal"] = speicher
+        neu.session_state["ac_anlage"] = None
+        neu.run()
+        self.assertFalse(neu.exception, neu.exception)
+        self.assertEqual(neu.number_input(key="ac_kk_1").value, 123.45)
+        self.assertEqual(neu.number_input(key="ac_st_1").value, 2.0)
 
     def test_fehlende_kurse(self):
         at = self._lauf()

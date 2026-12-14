@@ -844,7 +844,36 @@ def mein_ergebnis(reihe, kaufdatum, kaufkurs, stueck=None, basis=None):
 
 # ------------------------------------------------------------------------------------------ gespeicherte Liste
 def leer():
-    return {"eintraege": []}
+    return {"eintraege": [], "eingaben": {}, "zuletzt": None}
+
+
+ANLAGE_FELDER = ("instrument_id", "name", "wkn", "isin", "kategorie")
+
+
+def eingabe_bereinigen(x):
+    """Automatisch gemerkte Eingaben einer Anlage (Kauf, Erstellung, Entnahmeplan) -> dict."""
+    x = x if isinstance(x, dict) else {}
+    return {"kaufdatum": str(x.get("kaufdatum") or "")[:10], "kaufkurs": _zahl(x.get("kaufkurs")),
+            "stueck": _zahl(x.get("stueck")), "erstellung": str(x.get("erstellung") or "")[:10],
+            "startindex": _zahl(x.get("startindex")),
+            "entnahme": {f: x["entnahme"][f] for f in ENTNAHME_FELDER if f in x["entnahme"]}
+            if isinstance(x.get("entnahme"), dict) else None}
+
+
+def _anlage_bereinigen(a):
+    if not isinstance(a, dict) or not str(a.get("instrument_id") or "").strip():
+        return None
+    return {f: str(a.get(f) or "")[:120] for f in ANLAGE_FELDER}
+
+
+def eingaben_setzen(d, anlage, werte):
+    """Eingaben einer Anlage merken und sie als zuletzt geoeffnete Anlage eintragen -> neue Liste."""
+    d = bereinigen(d)
+    a = _anlage_bereinigen(anlage)
+    if a:
+        d["eingaben"][a["instrument_id"]] = eingabe_bereinigen(werte)
+        d["zuletzt"] = a
+    return d
 
 
 def _zahl(x):
@@ -872,6 +901,9 @@ def bereinigen(d):
             if isinstance(e.get("entnahme"), dict) else None,
             "letzte": e.get("letzte") if isinstance(e.get("letzte"), dict) else None,
         })
+    if isinstance(d, dict) and isinstance(d.get("eingaben"), dict):
+        aus["eingaben"] = {str(k)[:40]: eingabe_bereinigen(v) for k, v in list(d["eingaben"].items())[:300]}
+    aus["zuletzt"] = _anlage_bereinigen(d.get("zuletzt")) if isinstance(d, dict) else None
     return aus
 
 
@@ -881,12 +913,12 @@ def eintrag_setzen(d, eintrag):
     iid = str(eintrag.get("instrument_id"))
     rest = [e for e in d["eintraege"] if e["instrument_id"] != iid]
     neu = bereinigen({"eintraege": [eintrag]})["eintraege"]
-    return {"eintraege": neu + rest}
+    return dict(d, eintraege=neu + rest)
 
 
 def eintrag_entfernen(d, instrument_id):
     d = bereinigen(d)
-    return {"eintraege": [e for e in d["eintraege"] if e["instrument_id"] != str(instrument_id)]}
+    return dict(d, eintraege=[e for e in d["eintraege"] if e["instrument_id"] != str(instrument_id)])
 
 
 def kurzfassung(bewertung, k, stand):

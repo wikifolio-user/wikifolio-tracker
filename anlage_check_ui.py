@@ -190,7 +190,48 @@ def _auswahl(h):
         if st.button("Diese Anlage prüfen", key=P + "waehlen", type="primary"):
             s[P + "anlage"] = dict(treffer[i])
             s.pop(P + "einstieg", None)
+            s.pop(P + "geladen", None)
+    if not s.get(P + "anlage"):                    # zuletzt geoeffnete Anlage wieder anzeigen
+        try:
+            s[P + "anlage"] = _liste_lesen(h).get("zuletzt")
+        except Exception:  # noqa: BLE001 - Speicher nicht erreichbar: dann eben ohne
+            s[P + "anlage"] = None
     return s.get(P + "anlage")
+
+
+def _eingaben_laden(h, anlage):
+    """Beim Oeffnen einer Anlage die gemerkten Eingaben als Vorgabe setzen (einmal je Anlage und Sitzung)."""
+    s, iid = st.session_state, str(anlage["instrument_id"])
+    if s.get(P + "geladen") == iid:
+        return
+    try:
+        gemerkt = _liste_lesen(h)["eingaben"].get(iid)
+    except Exception:  # noqa: BLE001
+        gemerkt = None
+    if gemerkt:
+        s[P + "einstieg"] = dict(s.get(P + "einstieg") or {}, **{k: v for k, v in gemerkt.items() if v})
+    s[P + "geladen"] = iid
+    s.pop(P + f"basis_{iid}", None)
+
+
+def _eingaben_merken(h, anlage, plan):
+    """Eingaben automatisch speichern, sobald sie sich aendern (der erste Lauf je Anlage ist die Ausgangslage)."""
+    s, iid = st.session_state, str(anlage["instrument_id"])
+
+    def iso(x):
+        return x.isoformat() if isinstance(x, datetime.date) else ""
+    werte = A.eingabe_bereinigen({
+        "kaufdatum": iso(s.get(P + f"kd_{iid}")), "kaufkurs": s.get(P + f"kk_{iid}"),
+        "stueck": s.get(P + f"st_{iid}"), "erstellung": iso(s.get(P + f"ed_{iid}")),
+        "startindex": s.get(P + f"es_{iid}"), "entnahme": plan or {"aktiv": False}})
+    if P + f"basis_{iid}" not in s:
+        s[P + f"basis_{iid}"] = werte
+        return
+    if werte == s[P + f"basis_{iid}"]:
+        return
+    if _liste_aendern(h, lambda d: A.eingaben_setzen(d, anlage, werte), f"{anlage['name']}: Eingaben"):
+        s[P + f"basis_{iid}"] = werte
+        st.toast("Eingaben gespeichert", icon="💾")
 
 
 def _vergleich_waehlen(h):
@@ -637,9 +678,11 @@ def _pruefen(h):
         st.info("Anlage suchen und auswählen – oder unter **📋 Meine Liste** eine gespeicherte öffnen.")
         return
     basis_name = _vergleich_waehlen(h)
+    _eingaben_laden(h, anlage)
     reihe, fehler = _reihe(h, anlage["instrument_id"])
     ed, es = _erstellung(h, anlage, reihe)
     kd, kk, stck, plan = _einstieg(anlage, reihe[-1][1] if reihe else None)
+    _eingaben_merken(h, anlage, plan)
     if fehler:
         st.warning(fehler)
         st.button("🔄 Erneut prüfen", key=P + "erneut")
@@ -723,6 +766,8 @@ def _liste(h):
         st.session_state[P + "anlage"] = {x: e[x] for x in ("instrument_id", "name", "wkn", "isin", "kategorie")}
         st.session_state[P + "einstieg"] = {x: e.get(x) for x in ("kaufdatum", "kaufkurs", "stueck", "notiz",
                                                                    "erstellung", "startindex", "entnahme")}
+        st.session_state[P + "geladen"] = e["instrument_id"]
+        st.session_state.pop(P + f"basis_{e['instrument_id']}", None)
         st.success(f"{e['name']} geöffnet – zum Reiter **🔎 Prüfen** wechseln.")
     if c2.button("🔄 Alle neu bewerten", key=P + "alle", width="stretch"):
         _alle_neu(h, d)
