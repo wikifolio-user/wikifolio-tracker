@@ -21,7 +21,8 @@ P = "ac_"
 OHNE = "— ohne Vergleich —"
 FARBE = {A.GRUEN: "#4ADE80", A.GELB: "#FACC15", A.ROT: "#F87171", A.GRAU: "#94A3B8"}
 MONATE = ("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
-MARKE = {A.PROGNOSE: ("Prognose", "#A78BFA"), A.ERSTELLUNG: ("seit Erstellung", "#38BDF8")}
+MARKE = {A.PROGNOSE: ("Prognose", "#A78BFA"), A.ERSTELLUNG: ("seit Erstellung", "#38BDF8"),
+         A.HOCHRECHNUNG: ("Hochrechnung", "#F472B6")}
 
 CSS = """<style>
 .ac-gesamt { display:flex; gap:16px; align-items:center; border-radius:16px; padding:14px 18px; margin:6px 0 10px;
@@ -79,7 +80,7 @@ def _wert(x):
     e = x["einheit"]
     if e == " Tage":
         return f"{int(x['wert'])} Tage"
-    return _de(x["wert"], 2 if e in ("", " Pp.") else 1) + e
+    return _de(x["wert"], 2 if e == "" or (e == " Pp." and x.get("schluessel") != "index_vorsprung") else 1) + e
 
 
 def _grenzen(s):
@@ -189,7 +190,48 @@ def _auswahl(h):
         if st.button("Diese Anlage prüfen", key=P + "waehlen", type="primary"):
             s[P + "anlage"] = dict(treffer[i])
             s.pop(P + "einstieg", None)
+            s.pop(P + "geladen", None)
+    if not s.get(P + "anlage"):                    # zuletzt geoeffnete Anlage wieder anzeigen
+        try:
+            s[P + "anlage"] = _liste_lesen(h).get("zuletzt")
+        except Exception:  # noqa: BLE001 - Speicher nicht erreichbar: dann eben ohne
+            s[P + "anlage"] = None
     return s.get(P + "anlage")
+
+
+def _eingaben_laden(h, anlage):
+    """Beim Oeffnen einer Anlage die gemerkten Eingaben als Vorgabe setzen (einmal je Anlage und Sitzung)."""
+    s, iid = st.session_state, str(anlage["instrument_id"])
+    if s.get(P + "geladen") == iid:
+        return
+    try:
+        gemerkt = _liste_lesen(h)["eingaben"].get(iid)
+    except Exception:  # noqa: BLE001
+        gemerkt = None
+    if gemerkt:
+        s[P + "einstieg"] = dict(s.get(P + "einstieg") or {}, **{k: v for k, v in gemerkt.items() if v})
+    s[P + "geladen"] = iid
+    s.pop(P + f"basis_{iid}", None)
+
+
+def _eingaben_merken(h, anlage, plan):
+    """Eingaben automatisch speichern, sobald sie sich aendern (der erste Lauf je Anlage ist die Ausgangslage)."""
+    s, iid = st.session_state, str(anlage["instrument_id"])
+
+    def iso(x):
+        return x.isoformat() if isinstance(x, datetime.date) else ""
+    werte = A.eingabe_bereinigen({
+        "kaufdatum": iso(s.get(P + f"kd_{iid}")), "kaufkurs": s.get(P + f"kk_{iid}"),
+        "stueck": s.get(P + f"st_{iid}"), "erstellung": iso(s.get(P + f"ed_{iid}")),
+        "startindex": s.get(P + f"es_{iid}"), "entnahme": plan or {"aktiv": False}})
+    if P + f"basis_{iid}" not in s:
+        s[P + f"basis_{iid}"] = werte
+        return
+    if werte == s[P + f"basis_{iid}"]:
+        return
+    if _liste_aendern(h, lambda d: A.eingaben_setzen(d, anlage, werte), f"{anlage['name']}: Eingaben"):
+        s[P + f"basis_{iid}"] = werte
+        st.toast("Eingaben gespeichert", icon="💾")
 
 
 def _vergleich_waehlen(h):
@@ -247,10 +289,48 @@ def _erstellung(h, anlage, reihe):
     return (d, s) if d and s > 0 else (None, None)
 
 
-def _einstieg(anlage):
-    """Optionaler eigener Einstieg -> (kaufdatum, kaufkurs, stueck) oder (None, None, None)."""
+ANNAHMEN = ("Prognose, langfristig → 8 %", "Eigene Annahme (konstant)")
+
+
+def _entnahme_eingaben(anlage, kurs, stck):
+    """Eingaben fuer den Entnahmeplan (im Einstieg-Bereich) -> dict oder None (aus)."""
+    iid = anlage["instrument_id"]
+    v = (st.session_state.get(P + "einstieg") or {}).get("entnahme") or {}
+    st.markdown("**📤 Entnahmeplan & Zukunftssimulation**")
+    if not st.toggle("Entnahmeplan simulieren", value=bool(v.get("aktiv")), key=P + f"en_an_{iid}"):
+        return None
+    wert = round(stck * kurs, 2) if stck and kurs else 0.0
+    c1, c2 = st.columns(2)
+    kapital = c1.number_input("Anfangskapital (€)", min_value=0.0, step=1000.0, format="%.2f",
+                              value=float(v.get("kapital") or wert or 100000.0), key=P + f"en_k_{iid}",
+                              help="Vorgabe: Stück × aktueller Kurs, sonst 100.000 €.")
+    entnahme = c2.number_input("Entnahme pro Monat (€)", min_value=0.0, step=50.0, format="%.2f",
+                               value=float(v.get("entnahme") or 500.0), key=P + f"en_e_{iid}")
+    c3, c4, c5 = st.columns(3)
+    jahre = c3.number_input("Laufzeit (Jahre)", min_value=1, max_value=60, step=1,
+                            value=int(v.get("jahre") or 25), key=P + f"en_j_{iid}")
+    start = c4.number_input("Entnahme ab Jahr", min_value=0.0, max_value=40.0, step=1.0, format="%.0f",
+                            value=float(v.get("start_jahre") or 0.0), key=P + f"en_s_{iid}",
+                            help="0 = sofort; z. B. 5 = erst 5 Jahre wachsen lassen.")
+    dyn = c5.number_input("Erhöhung p. a. (%)", min_value=0.0, max_value=10.0, step=0.5, format="%.1f",
+                          value=float(v.get("dynamik_pa") or 2.0), key=P + f"en_d_{iid}",
+                          help="Entnahme steigt jedes Jahr um diesen Satz (Inflationsausgleich).")
+    annahme = st.radio("Rendite-Annahme", ANNAHMEN, horizontal=True, key=P + f"en_a_{iid}",
+                       index=ANNAHMEN.index(v["annahme"]) if v.get("annahme") in ANNAHMEN else 0)
+    rendite = None
+    if annahme == ANNAHMEN[1]:
+        rendite = st.number_input("Rendite p. a. (%)", min_value=-20.0, max_value=40.0, step=0.5, format="%.1f",
+                                  value=float(v.get("rendite_pa") or 8.0), key=P + f"en_r_{iid}")
+    return {"aktiv": True, "kapital": kapital, "entnahme": entnahme, "jahre": int(jahre), "start_jahre": start,
+            "dynamik_pa": dyn, "annahme": annahme, "rendite_pa": rendite}
+
+
+def _einstieg(anlage, kurs=None):
+    """Optionaler eigener Einstieg + Entnahmeplan -> (kaufdatum, kaufkurs, stueck, plan) - Kauf (None, None, None)
+    wenn nicht angegeben, plan None wenn aus."""
     vorgabe = st.session_state.get(P + "einstieg") or {}
-    with st.expander("💶 Mein Einstieg (optional – für die Gewinnprüfung)", expanded=bool(vorgabe.get("kaufkurs"))):
+    offen = bool(vorgabe.get("kaufkurs")) or bool((vorgabe.get("entnahme") or {}).get("aktiv"))
+    with st.expander("💶 Mein Einstieg & Entnahmeplan (optional)", expanded=offen):
         c1, c2, c3 = st.columns(3)
         kd = c1.date_input("Kaufdatum", value=_datum(vorgabe.get("kaufdatum")), format="DD.MM.YYYY",
                            key=P + f"kd_{anlage['instrument_id']}")
@@ -258,11 +338,12 @@ def _einstieg(anlage):
                              step=0.01, format="%.2f", key=P + f"kk_{anlage['instrument_id']}")
         stck = c3.number_input("Stück", min_value=0.0, value=float(vorgabe.get("stueck") or 0.0), step=1.0,
                                format="%.4f", key=P + f"st_{anlage['instrument_id']}")
-    return (kd, kk, stck) if kd and kk > 0 else (None, None, None)
+        plan = _entnahme_eingaben(anlage, kurs, stck)
+    return ((kd, kk, stck) if kd and kk > 0 else (None, None, None)) + (plan,)
 
 
 # ------------------------------------------------------------------------------------------ Ergebnis
-def _gesamt(bew, anlage, k, erst, prog):
+def _gesamt(bew, anlage, k, erst, prog, ix=None):
     g = bew["gesamt"]
     pkt = "–" if g["punkte"] is None else f"{g['punkte']:.0f} / 100 Punkte"
     hinw = "<br>".join(_e(x) for x in g["hinweise"])
@@ -292,6 +373,9 @@ def _gesamt(bew, anlage, k, erst, prog):
         karten.append(_karte("Prognose p. a.", _pz(prog["rendite_pa"], 1, True),
                              f"Spanne 1 J.: {_pz(prog['horizonte'][0]['p10'], 0, True)} bis "
                              f"{_pz(prog['horizonte'][0]['p90'], 0, True)}"))
+    if ix:
+        karten.append(_karte("Vs. große Indizes", f"schlägt {ix['geschlagen']} von {ix['anzahl']}",
+                             f"Ø Vorsprung {_pz(ix['vorsprung'], 1, True, ' Pp.')}", A._index_ampel(ix["vorsprung"])))
     karten.append(_karte("Schwankung p. a.", _pz(k["vola"]), "gemessen"))
     karten.append(_karte("Max. Verlust", _pz(k["maxdd"]), "bisher" + (
         f" · Prognose 1 J.: {_pz(prog['maxdd_median'], 0)}" if prog else "")))
@@ -301,13 +385,17 @@ def _gesamt(bew, anlage, k, erst, prog):
 def _dashboard(bew, k=None):
     """Je Bereich eine Karte mit seinen Kriterien als kompakte Zeilen; Antippen zeigt Grenzen und Erklärung."""
     st.markdown(f'<div class="ac-legende">Antippen für Grenzen und Erklärung · {_tag(A.PROGNOSE)} = aus der '
-                f'Modell-Prognose · {_tag(A.ERSTELLUNG)} = aus dem Stand seit Erstellung · ⚪ = nicht bewertbar'
+                f'Modell-Prognose · {_tag(A.HOCHRECHNUNG)} = echte Monate + Prognose bis 1 Jahr · '
+                f'{_tag(A.ERSTELLUNG)} = aus dem Stand seit Erstellung · ⚪ = nicht bewertbar'
                 '</div>', unsafe_allow_html=True)
     teile = []
     for b in bew["bereiche"]:
         zeilen = []
         for x in (x for x in bew["kriterien"] if x["bereich"] == b["bereich"]):
             herkunft = {A.PROGNOSE: "Wert aus der Modell-Prognose (Historie zu kurz für eine Messung).",
+                        A.HOCHRECHNUNG: "Auf 1 Jahr hochgerechnet: echte Entwicklung seit Börsenstart plus die "
+                                        "restlichen Monate mit der gedämpften Prognose-Rendite. Mit eingetragenem "
+                                        "Erstellungsdatum gilt stattdessen die echte Rendite seit Erstellung.",
                         A.ERSTELLUNG: "Wert aus dem Stand seit Erstellung (ab Startwert; 1 Jahr geschätzt, "
                                       "wenn die Börsenkurse später beginnen; Sharpe/Sortino mit der Schwankung "
                                       "der vorhandenen Börsenkurse)."}.get(x["quelle"], "Gemessen.")
@@ -331,12 +419,12 @@ def _staerken(bew):
     c1, c2 = st.columns(2)
     with c1:
         st.markdown("**Stärken**")
-        st.markdown("\n".join(f"- 🟢 {x['titel']}: {_wert(x)}" + (" *(Prognose)*" if x["quelle"] == A.PROGNOSE
+        st.markdown("\n".join(f"- 🟢 {x['titel']}: {_wert(x)}" + (f" *({x['quelle']})*" if x["quelle"] in A.PROGNOSE_QUELLEN
                                                                    else "") for x in gut)
                     or "_keine grünen Kriterien_")
     with c2:
         st.markdown("**Schwächen**")
-        st.markdown("\n".join(f"- 🔴 {x['titel']}: {_wert(x)}" + (" *(Prognose)*" if x["quelle"] == A.PROGNOSE
+        st.markdown("\n".join(f"- 🔴 {x['titel']}: {_wert(x)}" + (f" *({x['quelle']})*" if x["quelle"] in A.PROGNOSE_QUELLEN
                                                                    else "") for x in schlecht)
                     or "_keine roten Kriterien_")
 
@@ -452,6 +540,21 @@ def _vergleich_block(v, zeilen, basis_name):
             "Sharpe": _de(z["sharpe"], 2)} for z in zeilen]), hide_index=True, width="stretch")
 
 
+def _index_streifen(ix):
+    """Kurzfassung des Indexvergleichs fuer die Uebersicht: je Index Vorsprung mit Ampel."""
+    if not ix:
+        return
+    basis = ix["zeilen"][0]["basis"]
+    st.markdown(f"**🌍 Im Vergleich zu den großen Indizes** · schlägt {ix['geschlagen']} von {ix['anzahl']} "
+                f"<span class='ac-legende'>({_e(basis)}; Details im Reiter 🌍 Indizes)</span>",
+                unsafe_allow_html=True)
+    _raster(_karte(z["name"].split(" (")[0], _pz(z["vorsprung"], 1, True, " Pp."),
+                   (f"Anlage {_pz(z['anlage_erst'], 1, True)} · Index {_pz(z['index_erst'], 1, True)}"
+                    if "anlage_erst" in z else
+                    f"Anlage {_pz(z.get('perf_anlage'), 1, True)} · Index {_pz(z.get('perf_index'), 1, True)}"),
+                   z["ampel"]) for z in ix["zeilen"])
+
+
 def _index_block(ix, name, fehlt):
     if not ix:
         st.info("Kein Indexvergleich möglich – zu wenig gemeinsame Kurse"
@@ -492,6 +595,63 @@ def _index_block(ix, name, fehlt):
                + (f" Noch ohne Kurse: {', '.join(fehlt)}." if fehlt else ""))
 
 
+def _entnahme_block(plan, prog, k):
+    if not plan:
+        return
+    st.markdown("#### 📤 Entnahmeplan & Zukunftssimulation")
+    if plan["annahme"] == ANNAHMEN[1] and plan.get("rendite_pa") is not None:
+        rendite, herkunft, ziel = plan["rendite_pa"], "eigene Annahme, konstant", None
+    elif prog:
+        rendite, ziel = prog["rendite_pa"], A.ANKER * 100
+        herkunft = (f"Start mit der Prognose, Mehrertrag halbiert sich alle {_de(A.ENTNAHME_HALBWERT, 0)} Jahre "
+                    f"Richtung {_de(ziel, 0)} %")
+    else:
+        st.info("Für die Prognose-Rendite sind zu wenig Kurse da – bitte eine eigene Rendite-Annahme wählen.")
+        return
+    vola = k.get("vola") or (prog or {}).get("sigma") or A.ANKER_VOLA * 100
+    e = A.entnahmeplan(plan["kapital"], plan["entnahme"], plan["jahre"], rendite, vola, plan["start_jahre"],
+                       plan["dynamik_pa"], ziel_pa=ziel)
+    if not e:
+        st.warning("Bitte Anfangskapital und Laufzeit angeben.")
+        return
+    amp = A.entnahme_ampel(e["erfolg_wkt"])
+    j = e["jahre"]
+    _raster([
+        _karte("Plan hält bis zum Ende", _pz(e["erfolg_wkt"], 0),
+               f"Wahrscheinlichkeit, dass das Geld {j} Jahre reicht"
+               + (f" · sonst leer nach ~{_de(e['pleite_median_jahre'], 0)} J." if e["pleite_median_jahre"] else ""),
+               amp),
+        _karte("Kapital am Ende (typisch)", _pz(e["end_median"], 0, e=" €"),
+               f"schlecht (10 %): {_pz(e['end_p10'], 0, e=' €')} · gut (90 %): {_pz(e['end_p90'], 0, e=' €')}"),
+        _karte("Kapital erhalten", _pz(e["erhalt_wkt"], 0), "Wkt., dass am Ende mind. das Anfangskapital da ist",
+               A.GRUEN if e["erhalt_wkt"] >= 50 else A.GELB),
+        _karte(f"Sichere Entnahme ({A.ENTNAHME_SICHER} %)", _pz(e["sicher_entnahme"], 0, e=" € / Monat"),
+               f"deine: {_pz(plan['entnahme'], 0, e=' €')} = {_pz(e['entnahmerate'], 1)} p. a. vom Kapital",
+               A.GRUEN if plan["entnahme"] <= e["sicher_entnahme"] else A.ROT)])
+    heute = datetime.date.today()
+    xs = [heute.replace(year=heute.year + jj) if not (heute.month == 2 and heute.day == 29)
+          else heute + datetime.timedelta(days=365 * jj) for jj, *_ in e["fan"]]
+    fig = go.Figure([
+        go.Scatter(x=xs, y=[p90 for *_, p90 in e["fan"]], mode="lines", line=dict(width=0), showlegend=False,
+                   hoverinfo="skip"),
+        go.Scatter(x=xs, y=[p10 for _j, p10, _m, _p in e["fan"]], mode="lines", line=dict(width=0), fill="tonexty",
+                   fillcolor="rgba(52,211,153,.18)", name="80 %-Spanne"),
+        go.Scatter(x=xs, y=[med for _j, _p, med, _q in e["fan"]], mode="lines", name="Typischer Verlauf",
+                   line=dict(color="#34D399", width=3)),
+        go.Scatter(x=[xs[0], xs[-1]], y=[e["kapital"]] * 2, mode="lines", name="Anfangskapital",
+                   line=dict(color="#94A3B8", width=1, dash="dot"))])
+    oben = max(e["kapital"] * 1.2, min(max(p90 for *_, p90 in e["fan"]), 3 * max(m for _j, _p, m, _q in e["fan"])))
+    fig.update_yaxes(range=[0, oben])
+    fig.update_layout(title=f"Kapital mit Entnahme – {e['pfade']} simulierte Verläufe", height=360,
+                      margin=dict(l=10, r=10, t=50, b=10), legend=dict(orientation="h", y=-0.15))
+    st.plotly_chart(UI.chart_stil(fig), width="stretch")
+    st.caption(f"Annahme: Rendite {_pz(rendite, 1)} p. a. ({herkunft}; Ø über die Laufzeit "
+               f"{_pz(e['rendite_mittel'], 1)}), Schwankung {_pz(vola, 1)} p. a., Entnahme "
+               f"ab Jahr {_de(plan['start_jahre'], 0)}, jährlich +{_de(plan['dynamik_pa'], 1)} %. Ohne Steuern, "
+               "Kosten und Inflation des Kapitals; fester Zufalls-Startwert (gleiches Ergebnis bei gleichen "
+               "Eingaben). Ampel: 🟢 ab 90 %, 🟡 ab 75 %. Simulation, keine Garantie.")
+
+
 def _mein_block(e, basis_name):
     if not e:
         return
@@ -518,9 +678,11 @@ def _pruefen(h):
         st.info("Anlage suchen und auswählen – oder unter **📋 Meine Liste** eine gespeicherte öffnen.")
         return
     basis_name = _vergleich_waehlen(h)
+    _eingaben_laden(h, anlage)
     reihe, fehler = _reihe(h, anlage["instrument_id"])
     ed, es = _erstellung(h, anlage, reihe)
-    kd, kk, stck = _einstieg(anlage)
+    kd, kk, stck, plan = _einstieg(anlage, reihe[-1][1] if reihe else None)
+    _eingaben_merken(h, anlage, plan)
     if fehler:
         st.warning(fehler)
         st.button("🔄 Erneut prüfen", key=P + "erneut")
@@ -539,15 +701,17 @@ def _pruefen(h):
                 st.caption(f"Vergleichswert: {bf}")
     indizes, idx_fehlt = _indizes_laden(h, anlage["instrument_id"])
     k, erst, prog, v, zeilen, bew, ix = auswerten(reihe, ed, es, basis, indizes)
-    _gesamt(bew, anlage, k, erst, prog)
+    _gesamt(bew, anlage, k, erst, prog, ix)
     mein = A.mein_ergebnis(reihe, kd, kk, stck, basis or None) if kd else {}
     _mein_block(mein, basis_name)
+    _entnahme_block(plan, prog, k)
 
     t1, t2, t6, t3, t4, t5 = st.tabs(["🚦 Übersicht", "🔮 Prognose", "🌍 Indizes", "📊 Kennzahlen & Charts",
                                       "⚖️ Vergleich", "💾 Speichern"])
     with t6:
         _index_block(ix, anlage["name"], idx_fehlt)
     with t1:
+        _index_streifen(ix)
         _dashboard(bew, k)
         _staerken(bew)
     with t2:
@@ -566,7 +730,7 @@ def _pruefen(h):
         if st.button("💾 In meine Liste speichern", key=P + "speichern", type="primary"):
             eintrag = dict(anlage, kaufdatum=kd.isoformat() if kd else "", kaufkurs=kk or None,
                            stueck=stck or None, notiz=notiz, erstellung=ed.isoformat() if ed else "",
-                           startindex=es, letzte=A.kurzfassung(bew, k, k["ende"]))
+                           startindex=es, entnahme=plan, letzte=A.kurzfassung(bew, k, k["ende"]))
             if _liste_aendern(h, lambda d: A.eintrag_setzen(d, eintrag), f"{anlage['name']} gespeichert"):
                 st.success("Gespeichert.")
             else:
@@ -590,7 +754,7 @@ def _liste(h):
         zeilen.append({"Ampel": A.SYMBOL.get(l_.get("ampel"), "⚪"), "Anlage": e["name"],
                        "WKN/ISIN": e["wkn"] or e["isin"], "Punkte": l_.get("punkte"),
                        "Rendite p. a.": _pz(r, 1, True) + (" (Prognose)" if r is not None
-                                                           and l_.get("rendite_quelle") == A.PROGNOSE else ""),
+                                                           and l_.get("rendite_quelle") in A.PROGNOSE_QUELLEN else ""),
                        "Max. Verlust": _pz(l_.get("maxdd")), "Kursstand": l_.get("stand") or "–",
                        "Notiz": e["notiz"][:60]})
     st.dataframe(pd.DataFrame(zeilen), hide_index=True, width="stretch")
@@ -601,7 +765,9 @@ def _liste(h):
         e = d["eintraege"][i]
         st.session_state[P + "anlage"] = {x: e[x] for x in ("instrument_id", "name", "wkn", "isin", "kategorie")}
         st.session_state[P + "einstieg"] = {x: e.get(x) for x in ("kaufdatum", "kaufkurs", "stueck", "notiz",
-                                                                   "erstellung", "startindex")}
+                                                                   "erstellung", "startindex", "entnahme")}
+        st.session_state[P + "geladen"] = e["instrument_id"]
+        st.session_state.pop(P + f"basis_{e['instrument_id']}", None)
         st.success(f"{e['name']} geöffnet – zum Reiter **🔎 Prüfen** wechseln.")
     if c2.button("🔄 Alle neu bewerten", key=P + "alle", width="stretch"):
         _alle_neu(h, d)
@@ -656,6 +822,9 @@ def _methodik():
         "- **Gemessen** werden Renditen p. a., Sharpe, Sortino und Calmar erst ab **1 Jahr** Daten.\n"
         "- **Stand seit Erstellung:** Ist das Erstellungsdatum bekannt (wikifolios starten bei Indexstand 100), "
         "zählen Rendite p. a. und Dauer ab dort – auch wenn die Börsenkurse erst mit der Erstemission beginnen.\n"
+        "- **Hochrechnung auf 1 Jahr:** Bei weniger als 1 Jahr Kursen (und ohne Erstellungsdatum) zählen Rendite "
+        "p. a. und 1 Jahr als echte Entwicklung bisher plus die restlichen Monate mit der gedämpften "
+        "Prognose-Rendite – nicht linear hochgezogen.\n"
         "- **Prognose bei kurzer Historie:** Fehlt ein Messwert, setzt ein Modell ihn ein (markiert "
         f"*Prognose*). Erwartete Rendite = eigene Rendite × Gewicht + {A.ANKER * 100:.0f} % Anker × (1 − Gewicht), "
         f"Gewicht = Jahre ÷ (Jahre + {A.GLAUBW_JAHRE:.0f}) – ein Höhenflug von wenigen Monaten zählt also wenig. "

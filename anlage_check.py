@@ -578,7 +578,19 @@ def _stufe(punkte, grenzen):
     return GRUEN if punkte >= grenzen[0] else GELB if punkte >= grenzen[1] else ROT
 
 
-IST, ERSTELLUNG, PROGNOSE = "Ist", "seit Erstellung", "Prognose"
+IST, ERSTELLUNG, PROGNOSE, HOCHRECHNUNG = "Ist", "seit Erstellung", "Prognose", "Hochrechnung"
+PROGNOSE_QUELLEN = (PROGNOSE, HOCHRECHNUNG)
+
+
+def hochrechnung_1j(k, prog):
+    """Realistische Jahres-Hochrechnung bei weniger als 1 Jahr Kursen: die echte Entwicklung bisher plus die
+    restliche Zeit bis zu einem Jahr mit der (gedaempften) Prognose-Rendite. Kein lineares Hochziehen der
+    letzten Monate (das ergaebe bei +30 % in 3 Monaten +185 %). -> % oder None."""
+    tage, perf = (k or {}).get("tage") or 0, (k or {}).get("perf_gesamt")
+    if not prog or prog.get("rendite_pa") is None or perf is None or not 60 <= tage < MIN_TAGE_PA:
+        return None
+    rest = 1 - tage / 365.25
+    return _r(((1 + perf / 100) * (1 + prog["rendite_pa"] / 100) ** rest - 1) * 100, 1)
 
 
 def messwerte(k, v=None, b=None, prog=None, erst=None, ix=None):
@@ -601,6 +613,11 @@ def messwerte(k, v=None, b=None, prog=None, erst=None, ix=None):
             m["sharpe"], quelle["sharpe"] = _r(ueber / k["vola"]), ERSTELLUNG
         if k.get("abwaerts") and m.get("sortino") is None:
             m["sortino"], quelle["sortino"] = _r(ueber / k["abwaerts"]), ERSTELLUNG
+    hoch = hochrechnung_1j(k, prog)
+    if hoch is not None:
+        for s in ("rendite_pa", "perf_1j"):
+            if m.get(s) is None:
+                m[s], quelle[s] = hoch, HOCHRECHNUNG
     plausibel, quelle["rendite_plausibel"] = m["rendite_pa"], quelle["rendite_pa"]
     if plausibel is None:
         plausibel = k.get("perf_1j") if k.get("perf_1j") is not None else k.get("perf_gesamt")
@@ -656,8 +673,9 @@ def bewerten(k, v=None, b=None, prog=None, erst=None, ix=None):
     if ko and stufe == GRUEN:
         stufe = GELB
         hinweise.append(f"Begrenzt auf Gelb: Bereich {', '.join(ko)} ist rot (K.-o.-Regel).")
-    n_prog = sum(1 for x in kriterien if x["quelle"] == PROGNOSE and x["ampel"] != GRAU)
-    ist_abdeckung = round(100.0 * sum(1 for x in kriterien if x["ampel"] != GRAU and x["quelle"] != PROGNOSE)
+    n_prog = sum(1 for x in kriterien if x["quelle"] in PROGNOSE_QUELLEN and x["ampel"] != GRAU)
+    ist_abdeckung = round(100.0 * sum(1 for x in kriterien if x["ampel"] != GRAU
+                                      and x["quelle"] not in PROGNOSE_QUELLEN)
                           / len(kriterien)) if kriterien else 0
     vorlaeufig = abdeckung < MIN_ABDECKUNG
     if vorlaeufig:
@@ -677,6 +695,106 @@ def staerken_schwaechen(bewertung, n=4):
     """-> (gruene Kriterien, rote Kriterien) - je hoechstens n, in der Reihenfolge der Methodik."""
     kr = bewertung.get("kriterien") or []
     return ([x for x in kr if x["ampel"] == GRUEN][:n], [x for x in kr if x["ampel"] == ROT][:n])
+
+
+# ------------------------------------------------------------------------------------------ Entnahmeplan
+ENTNAHME_PFADE = 1000
+ENTNAHME_FELDER = ("aktiv", "kapital", "entnahme", "jahre", "start_jahre", "dynamik_pa", "annahme", "rendite_pa")
+ENTNAHME_SICHER = 90          # "sichere" Entnahme: haelt in mind. 90 % der simulierten Verlaeufe
+
+
+def _zufall_matrix(pfade, monate, saat=20261214):
+    """Feste Standard-Normal-Zufallszahlen (gleicher Startwert -> immer dasselbe Ergebnis, und jede Variante der
+    Entnahme sieht dieselben Marktverlaeufe)."""
+    import random
+    rnd = random.Random(saat)
+    return [[rnd.gauss(0, 1) for _ in range(monate)] for _ in range(pfade)]
+
+
+def _entnahme_lauf(z, kapital, entnahme, monate, mu_ms, s_m, start_m, dynamik):
+    """Ein Pfad: Monatsrendite lognormal, ab start_m monatlich entnehmen (jaehrlich um dynamik erhoeht).
+    -> (Kapital je Jahresende, Monat der Pleite oder None)."""
+    wert, jahre, pleite = kapital, [kapital], None
+    for m in range(monate):
+        wert *= math.exp(mu_ms[m] + s_m * z[m])
+        if m >= start_m:
+            wert -= entnahme * (1 + dynamik) ** ((m - start_m) // 12)
+        if wert < -0.005:                    # Rundungsrest bei exakt aufgebrauchtem Kapital zaehlt nicht
+            wert, pleite = 0.0, m + 1
+            jahre += [0.0] * (monate // 12 + 1 - len(jahre))
+            break
+        if (m + 1) % 12 == 0:
+            jahre.append(wert)
+    return jahre, pleite
+
+
+ENTNAHME_HALBWERT = 2.0      # Jahre, in denen sich ein Mehrertrag ueber den Anker halbiert
+
+
+def entnahmeplan(kapital, entnahme, jahre, rendite_pa, vola_pa, start_jahre=0, dynamik_pa=0.0,
+                 pfade=ENTNAHME_PFADE, ziel_pa=None, halbwertszeit=ENTNAHME_HALBWERT):
+    """Monte-Carlo-Entnahmeplan: Anfangskapital, feste monatliche Entnahme (ab start_jahre, jaehrlich um
+    dynamik_pa % steigend), Laufzeit jahre; Rendite und Schwankung p. a. in %. Ohne Steuern und Kosten.
+    ziel_pa: langfristige Rendite - der Abstand von rendite_pa dorthin halbiert sich alle halbwertszeit Jahre
+    (heisse Phasen halten selten Jahrzehnte); None = rendite_pa ueber die ganze Laufzeit.
+    -> {erfolg_wkt, erhalt_wkt, end_median, end_p10, end_p90, pleite_median_jahre, fan: [(jahr, p10, p50, p90)],
+        sicher_entnahme, entnahmerate} oder {} bei unsinnigen Angaben."""
+    try:
+        kapital, entnahme, jahre = float(kapital), float(entnahme), int(jahre)
+        rendite_pa, vola_pa = float(rendite_pa), max(0.0, float(vola_pa))
+    except (TypeError, ValueError):
+        return {}
+    if kapital <= 0 or entnahme < 0 or not 1 <= jahre <= 60 or rendite_pa <= -100:
+        return {}
+    monate, start_m = jahre * 12, max(0, int(round(start_jahre * 12)))
+    s = vola_pa / 100.0
+    def r_jahr(t):
+        if ziel_pa is None:
+            return rendite_pa
+        return ziel_pa + (rendite_pa - ziel_pa) * 0.5 ** (t / max(0.1, halbwertszeit))
+    mu_m = [math.log(1 + r_jahr(m / 12) / 100.0) / 12 for m in range(monate)]   # Median-Wachstum je Monat
+    s_m, dyn = s / math.sqrt(12), dynamik_pa / 100.0
+    rendite_mittel = (math.exp(sum(mu_m) * 12 / monate) - 1) * 100
+    zz = _zufall_matrix(pfade, monate)
+    laeufe = [_entnahme_lauf(z, kapital, entnahme, monate, mu_m, s_m, start_m, dyn) for z in zz]
+    enden = sorted(l[0][-1] for l in laeufe)
+    pleiten = sorted(l[1] for l in laeufe if l[1])
+
+    def q(werte, p):
+        return werte[min(len(werte) - 1, int(p * len(werte)))]
+    fan = []
+    for j in range(jahre + 1):
+        werte = sorted(l[0][j] for l in laeufe)
+        fan.append((j, q(werte, 0.10), q(werte, 0.50), q(werte, 0.90)))
+
+    # hoechste Entnahme, die in mind. ENTNAHME_SICHER % der Verlaeufe bis zum Ende reicht (weniger Pfade, gleiche Zufallszahlen)
+    teil = zz[:300]
+
+    def haelt(w):
+        ok = sum(1 for z in teil if _entnahme_lauf(z, kapital, w, monate, mu_m, s_m, start_m, dyn)[1] is None)
+        return 100.0 * ok / len(teil) >= ENTNAHME_SICHER
+    lo, hi = 0.0, kapital / 12.0
+    if haelt(hi):
+        sicher = hi
+    else:
+        for _ in range(18):
+            mitte = (lo + hi) / 2
+            lo, hi = (mitte, hi) if haelt(mitte) else (lo, mitte)
+        sicher = lo
+    return {"erfolg_wkt": _r(100.0 * (pfade - len(pleiten)) / pfade, 0),
+            "erhalt_wkt": _r(100.0 * sum(1 for e in enden if e >= kapital) / pfade, 0),
+            "end_median": _r(q(enden, 0.5), 0), "end_p10": _r(q(enden, 0.1), 0), "end_p90": _r(q(enden, 0.9), 0),
+            "pleite_median_jahre": _r(pleiten[len(pleiten) // 2] / 12, 1) if pleiten else None,
+            "fan": fan, "sicher_entnahme": _r(sicher, 0), "entnahmerate": _r(entnahme * 12 / kapital * 100, 1),
+            "jahre": jahre, "kapital": kapital, "entnahme": entnahme, "rendite_pa": rendite_pa, "vola_pa": vola_pa,
+            "ziel_pa": ziel_pa, "rendite_mittel": _r(rendite_mittel, 1),
+            "start_jahre": start_jahre, "dynamik_pa": dynamik_pa, "pfade": pfade}
+
+
+def entnahme_ampel(erfolg_wkt):
+    if erfolg_wkt is None:
+        return GRAU
+    return GRUEN if erfolg_wkt >= 90 else (GELB if erfolg_wkt >= 75 else ROT)
 
 
 # ------------------------------------------------------------------------------------------ eigener Einstieg
@@ -726,7 +844,36 @@ def mein_ergebnis(reihe, kaufdatum, kaufkurs, stueck=None, basis=None):
 
 # ------------------------------------------------------------------------------------------ gespeicherte Liste
 def leer():
-    return {"eintraege": []}
+    return {"eintraege": [], "eingaben": {}, "zuletzt": None}
+
+
+ANLAGE_FELDER = ("instrument_id", "name", "wkn", "isin", "kategorie")
+
+
+def eingabe_bereinigen(x):
+    """Automatisch gemerkte Eingaben einer Anlage (Kauf, Erstellung, Entnahmeplan) -> dict."""
+    x = x if isinstance(x, dict) else {}
+    return {"kaufdatum": str(x.get("kaufdatum") or "")[:10], "kaufkurs": _zahl(x.get("kaufkurs")),
+            "stueck": _zahl(x.get("stueck")), "erstellung": str(x.get("erstellung") or "")[:10],
+            "startindex": _zahl(x.get("startindex")),
+            "entnahme": {f: x["entnahme"][f] for f in ENTNAHME_FELDER if f in x["entnahme"]}
+            if isinstance(x.get("entnahme"), dict) else None}
+
+
+def _anlage_bereinigen(a):
+    if not isinstance(a, dict) or not str(a.get("instrument_id") or "").strip():
+        return None
+    return {f: str(a.get(f) or "")[:120] for f in ANLAGE_FELDER}
+
+
+def eingaben_setzen(d, anlage, werte):
+    """Eingaben einer Anlage merken und sie als zuletzt geoeffnete Anlage eintragen -> neue Liste."""
+    d = bereinigen(d)
+    a = _anlage_bereinigen(anlage)
+    if a:
+        d["eingaben"][a["instrument_id"]] = eingabe_bereinigen(werte)
+        d["zuletzt"] = a
+    return d
 
 
 def _zahl(x):
@@ -750,8 +897,13 @@ def bereinigen(d):
             "kaufdatum": str(e.get("kaufdatum") or "")[:10], "kaufkurs": e.get("kaufkurs"),
             "stueck": e.get("stueck"), "notiz": str(e.get("notiz") or "")[:500],
             "erstellung": str(e.get("erstellung") or "")[:10], "startindex": _zahl(e.get("startindex")),
+            "entnahme": {x: e["entnahme"][x] for x in ENTNAHME_FELDER if x in e["entnahme"]}
+            if isinstance(e.get("entnahme"), dict) else None,
             "letzte": e.get("letzte") if isinstance(e.get("letzte"), dict) else None,
         })
+    if isinstance(d, dict) and isinstance(d.get("eingaben"), dict):
+        aus["eingaben"] = {str(k)[:40]: eingabe_bereinigen(v) for k, v in list(d["eingaben"].items())[:300]}
+    aus["zuletzt"] = _anlage_bereinigen(d.get("zuletzt")) if isinstance(d, dict) else None
     return aus
 
 
@@ -761,12 +913,12 @@ def eintrag_setzen(d, eintrag):
     iid = str(eintrag.get("instrument_id"))
     rest = [e for e in d["eintraege"] if e["instrument_id"] != iid]
     neu = bereinigen({"eintraege": [eintrag]})["eintraege"]
-    return {"eintraege": neu + rest}
+    return dict(d, eintraege=neu + rest)
 
 
 def eintrag_entfernen(d, instrument_id):
     d = bereinigen(d)
-    return {"eintraege": [e for e in d["eintraege"] if e["instrument_id"] != str(instrument_id)]}
+    return dict(d, eintraege=[e for e in d["eintraege"] if e["instrument_id"] != str(instrument_id)])
 
 
 def kurzfassung(bewertung, k, stand):
