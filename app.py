@@ -1380,6 +1380,7 @@ ANSICHT_GLOSSAR = "📖 Begriffe"         # Fachbegriffe erklaert (glossar.py) -
 ANSICHT_DS = "🔒 Datenschutz"          # datenschutz.py - Datenschutzhinweis, fuer alle sichtbar
 ANSICHT_AC = "🔬 Anlage-Check"         # anlage_check_ui.py - Anlage pruefen + Ampel-Methodik, nur Admin
 ANSICHT_IR = "💰 Investitionsrechner"   # investitionsrechner_ui.py - Kauf, Entnahme, Zinseszins, nur Admin
+ANSICHT_MT = "📬 Mail-Trades"   # mail_trades_ui.py - Kauf/Verkauf aus Mails (nur lesend), Simulation, nur Admin
 ANSICHT_GESUNDHEIT = "❤️ Gesundheit"     # gesundheit_ui.py - Gesundheitsdaten, NUR fuer den Admin
 ANSICHT_KO = "🎯 Knock-out-Rechner"      # ko_rechner_ui.py - Index-Knock-out-Gewinnrechner, fuer alle
 ANSICHT_ETP = "📈 ETF-/ETP-Hebelrechner"  # etp_rechner_ui.py - taeglich gehebelte Produkte, fuer alle
@@ -1403,7 +1404,8 @@ ANSICHT_LINKS = {"zins": ANSICHT_ZINS, "abfindung": ANSICHT_ABFINDUNG, "rente": 
                  "trading": ANSICHT_TI, "trading-analyse": ANSICHT_TA,
                  "momentum": ANSICHT_MOM, "index-systeme": ANSICHT_IDX,
                  "bilanz": ANSICHT_BIL, "handwerk": ANSICHT_HW, "datenschutz": ANSICHT_DS,
-                 "anlage-check": ANSICHT_AC, "investitionsrechner": ANSICHT_IR}
+                 "anlage-check": ANSICHT_AC, "investitionsrechner": ANSICHT_IR,
+                 "mail-trades": ANSICHT_MT}
 PFAD_MUSTERDEPOT = "state/musterdepot.json"
 ANSICHTEN = [
     ANSICHT_DEPOT,
@@ -1451,6 +1453,7 @@ ANSICHTEN = [
     ANSICHT_DS,                 # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_AC,                 # hinten anhaengen (Kachel-Keys haengen am Index)
     ANSICHT_IR,                 # hinten anhaengen (Kachel-Keys haengen am Index)
+    ANSICHT_MT,                 # hinten anhaengen (Kachel-Keys haengen am Index)
 ]
 ANSICHT_KURZ = {
     ANSICHT_DEPOT: "🏠 Depot",
@@ -1497,6 +1500,7 @@ ANSICHT_KURZ = {
     ANSICHT_HW: "🔧 Handwerk",
     ANSICHT_AC: "🔬 Anlage-Check",
     ANSICHT_IR: "💰 Investition",
+    ANSICHT_MT: "📬 Mail-Trades",
 }
 # Anzeigenamen in Menue und Kopfleiste (die internen Schluessel bleiben gleich)
 NAV_NAMEN = {
@@ -1544,6 +1548,7 @@ NAV_NAMEN = {
     ANSICHT_DS: "🔒 Datenschutz",
     ANSICHT_AC: "🔬 Anlage-Check",
     ANSICHT_IR: "💰 Investitionsrechner",
+    ANSICHT_MT: "📬 Mail-Trades",
     ANSICHT_BENUTZER: "👥 Benutzer",
 }
 # Ausfuehrlicher Titel in der Kopfleiste (dort ist mehr Platz als auf der Kachel)
@@ -1572,7 +1577,7 @@ NAV_ZEILEN = [
     ("Planung & Analyse", ["🔮 Zukunfts-Prognose", "📊 Szenario-Simulator (5 Jahre)", "💼 Portfolio-Werkzeuge",
                            "🔎 Investment-Scanner", "🏆 Watchlist Top 50", ANSICHT_BEWERTUNG, ANSICHT_AC]),
     ("Märkte", [ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_AZ, ANSICHT_TA]),             # Marktstimmung und Index-Werkzeuge
-    ("Trading Intelligence", [ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX]),     # eigener Bereich: Signal-Agenten (nur Admin)
+    ("Trading Intelligence", [ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_MT]),     # eigener Bereich: Signal-Agenten (nur Admin)
     ("Geschäftsideen", [ANSICHT_EKS, ANSICHT_YT, ANSICHT_BIL, ANSICHT_HW]),      # eigene Gruppe - weitere Werkzeuge fuer Geschaeftsideen hier anhaengen
     ("Rechner", [ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_ATZ, ANSICHT_KO, ANSICHT_ETP, ANSICHT_DK, ANSICHT_PRR, ANSICHT_IR]),
     ("Gesundheit", [ANSICHT_GESUNDHEIT]),
@@ -1585,7 +1590,7 @@ LEICHTE_ANSICHTEN = {ANSICHT_ANALYSE_DEPOT, "💼 Portfolio-Planer", ANSICHT_BUI
                      ANSICHT_BENUTZER, ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR,
                      ANSICHT_GESUNDHEIT, ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT,
                      ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI, ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX,
-                     ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS, ANSICHT_AC, ANSICHT_IR}
+                     ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS, ANSICHT_AC, ANSICHT_IR, ANSICHT_MT}
 
 # Ansichten mit breiten Tabellen: duerfen auf grossen Monitoren breiter werden als UI.INHALT_MAX
 BREITE_ANSICHTEN = {"🏆 Watchlist Top 50", ANSICHT_WIKI, ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2, ANSICHT_BENUTZER}
@@ -1595,7 +1600,7 @@ OHNE_KURSE = {"🏆 Watchlist Top 50", ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_
               "📝 Trader-Log (Trades & Kommentare)", ANSICHT_SCANNER, ANSICHT_SCANNER_PRO, ANSICHT_SCANNER2,
               ANSICHT_BEWERTUNG, ANSICHT_ATZ, ANSICHT_WIKI, ANSICHT_EKS, ANSICHT_GLOSSAR, ANSICHT_GESUNDHEIT,
               ANSICHT_KO, ANSICHT_ETP, ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_YT, ANSICHT_DK, ANSICHT_PRR, ANSICHT_AZ, ANSICHT_TI,
-              ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS, ANSICHT_AC, ANSICHT_IR}
+              ANSICHT_TA, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_BIL, ANSICHT_HW, ANSICHT_DS, ANSICHT_AC, ANSICHT_IR, ANSICHT_MT}
 
 NAV_CSS = UI.CSS_NAV
 
@@ -2050,7 +2055,7 @@ def ti_isins():
 
 # Ansichten mit Daten oder Zugaengen des Admins (Gesundheit, Forschung, YouTube-Konto, Benutzerverwaltung): immer nur
 # der angemeldete Admin - deshalb auch keine Schalter dafuer in der Benutzerverwaltung (sie haetten nichts bewirkt).
-NUR_ADMIN = (ANSICHT_BENUTZER, ANSICHT_GESUNDHEIT, ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_YT, ANSICHT_AC, ANSICHT_IR)
+NUR_ADMIN = (ANSICHT_BENUTZER, ANSICHT_GESUNDHEIT, ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_YT, ANSICHT_AC, ANSICHT_IR, ANSICHT_MT)
 
 
 def _sichtbar(ansicht):
@@ -3202,6 +3207,17 @@ def render_dashboard():
         except Exception as e:
             st.error(f"⚠️ Fehler im Investitionsrechner: {e}")
             notify_app_error("Tab-Investitionsrechner", e)
+        lade_fertig()
+
+    if gewaehlte_ansicht == ANSICHT_MT:
+        try:
+            import mail_trades_ui
+            mail_trades_ui.seite({"secrets": lambda n: str(st.secrets.get(n) or os.environ.get(n) or ""),
+                                  "lesen": gh_read, "aktualisiere": gh_aktualisiere,
+                                  "pfad": upfad("state/mail_trades.json"), "speichern": GH_STATE_READY})
+        except Exception as e:
+            st.error(f"⚠️ Fehler in Mail-Trades: {e}")
+            notify_app_error("Tab-MailTrades", e)
         lade_fertig()
 
     if gewaehlte_ansicht == ANSICHT_TA:
