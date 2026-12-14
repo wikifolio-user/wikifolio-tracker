@@ -1577,7 +1577,8 @@ NAV_ZEILEN = [
     ("Planung & Analyse", ["🔮 Zukunfts-Prognose", "📊 Szenario-Simulator (5 Jahre)", "💼 Portfolio-Werkzeuge",
                            "🔎 Investment-Scanner", "🏆 Watchlist Top 50", ANSICHT_BEWERTUNG, ANSICHT_AC]),
     ("Märkte", [ANSICHT_FG, ANSICHT_GAP, ANSICHT_PYR, ANSICHT_AZ, ANSICHT_TA]),             # Marktstimmung und Index-Werkzeuge
-    ("Trading Intelligence", [ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX, ANSICHT_MT]),     # eigener Bereich: Signal-Agenten (nur Admin)
+    ("Trading Intelligence", [ANSICHT_TI, ANSICHT_MOM, ANSICHT_IDX]),     # eigener Bereich: Signal-Agenten (nur Admin)
+    ("Mail-Agent", [ANSICHT_MT]),     # eigener Bereich: Kauf/Verkauf aus Mails (nur Admin)
     ("Geschäftsideen", [ANSICHT_EKS, ANSICHT_YT, ANSICHT_BIL, ANSICHT_HW]),      # eigene Gruppe - weitere Werkzeuge fuer Geschaeftsideen hier anhaengen
     ("Rechner", [ANSICHT_ABFINDUNG, ANSICHT_ZINS, ANSICHT_ATZ, ANSICHT_KO, ANSICHT_ETP, ANSICHT_DK, ANSICHT_PRR, ANSICHT_IR]),
     ("Gesundheit", [ANSICHT_GESUNDHEIT]),
