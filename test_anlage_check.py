@@ -250,6 +250,31 @@ class SeitErstellung(unittest.TestCase):
         self.assertEqual(m["jahre"], e["jahre"])
 
 
+class MonatsHochrechnung(unittest.TestCase):
+    def test_zwoelfmal_aufgezinst(self):
+        m = A.monats_hochrechnung([((2025, i), 3.0) for i in range(1, 7)])
+        self.assertEqual(m["monate"], 6)
+        self.assertAlmostEqual(m["rendite_1j"], (1.03 ** 12 - 1) * 100, places=1)
+        self.assertEqual(m["p10"], m["p90"])                         # keine Streuung -> keine Spanne
+        self.assertEqual(m["gewinnmonate"], 6)
+
+    def test_nur_letzte_12_und_spanne(self):
+        werte = [((2024, 1), -50.0)] + [((2025, i), r) for i, r in enumerate([5, -2, 4, 1, 6, -3, 2, 3, 0, 4, 2, 1], 1)]
+        m = A.monats_hochrechnung(werte)
+        self.assertEqual(m["monate"], 12)                            # der -50-%-Monat faellt heraus
+        self.assertLess(m["p10"], m["rendite_1j"])
+        self.assertLess(m["rendite_1j"], m["p90"])
+
+    def test_zu_wenig_monate(self):
+        self.assertEqual(A.monats_hochrechnung([((2025, 1), 2.0), ((2025, 2), 1.0)]), {})
+        self.assertEqual(A.monats_hochrechnung(None), {})
+
+    def test_in_prognose(self):
+        a = gleichmaessig(200, 0.4)
+        pr = A.prognose(A.kennzahlen(a), a)
+        self.assertGreater(pr["monats"]["rendite_1j"], pr["rendite_pa"])  # ungedaempft schneller als das Modell
+
+
 class Prognose(unittest.TestCase):
     def test_daempfung_richtung_anker(self):
         import random
@@ -572,6 +597,8 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("Vorsprung zu großen Indizes", html)
         self.assertIn("Im Vergleich zu den großen Indizes", html)
         self.assertIn("Vs. große Indizes", html)
+        self.assertIn("Prognose 1 J. (monatsbasiert)", html)
+        self.assertIn("Prognose p. a. (vorsichtig)", html)
         self.assertTrue(any("Noch ohne Kurse: Ohne Kurse (Y)" in c.value for c in at.caption))
         self.assertIn("Kursprognose", " ".join(str(c.proto) for c in at.get("plotly_chart")))
 
