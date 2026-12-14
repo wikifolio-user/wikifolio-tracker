@@ -319,8 +319,8 @@ def _entnahme_eingaben(anlage, kurs, stck):
                        index=ANNAHMEN.index(v["annahme"]) if v.get("annahme") in ANNAHMEN else 0)
     rendite = None
     if annahme == ANNAHMEN[1]:
-        rendite = st.number_input("Rendite p. a. (%)", min_value=-20.0, max_value=40.0, step=0.5, format="%.1f",
-                                  value=float(v.get("rendite_pa") or 8.0), key=P + f"en_r_{iid}")
+        rendite = st.number_input("Rendite p. a. (%)", min_value=-50.0, max_value=200.0, step=0.5, format="%.1f",
+                                  value=float(v.get("rendite_pa") or 8.0), help="Frei wählbar von -50 % bis +200 %.", key=P + f"en_r_{iid}")
     return {"aktiv": True, "kapital": kapital, "entnahme": entnahme, "jahre": int(jahre), "start_jahre": start,
             "dynamik_pa": dyn, "annahme": annahme, "rendite_pa": rendite}
 
@@ -369,8 +369,13 @@ def _gesamt(bew, anlage, k, erst, prog, ix=None):
                              + f"ab {erst['datum']:%d.%m.%Y} ({erst['tage']} Tage)"))
     karten.append(_karte("Seit Börsenstart", _pz(k["perf_gesamt"], 1, True),
                          f"ab {k['start']:%d.%m.%Y} ({k['tage']} Tage)"))
+    mh = (prog or {}).get("monats")
+    if mh:
+        karten.append(_karte("Prognose 1 J. (monatsbasiert)", _pz(mh["rendite_1j"], 1, True),
+                             f"Ø Monat {_pz(mh['monat_mittel'], 2, True)} × 12 (letzte {mh['monate']} Monate) · "
+                             f"Spanne {_pz(mh['p10'], 0, True)} bis {_pz(mh['p90'], 0, True)}"))
     if prog:
-        karten.append(_karte("Prognose p. a.", _pz(prog["rendite_pa"], 1, True),
+        karten.append(_karte("Prognose p. a. (vorsichtig)", _pz(prog["rendite_pa"], 1, True),
                              f"Spanne 1 J.: {_pz(prog['horizonte'][0]['p10'], 0, True)} bis "
                              f"{_pz(prog['horizonte'][0]['p90'], 0, True)}"))
     if ix:

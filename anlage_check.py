@@ -489,7 +489,30 @@ def prognose(k, reihe, erst=None, pfade=PROGNOSE_PFADE):
             "roll12_positiv": _r(100 - 100 * _phi(-g / sigma), 0),
             "maxdd": _r(mdd_median, 1),
         },
+        "monats": monats_hochrechnung(k.get("monate")),
     }
+
+
+MONATS_FENSTER = 12   # so viele letzte Monate fliessen in die monatsbasierte Hochrechnung
+
+
+def monats_hochrechnung(monate, fenster=MONATS_FENSTER):
+    """Prognose auf 1 Jahr monatsbasiert: geometrischer Schnitt der letzten (bis zu 12) Monatsrenditen,
+    zwoelfmal aufgezinst: (1 + m)^12 - 1. Spanne (10/90 %) aus der Schwankung dieser Monate:
+    exp(12 l -/+ 1,28 s sqrt(12)) - 1 mit l, s = Mittel/Streuung der log. Monatsrenditen.
+    Ungedaempft - zeigt, wohin das bisherige Tempo in 12 Monaten fuehrt. -> dict oder {} (unter 3 Monaten)."""
+    werte = [r for _, r in (monate or [])][-fenster:]
+    if len(werte) < 3 or any(r <= -100 for r in werte):
+        return {}
+    logs = [math.log(1 + r / 100.0) for r in werte]
+    n = len(logs)
+    l = sum(logs) / n
+    s = math.sqrt(sum((x - l) ** 2 for x in logs) / (n - 1)) if n > 1 else 0.0
+    return {"monate": n, "monat_mittel": _r((math.exp(l) - 1) * 100, 2),
+            "rendite_1j": _r((math.exp(12 * l) - 1) * 100, 1),
+            "p10": _r((math.exp(12 * l - Z90 * s * math.sqrt(12)) - 1) * 100, 1),
+            "p90": _r((math.exp(12 * l + Z90 * s * math.sqrt(12)) - 1) * 100, 1),
+            "gewinnmonate": sum(1 for r in werte if r > 0)}
 
 
 # ------------------------------------------------------------------------------------------ Methodik
