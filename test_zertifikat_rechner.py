@@ -88,6 +88,25 @@ class Preis(unittest.TestCase):
         self.assertAlmostEqual(Z.kurs_aus_zertifikat(turbo()), 18000 + 20.10 / 0.01)
 
 
+class Text(unittest.TestCase):
+    def test_turbo_morgan_stanley(self):
+        d = Z.aus_text("Morgan Stanley Turbo Open End Long\nBasiswert\nDAX\nKurs Basiswert 20.123,45 Pkt.\n"
+                       "Basispreis\n18.250,30\nKnock-Out-Barriere\n18.250,30\nBezugsverhältnis 0,01\n"
+                       "Geld 18,70 EUR\nBrief 18,72 EUR\nZinsanpassungssatz 3,50 %\nReferenzzinssatz 2,15 %")
+        self.assertEqual(d, {"ko_schwelle": 18250.3, "basispreis": 18250.3, "bezug": 0.01, "geld": 18.7,
+                             "brief": 18.72, "aufschlag_pct": 3.5, "referenz_pct": 2.15, "kurs": 20123.45,
+                             "richtung": "long", "typ": "turbo", "basiswert": "DAX", "emittent": "Morgan Stanley"})
+
+    def test_mini_future_short(self):
+        d = Z.aus_text("Mini Future Short auf Gold\nStrike: 2.800,00\nStop-Loss-Barriere: 2.750,00\nRatio 10:1\n"
+                       "Bid 5,10 Ask 5,12\nWährung des Basiswerts: USD")
+        self.assertEqual((d["typ"], d["richtung"], d["bezug"], d["basispreis"], d["ko_schwelle"], d["waehrung"]),
+                         ("mini", "short", 0.1, 2800.0, 2750.0, "USD"))
+
+    def test_nichts(self):
+        self.assertEqual(Z.aus_text("Hallo Welt"), {})
+
+
 def _ui_app():
     import streamlit as st
     import zertifikat_rechner_ui
@@ -109,6 +128,16 @@ class Seite(unittest.TestCase):
         self.assertIn("Basiswert", html)
         at.number_input(key="zk_pct").set_value(-12.0).run()
         self.assertIn("AUSGEKNOCKT", " ".join(m.value for m in at.markdown))
+
+    def test_text_einfuegen(self):
+        at = AppTest.from_function(_ui_leer, default_timeout=60).run()
+        at.text_area(key="zk_text").set_value("Turbo Long\nBasispreis 18.000,00\nBezugsverhältnis 100:1\n"
+                                              "Brief 20,10\nGeld 20,08\nKurs Basiswert 20.000,00").run()
+        at.button(key="zk_text_btn").click().run()
+        self.assertFalse(at.exception, at.exception)
+        self.assertEqual(at.session_state["zk_bezug"], 0.01)
+        self.assertIn("Zertifikat dann", " ".join(m.value for m in at.markdown))
+        self.assertTrue(any("Zinsanpassungssatz" in x.value for x in at.success))
 
     def test_leer(self):
         at = AppTest.from_function(_ui_leer, default_timeout=60).run()

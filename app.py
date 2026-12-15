@@ -1768,7 +1768,7 @@ RECHNER_EINGABEN = {
     "antizyklisch": ("az_", re.compile(r"_btn$|^az_signal$|^az_tab$|^az_chart$|^az_verlauf$")),
     # Gap Analyzer: Definition, Zeitraum, Filter, Alerts und gesehene Meldungen merken
     # Open-End-Zertifikate: alle Felder merken, Knoepfe und Abrufmeldung nicht
-    "zertifikate": ("zk_", re.compile(r"_btn$|^zk_abruf$|^zk_chart$")),
+    "zertifikate": ("zk_", re.compile(r"_btn$|^zk_abruf$|^zk_chart$|^zk_text$")),
     "gap_analyzer": ("gap_", re.compile(r"_btn$|^gap_tab_|^gap_csv|^gap_xlsx|^gap_chart$|_weg$|^gap_reihe_|_tab$")),
 }
 
