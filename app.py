@@ -1768,7 +1768,7 @@ RECHNER_EINGABEN = {
     "antizyklisch": ("az_", re.compile(r"_btn$|^az_signal$|^az_tab$|^az_chart$|^az_verlauf$")),
     # Gap Analyzer: Definition, Zeitraum, Filter, Alerts und gesehene Meldungen merken
     # Open-End-Zertifikate: alle Felder merken, Knoepfe und Abrufmeldung nicht
-    "zertifikate": ("zk_", re.compile(r"_btn$|^zk_abruf$|^zk_chart$|^zk_text$")),
+    "zertifikate": ("zk_", re.compile(r"_btn$|^zk_abruf|^zk_chart$|^zk_text$")),
     "gap_analyzer": ("gap_", re.compile(r"_btn$|^gap_tab_|^gap_csv|^gap_xlsx|^gap_chart$|_weg$|^gap_reihe_|_tab$")),
 }
 
@@ -3285,7 +3285,12 @@ def render_dashboard():
         try:
             import zertifikat_rechner_ui
             rechner_vorbelegen("zertifikate")
-            zertifikat_rechner_ui.seite({"get": requests.get})
+            try:
+                _gemini_key = st.secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
+            except Exception:
+                _gemini_key = os.environ.get("GEMINI_API_KEY")
+            zertifikat_rechner_ui.seite({"get": requests.get, "post": requests.post, "gemini_key": _gemini_key,
+                                         "indizes": lambda: kurs_vorrat().indizes()})
             rechner_merken("zertifikate")
             rechner_leiste("zertifikate")
         except Exception as e:

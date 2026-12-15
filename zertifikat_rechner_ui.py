@@ -2,7 +2,8 @@
 Basispreis (Morgan Stanley, HSBC, Societe Generale, Vontobel, UBS, BNP, DZ Bank ...). Rechenkern: zertifikat_rechner.py.
 Fuer alle. Keine Orders, keine Anlageberatung.
 
-h (von app.py): get (requests.get, optional - Produktdaten per WKN/ISIN von onvista laden)."""
+h (von app.py): get (requests.get, optional - Produktdaten per WKN/ISIN laden), post (requests.post - Gemini-Suche),
+gemini_key (GEMINI_API_KEY oder None), indizes (-> Kurs-Vorrat, fuer Kurs des Basiswerts und EUR/USD)."""
 import html
 
 import plotly.graph_objects as go
@@ -64,45 +65,56 @@ def _zahl(sp, label, key, wert, schritt=0.01, fmt="%.2f", hilfe=None, mini=0.0):
 
 
 # ------------------------------------------------------------------------------------------ Produktdaten
-def _laden(get):
-    """WKN/ISIN -> Felder (onvista ueber produktdaten.py). Fehlendes bleibt wie es ist."""
+def _laden(h):
+    """WKN/ISIN -> Felder: onvista (Detaildaten oder Kurse) + bei Bedarf Gemini-Suche (zertifikat_abruf.py).
+    Nur gefundene Werte werden uebernommen, der Rest bleibt wie er ist."""
     import produktdaten as PD
+    import zertifikat_abruf as ZA
     s = st.session_state
+    s.pop(P + "abruf_info", None)
     try:
-        d = PD.ko_produkt(s.get(P + "kennung"), get)
+        d = ZA.abrufen(s.get(P + "kennung"), h["get"], h.get("post"), h.get("gemini_key"),
+                       (h["indizes"]() if h.get("indizes") else None))
     except PD.ProduktFehler as e:
         s[P + "abruf"] = "fehler:" + str(e)
         return
-    for f, k in (("basispreis", "basispreis"), ("bezug", "bezug"), ("geld", "geld"), ("brief", "brief")):
-        if d.get(f):
-            s[P + k] = float(d[f])
-    if d.get("ko_schwelle") and d.get("basispreis") and abs(d["ko_schwelle"] - d["basispreis"]) > 1e-9:
-        s[P + "typ"], s[P + "ko"] = "mini", float(d["ko_schwelle"])
-    elif d.get("basispreis"):
-        s[P + "typ"] = "turbo"
-    if d.get("richtung"):
-        s[P + "richtung"] = d["richtung"].capitalize()
-    for name in Z.EMITTENTEN:
-        if name.split()[0].lower() in (d.get("emittent") or "").lower():
-            s[P + "emittent"] = name
-    s[P + "quanto"] = bool(d.get("quanto"))
+    f = d["felder"]
+    for feld, k in (("basispreis", "basispreis"), ("ko_schwelle", "ko"), ("bezug", "bezug"), ("geld", "geld"),
+                    ("brief", "brief"), ("kurs", "kurs"), ("fx", "fx"), ("aufschlag_pct", "auf"),
+                    ("referenz_pct", "ref")):
+        if f.get(feld) is not None:
+            s[P + k] = float(f[feld])
+    if f.get("richtung"):
+        s[P + "richtung"] = f["richtung"].capitalize()
+    if f.get("typ") in Z.TYPEN:
+        s[P + "typ"] = f["typ"]
+    if f.get("waehrung") in WAEHRUNGEN:
+        s[P + "waehrung"] = f["waehrung"]
+    for feld in ("basiswert", "emittent"):
+        if f.get(feld):
+            s[P + feld] = f[feld]
+    if "quanto" in f:
+        s[P + "quanto"] = bool(f["quanto"])
     s[P + "kennung"] = d.get("wkn") or s.get(P + "kennung")
-    s[P + "abruf"] = (f"ok:{d.get('name') or ''} ({d.get('emittent') or '?'}) übernommen – Quelle {PD.QUELLE}. "
-                      "Kurs des Basiswerts, Währung und Finanzierungskosten bitte selbst prüfen/eintragen."
-                      + (" ⚠️ Laut Quelle bereits ausgeknockt." if d.get("ausgeknockt") else ""))
+    fehlt = [TEXT_NAMEN[x] for x in ("basispreis", "bezug", "brief", "kurs", "aufschlag_pct") if x not in f]
+    s[P + "abruf"] = ("ok:" + (d.get("name") or "Produkt") + " – übernommen: "
+                      + (", ".join(f"{TEXT_NAMEN.get(x, x)} ({q})" for x, q in d["quellen"].items()) or "nichts")
+                      + "." + (" Bitte ergänzen: " + ", ".join(fehlt) + "." if fehlt else " Bitte kurz prüfen."))
+    s[P + "abruf_info"] = {"warnungen": d["warnungen"], "hinweise": d["hinweise"], "links": d["links"]}
 
 
 TEXT_FELDER = {"basispreis": "basispreis", "ko_schwelle": "ko", "bezug": "bezug", "geld": "geld", "brief": "brief",
                "aufschlag_pct": "auf", "referenz_pct": "ref", "kurs": "kurs"}
 TEXT_NAMEN = {"basispreis": "Basispreis", "ko_schwelle": "KO-Schwelle", "bezug": "Bezugsverhältnis", "geld": "Geld",
               "brief": "Brief", "aufschlag_pct": "Zinsanpassungssatz", "referenz_pct": "Referenzzins",
-              "kurs": "Kurs Basiswert", "richtung": "Long/Short", "typ": "Bauart", "waehrung": "Währung",
+              "kurs": "Kurs Basiswert", "fx": "Wechselkurs", "richtung": "Long/Short", "typ": "Bauart", "waehrung": "Währung",
               "basiswert": "Basiswert", "emittent": "Emittent", "quanto": "Quanto"}
 
 
 def _aus_text():
     """Eingefuegten Text der Produktseite auswerten und in die Felder uebernehmen (Callback)."""
     s = st.session_state
+    s.pop(P + "abruf_info", None)
     d = Z.aus_text(s.get(P + "text"))
     if not d:
         s[P + "abruf"] = "fehler:Im eingefügten Text wurden keine Produktdaten erkannt."
@@ -128,9 +140,10 @@ def _produkt(h):
         em = c[0].selectbox("Emittent", list(Z.EMITTENTEN), key=P + "emittent")
         c[1].text_input("WKN / ISIN (optional)", key=P + "kennung", max_chars=12, placeholder="z. B. MS0ABC")
         if h.get("get"):
-            st.button("🔎 Produktdaten per WKN laden", key=P + "laden_btn", on_click=_laden, args=(h["get"],),
+            st.button("🔎 Produktdaten per WKN/ISIN laden", key=P + "laden_btn", on_click=_laden, args=(h,),
                       disabled=not (s.get(P + "kennung") or "").strip(),
-                      help="Basispreis, Schwelle, Bezugsverhältnis, Geld/Brief von onvista.de – danach prüfen.")
+                      help="Name und Geld/Brief von onvista.de; Basispreis, Schwelle und Bezugsverhältnis von onvista "
+                           "oder – wenn onvista sie sperrt – per Gemini-Suche im Web. Danach bitte prüfen.")
         with st.popover("📋 Produktseite einfügen", width="stretch"):
             st.caption("Auf der Produktseite (z. B. Morgan Stanley, onvista, Broker-App) alles markieren, kopieren und "
                        "hier einfügen – Basispreis, Schwelle, Bezugsverhältnis, Geld/Brief, Zinsanpassungssatz usw. "
@@ -139,8 +152,15 @@ def _produkt(h):
             st.button("✅ Werte übernehmen", key=P + "text_btn", on_click=_aus_text,
                       disabled=not (s.get(P + "text") or "").strip())
         m = s.get(P + "abruf") or ""
+        info = s.get(P + "abruf_info") or {}
         if m.startswith("ok:"):
             st.success(m[3:])
+            for w in info.get("warnungen") or []:
+                st.warning("⚠️ " + w)
+            for x in info.get("hinweise") or []:
+                st.caption("ℹ️ " + x)
+            if info.get("links"):
+                st.caption("Quellen der Suche: " + " · ".join(f"[{_e(t)}]({u})" for t, u in info["links"]))
         elif m.startswith("fehler:"):
             st.warning(m[7:] + " Tipp: „📋 Produktseite einfügen“ nutzen oder die Felder von Hand ausfüllen.")
         s.setdefault(P + "typ", "turbo")
