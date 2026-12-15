@@ -190,6 +190,28 @@ def kurs_aus_zertifikat(p):
     return k if k > 0 and math.isfinite(k) else None
 
 
+def basispreis_aus_zertifikat(p):
+    """Heutiger Basispreis, der zu Briefkurs, Bezugsverhaeltnis, Kurs und Wechselkurs passt (ohne Aufgeld).
+    Long: Kurs - Brief / (Bezug x FX), Short: Kurs + Brief / (Bezug x FX). None, wenn nicht berechenbar."""
+    if not (p.get("brief") and p.get("kurs") and p.get("bezug")) or p.get("richtung") not in (LONG, SHORT):
+        return None
+    try:
+        pkt = p["brief"] / (p["bezug"] * _fx(p))
+    except (ValueError, ZeroDivisionError):
+        return None
+    b = p["kurs"] - pkt if p["richtung"] == LONG else p["kurs"] + pkt
+    return round(b, 2) if b > 0 and math.isfinite(b) else None
+
+
+def basispreis_unmoeglich(p):
+    """True, wenn der Basispreis schon jenseits des Kurses liegt (Long: darueber, Short: darunter) - typischer
+    Eingabefehler: Zielkurs ins Basispreis-Feld getippt."""
+    k, b = p.get("kurs"), p.get("basispreis")
+    if not (k and b and k > 0 and b > 0):
+        return False
+    return b >= k if p.get("richtung") == LONG else b <= k if p.get("richtung") == SHORT else False
+
+
 # ------------------------------------------------------------------------------------------ Produktseite einlesen
 import re as _re
 

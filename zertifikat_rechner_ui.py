@@ -132,6 +132,31 @@ def _aus_text():
                       + (" Bitte ergänzen: " + ", ".join(fehlt) + "." if fehlt else " Bitte kurz prüfen."))
 
 
+def _basis_berechnen(werte):
+    """Callback: Basispreis heute aus Briefkurs, Bezug, Kurs und Wechselkurs."""
+    b = Z.basispreis_aus_zertifikat(werte)
+    s = st.session_state
+    if b:
+        s[P + "basispreis"] = b
+        if s.get(P + "typ") == "turbo":
+            s[P + "ko"] = b
+        s[P + "abruf"] = (f"ok:Basispreis {_z(b)} aus Briefkurs, Bezugsverhältnis, Kurs und Wechselkurs berechnet "
+                          "(ohne Aufgeld – der echte Wert kann leicht abweichen).")
+    else:
+        s[P + "abruf"] = "fehler:Für die Berechnung werden Kurs, Bezugsverhältnis und Briefkurs benötigt."
+    s.pop(P + "abruf_info", None)
+
+
+def _als_zielkurs(wert, basis_neu):
+    """Callback: versehentlich als Basispreis eingetragenen Zielkurs ins Szenario verschieben."""
+    s = st.session_state
+    s[P + "ziel"], s[P + "eingabe"] = float(wert), "Neuer Kurs"
+    if basis_neu:
+        s[P + "basispreis"] = basis_neu
+        if s.get(P + "typ") == "turbo":
+            s[P + "ko"] = basis_neu
+
+
 def _produkt(h):
     s = st.session_state
     with st.expander("📄 Zertifikat", expanded=True):
@@ -189,6 +214,12 @@ def _produkt(h):
             rest = _zahl(sp[0], "Restwert bei Knock-out (€, geschätzt)", "rest", 0.0, 0.01)
         brief = _zahl(sp[1], "Briefkurs Zertifikat (€)", "brief", 0.0, 0.01, hilfe="Kaufkurs. Leer = innerer Wert.")
         geld = _zahl(sp[0], "Geldkurs Zertifikat (€)", "geld", 0.0, 0.01, hilfe="Verkaufskurs (für den Spread).")
+        werte = {"richtung": richtung.lower(), "kurs": kurs, "bezug": bezug, "brief": brief, "waehrung": waehrung,
+                 "quanto": quanto, "fx": fx}
+        st.button("🧮 Basispreis aus Briefkurs berechnen", key=P + "basis_btn", on_click=_basis_berechnen,
+                  args=(werte,), disabled=not (kurs and bezug and brief),
+                  help="Basispreis heute = Kurs ∓ Briefkurs ÷ (Bezugsverhältnis × Wechselkurs-Umrechnung). "
+                       "Hilfreich, wenn der Basispreis unbekannt ist.")
         st.markdown("**Finanzierungskosten (Basispreis-Anpassung)**")
         sp = st.columns(2)
         ref = _zahl(sp[0], "Referenzzins % p. a.", "ref", 2.0, 0.05, mini=-5.0,
@@ -207,16 +238,19 @@ def _produkt(h):
 def _szenario(p):
     s = st.session_state
     st.markdown("### 🔮 Szenario")
-    s.setdefault(P + "eingabe", "Prozent")
-    art = st.segmented_control("Kursveränderung eingeben als", ["Prozent", "Neuer Kurs"], key=P + "eingabe",
-                               width="stretch") or "Prozent"
+    s.setdefault(P + "eingabe", "Neuer Kurs")
+    art = st.segmented_control("Was wäre, wenn der Basiswert …", ["Neuer Kurs", "Prozent"], key=P + "eingabe",
+                               width="stretch") or "Neuer Kurs"
     sp = st.columns(2)
     if art == "Prozent":
         pct = _zahl(sp[0], "Veränderung Basiswert (%)", "pct", 5.0, 0.5, "%.2f", mini=-99.0)
         ziel = p["kurs"] * (1 + pct / 100)
         sp[1].metric("Neuer Kurs Basiswert", _z(ziel))
     else:
-        ziel = _zahl(sp[0], "Neuer Kurs Basiswert", "ziel", p["kurs"] or 0.0, 1.0)
+        if not s.get(P + "ziel") and p["kurs"]:
+            s[P + "ziel"] = float(p["kurs"])
+        ziel = _zahl(sp[0], "… bei diesem Kurs steht (Zielkurs)", "ziel", p["kurs"] or 0.0, 1.0,
+                     hilfe="Zielkurs des Basiswerts, z. B. Nasdaq 100 bei 28.000. Nicht ins Feld Basispreis eintragen.")
         sp[1].metric("Veränderung", _z((ziel / p["kurs"] - 1) * 100 if p["kurs"] else None, 2, True, " %"))
     s.setdefault(P + "basisart", "Aus Haltedauer")
     bart = st.segmented_control("Neuer Basispreis", ["Aus Haltedauer", "Eigener Wert"], key=P + "basisart",
@@ -238,6 +272,20 @@ def _szenario(p):
     stueck = int(_zahl(sp[0], "Stückzahl (0 = aus Einsatz)", "stueck", 0.0, 10.0, "%.0f"))
     einsatz = _zahl(sp[1], "Einsatz (€)", "einsatz", 1000.0, 100.0, "%.0f")
     return ziel, tage, neue_basis, fx_ziel, stueck, einsatz
+
+
+def _zielkurs_hinweis(p):
+    """Basispreis liegt jenseits des Kurses: vermutlich Zielkurs ins falsche Feld getippt."""
+    seite = "über" if p["richtung"] == Z.LONG else "unter"
+    impl = Z.basispreis_aus_zertifikat(p)
+    st.warning(f"Der Basispreis {_z(p['basispreis'])} liegt {seite} dem Kurs des Basiswerts {_z(p['kurs'])} – "
+               f"so wäre ein {p['richtung'].capitalize()}-Zertifikat schon ausgeknockt. **Meintest du einen Zielkurs?** "
+               "Der gehört ins Szenario unter „Neuer Kurs“. Der Basispreis ist ein fester Wert des Zertifikats "
+               "(steht auf der Produktseite)."
+               + (f" Zum Briefkurs passt heute ein Basispreis von etwa **{_z(impl)}**." if impl else ""))
+    st.button(f"↪ {_z(p['basispreis'])} als Zielkurs übernehmen"
+              + (f" und Basispreis {_z(impl)} setzen" if impl else ""), key=P + "ziel_btn", type="primary",
+              on_click=_als_zielkurs, args=(p["basispreis"], impl), width="stretch")
 
 
 def _ergebnis(p, r):
@@ -312,22 +360,27 @@ def seite(h):
     st.caption("Open-End-Knock-outs (Turbo Open End, Mini Future) von Morgan Stanley, HSBC, Société Générale, Vontobel, "
                "UBS, BNP, DZ Bank u. a.: Was ist das Zertifikat wert, wenn sich der Basiswert und der Basispreis "
                "verändern?")
+    oben = st.container()                       # Szenario + Ergebnis vor den Produktdaten (Handy: sofort sichtbar)
     p = _produkt(h)
     fehler = Z.pruefen(p)
-    if fehler:
-        for f in fehler:
-            st.info(f)
-        k = Z.kurs_aus_zertifikat(p) if p["basispreis"] and p["bezug"] and p.get("brief") else None
-        if k and not p["kurs"]:
-            st.caption(f"Tipp: Zum Briefkurs passt ein Basiswertkurs von etwa {_z(k)}.")
-        return
-    ziel, tage, neue_basis, fx_ziel, stueck, einsatz = _szenario(p)
-    try:
-        r = Z.rechnen(p, ziel, tage, neue_basis, fx_ziel, stueck, einsatz)
-    except ValueError as e:
-        st.error(str(e))
-        return
-    _ergebnis(p, r)
+    with oben:
+        if fehler:
+            if Z.basispreis_unmoeglich(p):
+                _zielkurs_hinweis(p)
+            else:
+                for f in fehler:
+                    st.info(f)
+            k = Z.kurs_aus_zertifikat(p) if p["basispreis"] and p["bezug"] and p.get("brief") else None
+            if k and not p["kurs"]:
+                st.caption(f"Tipp: Zum Briefkurs passt ein Basiswertkurs von etwa {_z(k)}.")
+            return
+        ziel, tage, neue_basis, fx_ziel, stueck, einsatz = _szenario(p)
+        try:
+            r = Z.rechnen(p, ziel, tage, neue_basis, fx_ziel, stueck, einsatz)
+        except ValueError as e:
+            st.error(str(e))
+            return
+        _ergebnis(p, r)
     t1, t2 = st.tabs(["🧮 Szenario-Tabelle", "📈 Preis-Kurve"])
     with t1:
         _matrix(p)
