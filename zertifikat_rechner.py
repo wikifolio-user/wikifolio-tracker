@@ -188,3 +188,86 @@ def kurs_aus_zertifikat(p):
     pkt = p["brief"] / (p["bezug"] * _fx(p))
     k = p["basispreis"] + pkt if p["richtung"] == LONG else p["basispreis"] - pkt
     return k if k > 0 and math.isfinite(k) else None
+
+
+# ------------------------------------------------------------------------------------------ Produktseite einlesen
+import re as _re
+
+_ZAHL = r"([-+]?\d{1,3}(?:[.\s]\d{3})*(?:,\d+)?|[-+]?\d+(?:[.,]\d+)?)"
+# Feld -> Beschriftungen (ohne Gross-/Kleinschreibung), danach folgt die Zahl (auch in der naechsten Zeile)
+_FELDER = (
+    ("ko_schwelle", r"knock[\s-]*out[\s-]*(?:schwelle|barriere|barrier|level)|ko[\s-]*(?:schwelle|barriere)|"
+                    r"stop[\s-]*loss[\s-]*(?:schwelle|barriere|level|marke)?|barriere"),
+    ("basispreis", r"basispreis|strike|ausübungspreis|finanzierungslevel"),
+    ("bezug", r"bezugsverhältnis|bezugsverhaeltnis|bezugsmenge|ratio|multiplikator"),
+    ("geld", r"geld(?:kurs)?|bid"),
+    ("brief", r"brief(?:kurs)?|ask"),
+    ("aufschlag_pct", r"zinsanpassungssatz|finanzierungs(?:spread|aufschlag)|zins(?:anpassung|spread)|"
+                      r"finanzierungssatz"),
+    ("referenz_pct", r"referenzzins(?:satz)?|referenzsatz"),
+    ("kurs", r"kurs\s+(?:des\s+)?basiswert(?:s|es)?|basiswert(?:kurs|preis)|underlying\s+price|"
+             r"kurs\s+underlying"),
+)
+
+
+def _zahl_de(t):
+    t = t.strip().replace(" ", " ").replace(" ", "")
+    if _re.fullmatch(r"[-+]?\d{1,3}(?:\.\d{3})+(?:,\d+)?", t) or ("," in t and "." in t and t.rfind(",") > t.rfind(".")):
+        t = t.replace(".", "").replace(",", ".")
+    elif "," in t and "." in t:
+        t = t.replace(",", "")
+    else:
+        t = t.replace(",", ".")
+    try:
+        return float(t)
+    except ValueError:
+        return None
+
+
+def aus_text(text):
+    """Kopierten Text einer Produktseite (Emittent, onvista, Broker) -> erkannte Felder (nur was eindeutig dasteht).
+    -> dict mit z. B. basispreis, ko_schwelle, bezug, geld, brief, aufschlag_pct, referenz_pct, kurs, richtung, typ,
+    waehrung, basiswert."""
+    t = str(text or "").replace("\r", "")
+    aus = {}
+    for feld, label in _FELDER:
+        m = _re.search(r"(?im)^[ \t]*(?:" + label + r")\b[^\n\d+-]{0,40}?(?:\n[ \t]*)?" + _ZAHL + r"(?:\s*(%|:\s*\d+))?",
+                       t)
+        if not m:
+            m = _re.search(r"(?i)\b(?:" + label + r")\b[^\n\d+-]{0,40}?" + _ZAHL + r"(?:\s*(%|:\s*\d+))?", t)
+        if not m:
+            continue
+        w = _zahl_de(m.group(1))
+        if w is None:
+            continue
+        if feld == "bezug" and m.group(2) and m.group(2).startswith(":"):     # "100:1" -> 0,01
+            nenner = _zahl_de(m.group(2)[1:])
+            w = nenner / w if w and nenner else None
+        elif feld == "bezug" and w > 1:                                          # "100" Zertifikate je Einheit
+            w = 1 / w
+        if w is not None:
+            aus[feld] = w
+    tl = t.lower()
+    if _re.search(r"\b(long|call|bull)\b", tl) and not _re.search(r"\b(short|put|bear)\b", tl):
+        aus["richtung"] = LONG
+    elif _re.search(r"\b(short|put|bear)\b", tl) and not _re.search(r"\b(long|call|bull)\b", tl):
+        aus["richtung"] = SHORT
+    if _re.search(r"mini[\s-]*future|stop[\s-]*loss|smart[\s-]*turbo", tl):
+        aus["typ"] = "mini"
+    elif _re.search(r"turbo|knock[\s-]*out|unlimited|open[\s-]*end", tl):
+        aus["typ"] = "turbo"
+    if aus.get("ko_schwelle") and aus.get("basispreis") and abs(aus["ko_schwelle"] - aus["basispreis"]) > 1e-9:
+        aus["typ"] = "mini"
+    m = _re.search(r"(?im)^[ \t]*basiswert\b[ \t:]*(?:\n[ \t]*)?([A-Za-zÄÖÜäöü][^\n\d]{1,40})", t)
+    if m:
+        aus["basiswert"] = m.group(1).strip(" :")
+    m = _re.search(r"\b(?:währung|waehrung)\s*(?:des\s+basiswert(?:s|es))?[:\s]*(EUR|USD|CHF|GBP|JPY)\b", t, _re.I)
+    if m:
+        aus["waehrung"] = m.group(1).upper()
+    if _re.search(r"\bquanto\b", tl):
+        aus["quanto"] = True
+    for e in EMITTENTEN:
+        if e != "Andere" and e.split()[0].lower() in tl:
+            aus["emittent"] = e
+            break
+    return aus

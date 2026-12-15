@@ -92,6 +92,34 @@ def _laden(get):
                       + (" ⚠️ Laut Quelle bereits ausgeknockt." if d.get("ausgeknockt") else ""))
 
 
+TEXT_FELDER = {"basispreis": "basispreis", "ko_schwelle": "ko", "bezug": "bezug", "geld": "geld", "brief": "brief",
+               "aufschlag_pct": "auf", "referenz_pct": "ref", "kurs": "kurs"}
+TEXT_NAMEN = {"basispreis": "Basispreis", "ko_schwelle": "KO-Schwelle", "bezug": "Bezugsverhältnis", "geld": "Geld",
+              "brief": "Brief", "aufschlag_pct": "Zinsanpassungssatz", "referenz_pct": "Referenzzins",
+              "kurs": "Kurs Basiswert", "richtung": "Long/Short", "typ": "Bauart", "waehrung": "Währung",
+              "basiswert": "Basiswert", "emittent": "Emittent", "quanto": "Quanto"}
+
+
+def _aus_text():
+    """Eingefuegten Text der Produktseite auswerten und in die Felder uebernehmen (Callback)."""
+    s = st.session_state
+    d = Z.aus_text(s.get(P + "text"))
+    if not d:
+        s[P + "abruf"] = "fehler:Im eingefügten Text wurden keine Produktdaten erkannt."
+        return
+    for f, k in TEXT_FELDER.items():
+        if d.get(f) is not None:
+            s[P + k] = float(d[f])
+    if d.get("richtung"):
+        s[P + "richtung"] = d["richtung"].capitalize()
+    for f in ("typ", "waehrung", "basiswert", "emittent", "quanto"):
+        if d.get(f) is not None:
+            s[P + f] = d[f]
+    fehlt = [TEXT_NAMEN[f] for f in ("basispreis", "bezug", "brief", "kurs", "aufschlag_pct") if f not in d]
+    s[P + "abruf"] = ("ok:Übernommen: " + ", ".join(TEXT_NAMEN[f] for f in d) + "."
+                      + (" Bitte ergänzen: " + ", ".join(fehlt) + "." if fehlt else " Bitte kurz prüfen."))
+
+
 def _produkt(h):
     s = st.session_state
     with st.expander("📄 Zertifikat", expanded=True):
@@ -103,11 +131,18 @@ def _produkt(h):
             st.button("🔎 Produktdaten per WKN laden", key=P + "laden_btn", on_click=_laden, args=(h["get"],),
                       disabled=not (s.get(P + "kennung") or "").strip(),
                       help="Basispreis, Schwelle, Bezugsverhältnis, Geld/Brief von onvista.de – danach prüfen.")
+        with st.popover("📋 Produktseite einfügen", width="stretch"):
+            st.caption("Auf der Produktseite (z. B. Morgan Stanley, onvista, Broker-App) alles markieren, kopieren und "
+                       "hier einfügen – Basispreis, Schwelle, Bezugsverhältnis, Geld/Brief, Zinsanpassungssatz usw. "
+                       "werden automatisch erkannt.")
+            st.text_area("Text der Produktseite", key=P + "text", height=180)
+            st.button("✅ Werte übernehmen", key=P + "text_btn", on_click=_aus_text,
+                      disabled=not (s.get(P + "text") or "").strip())
         m = s.get(P + "abruf") or ""
         if m.startswith("ok:"):
             st.success(m[3:])
         elif m.startswith("fehler:"):
-            st.warning(m[7:] + " Felder bitte von Hand ausfüllen.")
+            st.warning(m[7:] + " Tipp: „📋 Produktseite einfügen“ nutzen oder die Felder von Hand ausfüllen.")
         s.setdefault(P + "typ", "turbo")
         typ = st.radio("Bauart", list(Z.TYPEN), key=P + "typ", horizontal=True,
                        format_func=lambda t: f"{Z.EMITTENTEN[em][t]} – {Z.TYPEN[t]['name'].split('(')[1][:-1]}")

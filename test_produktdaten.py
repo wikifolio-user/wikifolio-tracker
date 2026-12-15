@@ -95,6 +95,14 @@ class Produktdaten(unittest.TestCase):
             PD.ko_produkt("MK487D", fake_get({"instruments/query": R(503)}))
         with self.assertRaisesRegex(PD.ProduktFehler, "nicht erreichbar"):
             PD.ko_produkt("MK487D", lambda *a, **k: (_ for _ in ()).throw(OSError()))
+
+    def test_429_zweiter_versuch(self):
+        antworten = [R(429), R(200, {"ok": 1})]
+        pausen = []
+        d = PD._json(lambda *a, **k: antworten.pop(0), "u", warten=pausen.append)
+        self.assertEqual((d, pausen), ({"ok": 1}, [2.0]))
+        with self.assertRaisesRegex(PD.ProduktFehler, "429"):
+            PD._json(lambda *a, **k: R(429), "u", warten=lambda s: None)
         with self.assertRaisesRegex(PD.ProduktFehler, "unlesbar"):
             PD.ko_produkt("MK487D", fake_get({"instruments/query": R(200, ValueError())}))
 

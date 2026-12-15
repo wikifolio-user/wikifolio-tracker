@@ -42,12 +42,22 @@ def kennung_pruefen(kennung):
     return k
 
 
-def _json(get, url, params=None):
-    try:
-        r = get(url, params=params, headers=HEADERS, timeout=15)
-    except Exception:
-        raise ProduktFehler("Die Produktdaten-Quelle ist gerade nicht erreichbar – bitte die Daten von Hand "
-                            "eintragen.") from None
+def _json(get, url, params=None, warten=None):
+    """GET -> JSON. Bei 429 (zu viele Anfragen) ein zweiter Versuch nach kurzer Pause."""
+    import time
+    warten = time.sleep if warten is None else warten
+    for versuch in range(2):
+        try:
+            r = get(url, params=params, headers=HEADERS, timeout=15)
+        except Exception:
+            raise ProduktFehler("Die Produktdaten-Quelle ist gerade nicht erreichbar – bitte die Daten von Hand "
+                                "eintragen.") from None
+        if r.status_code != 429 or versuch:
+            break
+        warten(2.0)
+    if r.status_code == 429:
+        raise ProduktFehler("Die Produktdaten-Quelle lässt gerade keine Abfrage zu (Fehler 429 – zu viele Anfragen "
+                            "vom App-Server).")
     if r.status_code == 404:
         raise ProduktFehler("Zu dieser Kennung wurden keine Produktdaten gefunden.")
     if r.status_code != 200:
