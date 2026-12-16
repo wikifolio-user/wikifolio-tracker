@@ -117,8 +117,57 @@ def _ui_app():
     zertifikat_rechner_ui.seite({})
 
 
+class Zielkurs(unittest.TestCase):
+    P = {"richtung": "long", "kurs": 25728.48, "bezug": 0.01, "brief": 25.31, "waehrung": "USD", "quanto": False,
+         "fx": 1.0767}
+
+    def test_basispreis_aus_zertifikat(self):
+        b = Z.basispreis_aus_zertifikat(self.P)
+        self.assertAlmostEqual(b, 25728.48 - 25.31 * 1.0767 / 0.01, places=1)
+        self.assertAlmostEqual(Z.basispreis_aus_zertifikat({**self.P, "richtung": "short"}),
+                               25728.48 + 25.31 * 1.0767 / 0.01, places=1)
+        self.assertIsNone(Z.basispreis_aus_zertifikat({**self.P, "brief": 0}))
+        self.assertIsNone(Z.basispreis_aus_zertifikat({**self.P, "fx": None}))
+        self.assertIsNone(Z.basispreis_aus_zertifikat({**self.P, "brief": 500.0}))     # waere negativ
+
+    def test_basispreis_unmoeglich(self):
+        self.assertTrue(Z.basispreis_unmoeglich({**self.P, "basispreis": 28001.0}))
+        self.assertFalse(Z.basispreis_unmoeglich({**self.P, "basispreis": 23000.0}))
+        self.assertTrue(Z.basispreis_unmoeglich({**self.P, "richtung": "short", "basispreis": 23000.0}))
+        self.assertFalse(Z.basispreis_unmoeglich({**self.P, "basispreis": 0}))
+
+
+def _ui_zielkurs():
+    import streamlit as st
+    import zertifikat_rechner_ui
+    s = st.session_state
+    if "zk_init" not in s:
+        s.update({"zk_init": True, "zk_kurs": 25728.48, "zk_basispreis": 28001.0, "zk_bezug": 0.01,
+                  "zk_brief": 25.31, "zk_geld": 25.30, "zk_waehrung": "USD", "zk_fx": 1.0767})
+    zertifikat_rechner_ui.seite({})
+
+
 @unittest.skipIf(AppTest is None, "Streamlit fehlt")
 class Seite(unittest.TestCase):
+    def test_zielkurs_im_basispreis(self):
+        at = AppTest.from_function(_ui_zielkurs, default_timeout=60).run()
+        self.assertFalse(at.exception, at.exception)
+        self.assertIn("Meintest du einen Zielkurs", " ".join(w.value for w in at.warning))
+        at.button(key="zk_ziel_btn").click().run()
+        self.assertFalse(at.exception, at.exception)
+        self.assertEqual(at.number_input(key="zk_ziel").value, 28001.0)
+        self.assertAlmostEqual(at.number_input(key="zk_basispreis").value, 23003.35, places=1)
+        html = " ".join(m.value for m in at.markdown)
+        self.assertIn("Zertifikat dann", html)
+        self.assertIn("45,528", html)        # 30 Tage Haltedauer (Standard)
+
+    def test_basispreis_berechnen(self):
+        at = AppTest.from_function(_ui_zielkurs, default_timeout=60).run()
+        at.button(key="zk_basis_btn").click().run()
+        self.assertFalse(at.exception, at.exception)
+        self.assertAlmostEqual(at.number_input(key="zk_basispreis").value, 23003.35, places=1)
+        self.assertIn("berechnet", " ".join(m.value for m in at.success))
+
     def test_seite(self):
         at = AppTest.from_function(_ui_app, default_timeout=60).run()
         self.assertFalse(at.exception, at.exception)
@@ -126,7 +175,7 @@ class Seite(unittest.TestCase):
         self.assertIn("Zertifikat dann", html)
         self.assertIn("Knock-out-Schwelle", html)
         self.assertIn("Basiswert", html)
-        at.number_input(key="zk_pct").set_value(-12.0).run()
+        at.number_input(key="zk_ziel").set_value(17600.0).run()
         self.assertIn("AUSGEKNOCKT", " ".join(m.value for m in at.markdown))
 
     def test_text_einfuegen(self):
