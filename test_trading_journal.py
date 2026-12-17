@@ -216,6 +216,82 @@ class Import(unittest.TestCase):
             J.tabelle_lesen(b"", "x.csv")
 
 
+class Analysen(unittest.TestCase):
+    def setUp(self):
+        # 3 Trades im Dezember (2 Tage), 1 im November; netto: +196, -54, +96, +46
+        self.ts = [trade(datum="2026-12-14", zeit="15:40", setup="ORB"),
+                   trade(datum="2026-12-14", zeit="09:15", exit=95.0, setup="VWAP", richtung="long"),
+                   trade(datum="2026-12-16", zeit="16:05", exit=110.0, setup="ORB", instrument="ES"),
+                   trade(datum="2026-11-30", zeit="15:00", exit=105.0, setup="ORB", richtung="short",
+                         entry=110.0, stop=120.0, ziel=90.0)]
+
+    def test_perioden_grenzen_und_schritte(self):
+        d = datetime.date(2026, 12, 16)
+        self.assertEqual(J.periode_grenzen("woche", d), (datetime.date(2026, 12, 14), datetime.date(2026, 12, 20)))
+        self.assertEqual(J.periode_grenzen("monat", "2026-02-10"),
+                         (datetime.date(2026, 2, 1), datetime.date(2026, 2, 28)))
+        self.assertEqual(J.periode_grenzen("monat", d)[1], datetime.date(2026, 12, 31))
+        self.assertEqual(J.periode_grenzen("jahr", d), (datetime.date(2026, 1, 1), datetime.date(2026, 12, 31)))
+        self.assertEqual(J.periode_verschieben("monat", "2026-03-31", -1), datetime.date(2026, 2, 28))
+        self.assertEqual(J.periode_verschieben("monat", "2026-12-05", 1), datetime.date(2027, 1, 5))
+        self.assertEqual(J.periode_verschieben("monat", "2026-01-05", -1), datetime.date(2025, 12, 5))
+        self.assertEqual(J.periode_verschieben("jahr", "2028-02-29", 1), datetime.date(2029, 2, 28))
+        self.assertEqual(J.periode_verschieben("woche", d, -1), datetime.date(2026, 12, 9))
+        self.assertEqual(J.periode_schluessel("woche", "2026-12-31"), "2026-W53")
+        self.assertEqual(J.periode_schluessel("woche", "2027-01-01"), "2026-W53")
+        self.assertEqual(J.periode_schluessel("monat", d), "2026-12")
+
+    def test_periodenvergleich(self):
+        v = J.periodenvergleich(self.ts, "monat", "2026-12-20")
+        self.assertEqual((v["von"], v["bis"], v["vvon"], v["vbis"]),
+                         ("2026-12-01", "2026-12-31", "2026-11-01", "2026-11-30"))
+        self.assertEqual((v["jetzt"]["netto"], v["vorher"]["netto"], v["diff"]["netto"]), (238.0, 46.0, 192.0))
+        self.assertEqual((v["jetzt"]["anzahl"], v["diff"]["anzahl"]), (3, 2))
+        self.assertIsNone(v["diff"]["profit_factor"])                    # Vormonat ohne Verlust -> PF unendlich
+        w = J.periodenvergleich(self.ts, "woche", "2026-12-16")
+        self.assertEqual((w["vvon"], w["vbis"], w["vorher"]["netto"]), ("2026-12-07", "2026-12-13", 0))
+
+    def test_periodenliste(self):
+        m = J.periodenliste(self.ts, "monat", kapital=10000.0)
+        self.assertEqual([x["schluessel"] for x in m], ["2026-12", "2026-11"])
+        self.assertEqual((m[0]["netto"], m[0]["handelstage"], m[0]["rendite_pct"]), (238.0, 2, 2.38))
+        self.assertEqual(m[0]["bester_tag"], ("2026-12-14", 142.0))
+        self.assertEqual(m[0]["schlechtester_tag"], ("2026-12-16", 96.0))
+        self.assertEqual((m[0]["winrate"], m[0]["profit_factor"]), (66.7, 5.41))
+        tage_ = J.periodenliste(self.ts, "tag")
+        self.assertEqual(len(tage_), 3)
+        self.assertNotIn("bester_tag", tage_[0])
+
+    def test_aufschluesseln(self):
+        a = {w["gruppe"]: w for w in J.aufschluesseln(self.ts, "setup")}
+        self.assertEqual((a["ORB"]["anzahl"], a["ORB"]["netto"], a["VWAP"]["netto"]), (3, 338.0, -54.0))
+        self.assertEqual(a["ORB"]["anteil"], 75.0)
+        wt = J.aufschluesseln(self.ts, "wochentag")
+        self.assertEqual([w["gruppe"] for w in wt], ["Montag", "Mittwoch"])   # 30.11. und 14.12. sind Montage
+        self.assertEqual(wt[0]["anzahl"], 3)
+        st_ = J.aufschluesseln(self.ts + [trade(zeit="")], "stunde")
+        self.assertEqual([w["gruppe"] for w in st_], ["09:00–09:59", "15:00–15:59", "16:00–16:59",
+                                                       "– ohne Angabe –"])
+        self.assertEqual(st_[1]["anzahl"], 2)
+        rl = {w["gruppe"]: w["netto"] for w in J.aufschluesseln(self.ts, "richtung")}
+        self.assertEqual(rl, {"Long": 238.0, "Short": 46.0})
+        se = {w["gruppe"]: w["anzahl"] for w in J.aufschluesseln(self.ts, "session")}
+        self.assertEqual(se, {"New York": 3, "London": 1})
+
+    def test_entwicklung(self):
+        r = J.entwicklung(self.ts, kapital=1000.0, fenster=2)
+        self.assertEqual([x["tag"] for x in r], ["2026-11-30", "2026-12-14", "2026-12-14", "2026-12-16"])
+        self.assertEqual([x["netto"] for x in r], [46.0, -54.0, 196.0, 96.0])   # 09:15 vor 15:40
+        self.assertEqual([x["kumuliert"] for x in r], [46.0, -8.0, 188.0, 284.0])
+        self.assertEqual([x["drawdown"] for x in r], [0.0, -54.0, 0.0, 0.0])
+        self.assertEqual(r[1]["drawdown_pct"], round(-54 / 1046 * 100, 2))
+        self.assertEqual([x["winrate"] for x in r], [100.0, 50.0, 66.7, 75.0])
+        self.assertEqual(r[3]["profit_factor"], round(338 / 54, 2))
+        self.assertEqual([x["winrate_gleitend"] for x in r], [None, 50.0, 50.0, 100.0])
+        self.assertIsNone(r[3]["pf_gleitend"])                         # letzte 2 ohne Verlust
+        self.assertEqual(J.entwicklung([]), [])
+
+
 try:
     from streamlit.testing.v1 import AppTest
 except Exception:  # pragma: no cover
@@ -353,6 +429,32 @@ class Seite(unittest.TestCase):
         self.assertFalse(at.exception, at.exception)
         e = at.session_state["_speicher"]["state/trading_journal.json"]["einstellungen"]
         self.assertEqual((e["kapital"], e["setups"]), (25000.0, ["ORB", "VWAP Reclaim"]))
+
+    def test_analysen(self):
+        at = _mit_trades(AppTest.from_function(_ui_app, default_timeout=60))
+        at.session_state["tj_seite"] = "Analysen"
+        at.run()
+        self.assertFalse(at.exception, at.exception)
+        text = self._texte(at)
+        self.assertIn("+238,00 €", text)                                 # Monat der Trades, Vormonat leer
+        self.assertIn("Vergleich mit Vormonat", text)
+        for art in ("Woche", "Tag", "Jahr", "Monat"):
+            at.session_state["tj_an_art"] = art
+            at.run()
+            self.assertFalse(at.exception, (art, at.exception))
+        at.button(key="tj_an_zurueck").click().run()
+        self.assertFalse(at.exception, at.exception)
+        self.assertIn("keine Trades", " ".join(x.value for x in at.info))
+        at.button(key="tj_an_heute").click().run()
+        import trading_journal as J_
+        for nach in J_.AUFSCHLUESSELUNG:
+            at.selectbox(key="tj_an_nach").set_value(nach).run()
+            self.assertFalse(at.exception, (nach, at.exception))
+        at.selectbox(key="tj_an_nach").set_value("setup").run()
+        self.assertIn("Stärkste Gruppe", self._texte(at))
+        self.assertIn("ORB", " ".join(str(df.value) for df in at.dataframe))
+        at.select_slider(key="tj_an_fenster").set_value(10).run()
+        self.assertFalse(at.exception, at.exception)
 
 
 if __name__ == "__main__":
