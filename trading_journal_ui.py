@@ -1,0 +1,1110 @@
+"""Streamlit-Seite "📒 Trading-Journal": Trades erfassen (Formular, Tabelle, CSV/Excel-Import), Dashboard mit allen
+Kennzahlen, interaktiver Trading-Kalender (Monat/Woche/Tag/Jahr), Einstellungen. Rechenkern: trading_journal.py.
+Keine Beispieldaten, keine Orders. Nur Admin.
+
+h (von app.py): lesen(pfad, default), aktualisiere(pfad, aendern, default, message) -> (ok, neu), pfad (JSON der
+Trades), bildpfad(trade_id, art) -> Pfad je Screenshot, speichern (bool: dauerhafter Speicher verfuegbar)."""
+import base64
+import datetime
+import html
+import io
+import zoneinfo
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+import trading_journal as J
+import ui_stil as UI
+
+P = "tj_"
+BERLIN = zoneinfo.ZoneInfo(J.ZEITZONE)
+SEITEN = ("Dashboard", "Trade hinzufügen", "Trading-Kalender", "Trade-Übersicht", "Einstellungen")
+SYMBOL = {"Dashboard": "📊", "Trade hinzufügen": "➕", "Trading-Kalender": "📅", "Trade-Übersicht": "📋",
+          "Einstellungen": "⚙️"}
+ZEITRAEUME = ("Alle", "Dieses Jahr", "Dieser Monat", "Diese Woche", "Letzte 30 Tage", "Letzte 90 Tage", "Eigener")
+MONATE = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November",
+          "Dezember")
+WOCHENTAGE = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+GRUEN, ROT, GRAU, VIOLETT = "#16A34A", "#DC2626", "#64748B", "#5B21B6"
+TAGFARBE = {"gewinn": ("#DCFCE7", "#22C55E", "#14532D"), "verlust": ("#FEE2E2", "#EF4444", "#7F1D1D"),
+            "neutral": ("#F1F5F9", "#94A3B8", "#334155"), "leer": ("#FFFFFF", "#E2E8F0", "#94A3B8")}
+MAX_BILD = 1600
+
+CSS = """<style>
+.st-key-tj_nav { background:linear-gradient(135deg,#1E1B4B 0%,#2E1065 60%,#4C1D95 100%); border-radius:16px;
+    padding:10px 12px 6px; margin-bottom:10px; box-shadow:0 6px 18px rgba(30,27,75,.35); }
+.st-key-tj_nav [data-testid="stMarkdownContainer"] p { color:#EDE9FE; }
+.st-key-tj_nav button { background:rgba(255,255,255,.08) !important; color:#EDE9FE !important;
+    border:1px solid rgba(255,255,255,.16) !important; }
+.st-key-tj_nav button[aria-checked="true"] { background:#FFFFFF !important; color:#4C1D95 !important;
+    font-weight:700; }
+.st-key-tj_nav button[aria-checked="true"] p, .st-key-tj_nav button[aria-checked="true"] span {
+    color:#4C1D95 !important; font-weight:700; }
+.tj-raster { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px,1fr)); gap:10px; margin:4px 0 12px; }
+.tj-raster.vier { grid-template-columns:repeat(4, minmax(0,1fr)); }
+@media (max-width: 760px) { .tj-raster, .tj-raster.vier { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+.tj-karte { background:#FFFFFF; color:#0F172A; border:1px solid #E9E5F5; border-radius:14px; padding:10px 14px;
+    box-shadow:0 2px 10px rgba(76,29,149,.07); min-width:0; }
+.tj-karte .t { color:#64748B; font-size:.75rem; font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+.tj-karte .w { font-size:1.25rem; font-weight:800; font-variant-numeric:tabular-nums; margin-top:2px; }
+.tj-karte .d { color:#64748B; font-size:.76rem; overflow-wrap:anywhere; }
+.tj-karte.gross .w { font-size:1.5rem; }
+.tj-balken { height:6px; border-radius:4px; background:#FEE2E2; overflow:hidden; margin-top:6px; }
+.tj-balken > div { height:100%; background:#22C55E; }
+.tj-kopf { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:4px; color:#94A3B8; font-size:.75rem;
+    font-weight:700; text-align:center; margin:2px 0; }
+.tj-kopf.acht { grid-template-columns:repeat(7, minmax(0,1fr)) 1.15fr; }
+.st-key-tj_kal [data-testid="stHorizontalBlock"] { flex-wrap:nowrap !important; gap:4px !important; }
+.st-key-tj_kal [data-testid="stColumn"] { min-width:0 !important; width:auto !important; flex:1 1 0 !important; }
+.st-key-tj_kal [data-testid="stColumn"]:nth-child(8) { flex:1.15 1 0 !important; }
+.st-key-tj_kal button { width:100%; min-height:86px; padding:4px 4px !important; border-radius:10px !important;
+    align-items:flex-start !important; justify-content:flex-start !important; }
+.st-key-tj_kal button p { white-space:pre-line; text-align:left; line-height:1.25; font-size:.78rem; margin:0; }
+.st-key-tj_kal .tj-woche { background:#F5F3FF; color:#312E81; border:1px solid #DDD6FE; border-radius:10px;
+    padding:6px 8px; min-height:86px; font-size:.75rem; line-height:1.35; }
+.st-key-tj_kal .tj-woche b { font-size:.9rem; }
+.st-key-tj_jahr button { width:100%; min-height:92px; border-radius:12px !important; }
+.st-key-tj_jahr button p { white-space:pre-line; line-height:1.3; }
+@media (max-width: 640px) {
+  .st-key-tj_kal button { min-height:58px; padding:2px 2px !important; }
+  .st-key-tj_kal button p { font-size:.62rem; }
+}
+.tj-leer { background:#FFFFFF; color:#334155; border:1px dashed #C4B5FD; border-radius:14px; padding:18px; }
+</style>"""
+
+
+# ------------------------------------------------------------------------------------------ Format
+def _e(x):
+    return html.escape(str(x))
+
+
+def _de(x, n=2, vz=False, e=""):
+    if x is None:
+        return "–"
+    if x == float("inf"):
+        return "∞"
+    s = f"{x:+,.{n}f}" if vz else f"{x:,.{n}f}"
+    return s.replace(",", "X").replace(".", ",").replace("X", ".") + e
+
+
+def _eur(x, vz=True):
+    return _de(x, 2, vz, " €")
+
+
+def _kurz(x):
+    """Kompakter Betrag fuer Kalenderzellen am Handy: +1,2k / -340."""
+    if x is None:
+        return ""
+    if abs(x) >= 1000:
+        return _de(x / 1000, 1, True) + "k"
+    return _de(x, 0, True)
+
+
+def _n(anzahl, einzahl, mehrzahl):
+    return f"{anzahl} {einzahl if anzahl == 1 else mehrzahl}"
+
+
+def _farbe(x):
+    return GRAU if not x else GRUEN if x > 0 else ROT
+
+
+def _karte(t, w, d="", farbe="#0F172A", extra="", klasse=""):
+    return (f'<div class="tj-karte {klasse}"><div class="t">{_e(t)}</div><div class="w" style="color:{farbe}">'
+            f'{_e(w)}</div><div class="d">{_e(d)}</div>{extra}</div>')
+
+
+def _raster(karten, klasse=""):
+    st.markdown(f'<div class="tj-raster {klasse}">' + "".join(karten) + "</div>", unsafe_allow_html=True)
+
+
+def _heute():
+    return datetime.datetime.now(BERLIN).date()
+
+
+def _datum_de(iso):
+    try:
+        d = datetime.date.fromisoformat(iso)
+    except (TypeError, ValueError):
+        return iso or "–"
+    return f"{WOCHENTAGE[d.weekday()]}, {d.strftime('%d.%m.%Y')}"
+
+
+# ------------------------------------------------------------------------------------------ Daten
+def _daten(h):
+    s = st.session_state
+    if s.get(P + "daten") is None or s.get(P + "daten_pfad") != h.get("pfad"):
+        s[P + "daten"] = J.bereinigen(h["lesen"](h["pfad"], None) if h.get("speichern") else None)
+        s[P + "daten_pfad"] = h.get("pfad")
+    return s[P + "daten"]
+
+
+def _schreiben(h, aendern, text):
+    """aendern(daten) -> neue Daten oder None. Dauerhaft (GitHub-Speicher) oder nur in dieser Sitzung."""
+    s = st.session_state
+    if h.get("speichern") and h.get("aktualisiere"):
+        ok, neu = h["aktualisiere"](h["pfad"], lambda d: aendern(J.bereinigen(d)), J.leer(),
+                                    f"trading-journal: {text} [skip ci]")
+        if ok and neu is not None:
+            s[P + "daten"] = J.bereinigen(neu)
+        return ok
+    neu = aendern(J.bereinigen(s.get(P + "daten")))
+    if neu is not None:
+        s[P + "daten"] = J.bereinigen(neu)
+    return neu is not None
+
+
+def _melden(art, text):
+    st.session_state[P + "msg"] = (art, text)
+
+
+def _bild_speichern(h, tid, art, datei):
+    """Screenshot verkleinern (JPEG) und als eigene Datei ablegen. -> True/False"""
+    if not datei or not h.get("speichern") or not h.get("bildpfad"):
+        return False
+    try:
+        from PIL import Image
+        bild = Image.open(io.BytesIO(datei.getvalue()))
+        bild = bild.convert("RGB")
+        bild.thumbnail((MAX_BILD, MAX_BILD))
+        puffer = io.BytesIO()
+        bild.save(puffer, "JPEG", quality=72, optimize=True)
+    except Exception:
+        return False
+    inhalt = {"mime": "image/jpeg", "daten": base64.b64encode(puffer.getvalue()).decode(), "name": datei.name[:80]}
+    ok, _ = h["aktualisiere"](h["bildpfad"](tid, art), lambda _d: inhalt, {}, f"trading-journal: bild [skip ci]")
+    return bool(ok)
+
+
+def _bild_laden(h, tid, art):
+    if not h.get("bildpfad"):
+        return None
+    d = h["lesen"](h["bildpfad"](tid, art), None)
+    try:
+        return base64.b64decode(d["daten"]) if isinstance(d, dict) and d.get("daten") else None
+    except Exception:
+        return None
+
+
+# ------------------------------------------------------------------------------------------ Filter
+def _zeitraum(art, heute):
+    if art == "Dieses Jahr":
+        return heute.replace(month=1, day=1), heute
+    if art == "Dieser Monat":
+        return heute.replace(day=1), heute
+    if art == "Diese Woche":
+        return heute - datetime.timedelta(days=heute.weekday()), heute
+    if art == "Letzte 30 Tage":
+        return heute - datetime.timedelta(days=29), heute
+    if art == "Letzte 90 Tage":
+        return heute - datetime.timedelta(days=89), heute
+    return None, None
+
+
+def _filter(daten, mit_zeit=True):
+    """Gemeinsamer Filter (gilt fuer Dashboard, Kalender, Uebersicht). -> gefilterte Trades"""
+    s = st.session_state
+    trades = daten["trades"]
+    e = daten["einstellungen"]
+    with st.expander("🔎 Filter", expanded=False):
+        c = st.columns(2)
+        s.setdefault(P + "zr", "Alle")
+        art = c[0].selectbox("Zeitraum", ZEITRAEUME, key=P + "zr", disabled=not mit_zeit,
+                             help=None if mit_zeit else "Im Kalender wählst du den Zeitraum über die Ansicht.")
+        von, bis = _zeitraum(art, _heute())
+        if art == "Eigener" and mit_zeit:
+            s.setdefault(P + "zr_von", _heute().replace(month=1, day=1))
+            s.setdefault(P + "zr_bis", _heute())
+            von = c[1].date_input("Von", key=P + "zr_von", format="DD.MM.YYYY")
+            bis = c[1].date_input("Bis", key=P + "zr_bis", format="DD.MM.YYYY")
+        c = st.columns(2)
+        instr = c[0].multiselect("Instrument", sorted({t["instrument"] for t in trades if t.get("instrument")}),
+                                 key=P + "f_instr")
+        setups = c[1].multiselect("Setup", sorted({t.get("setup") or "–" for t in trades}), key=P + "f_setup")
+        c = st.columns(3)
+        richtung = c[0].selectbox("Richtung", ["Alle", "Long", "Short"], key=P + "f_richtung")
+        markt = c[1].multiselect("Markt", list(J.MAERKTE), key=P + "f_markt")
+        session = c[2].multiselect("Session", list(J.SESSIONS), key=P + "f_session")
+        suche = st.text_input("Suche (Instrument, Setup, Grund, Notizen, Emotionen)", key=P + "f_suche")
+    if not mit_zeit:
+        von = bis = None
+    aus = J.filtern(trades, von.isoformat() if von else None, bis.isoformat() if bis else None, instr or None,
+                    setups or None, None if richtung == "Alle" else richtung.lower(), markt or None, session or None,
+                    suche, e["tag_nach"])
+    aktiv = [x for x in ((art if mit_zeit and art != "Alle" else ""), ", ".join(instr), ", ".join(setups),
+                         "" if richtung == "Alle" else richtung, ", ".join(markt), ", ".join(session),
+                         f"„{suche}“" if suche else "") if x]
+    if aktiv:
+        st.caption(f"Filter aktiv: {' · '.join(aktiv)} – {len(aus)} von {len(trades)} Trades")
+    return aus
+
+
+# ------------------------------------------------------------------------------------------ Dashboard
+def _leer_hinweis():
+    st.markdown('<div class="tj-leer"><b>Noch keine Trades gespeichert.</b><br>Trage deinen ersten Trade ein oder '
+                'importiere deine Tabelle (CSV/Excel) – alle Kennzahlen, der Kalender und die Charts füllen sich '
+                'dann automatisch. Es werden keine Beispieldaten angezeigt.</div>', unsafe_allow_html=True)
+    c = st.columns(2)
+    c[0].button("➕ Trade hinzufügen", key=P + "leer_neu", on_click=_gehe, args=("Trade hinzufügen",),
+                width="stretch", type="primary")
+    c[1].button("📥 Tabelle importieren", key=P + "leer_imp", on_click=_gehe, args=("Trade-Übersicht",),
+                width="stretch")
+
+
+def _perioden(daten):
+    e = daten["einstellungen"]
+    p = J.perioden(daten["trades"], _heute(), e["tag_nach"])
+    namen = (("tag", "Heute"), ("woche", "Diese Woche"), ("monat", MONATE[_heute().month - 1]),
+             ("jahr", str(_heute().year)))
+    karten = []
+    for k, titel in namen:
+        w = p[k]
+        pct = f" · {_de(w['netto'] / e['kapital'] * 100, 2, True, ' %')}" if e["kapital"] else ""
+        karten.append(_karte(titel, _eur(w["netto"]), _n(w['anzahl'], "Trade", "Trades") + pct, _farbe(w["netto"]),
+                             klasse="gross"))
+    _raster(karten, "vier")
+
+
+def _kennzahlen_karten(k, e):
+    wr = k["winrate"]
+    balken = (f'<div class="tj-balken"><div style="width:{wr or 0:.0f}%"></div></div>' if wr is not None else "")
+    gg, gv = k["groesster_gewinn"], k["groesster_verlust"]
+    dd = k["dd"]
+    phase = dd.get("phase")
+    phase_text = (f"Phase {_datum_de(phase['beginn'])[4:]} – "
+                  f"{_datum_de(phase['ende'])[4:] if phase.get('ende') else 'läuft'} ({phase['tage']} Tage)"
+                  if phase else "kein Drawdown")
+    karten = [
+        _karte("Net P&L (nach Gebühren)", _eur(k["netto"]),
+               f"Brutto {_eur(k['brutto'])} · Rendite {_de(k['rendite_pct'], 2, True, ' %')}"
+               if e["kapital"] else f"Brutto {_eur(k['brutto'])}", _farbe(k["netto"]), klasse="gross"),
+        _karte("Gewinnquote", _de(wr, 1, e=" %"), f"{k['gewinner']} Gewinner · {k['verlierer']} Verlierer"
+               + (f" · {k['ausgeglichen']} ±0" if k["ausgeglichen"] else ""), extra=balken),
+        _karte("Profit Factor", _de(k["profit_factor"], 2), "Summe Gewinne / Summe Verluste",
+               GRUEN if (k["profit_factor"] or 0) >= 1 else ROT if k["profit_factor"] is not None else GRAU),
+        _karte("Trades", str(k["anzahl"]), f"an {k['tage']} Handelstagen"),
+        _karte("Gesamtgewinn", _eur(k["summe_gewinne"]), f"Ø {_eur(k['avg_gewinn'], False)} je Gewinner", GRUEN),
+        _karte("Gesamtverlust", _eur(k["summe_verluste"]), f"Ø {_eur(k['avg_verlust'], False)} je Verlierer", ROT),
+        _karte("Ø CRV (geplant)", _de(k["avg_crv"], 2), "Take-Profit-Abstand / Stop-Abstand"),
+        _karte("Risk/Reward (realisiert)", _de(k["rr"], 2), f"Ø Gewinn / Ø Verlust · Ø R {_de(k['avg_r'], 2, True)}"),
+        _karte("Größter Gewinn", _eur(gg["netto"]) if gg else "–",
+               f"{gg['instrument']} · {_datum_de(gg['datum'])}" if gg else "", GRUEN),
+        _karte("Größter Verlust", _eur(gv["netto"]) if gv else "–",
+               f"{gv['instrument']} · {_datum_de(gv['datum'])}" if gv else "", ROT),
+        _karte("Max. Drawdown", _eur(-dd["max_eur"]) if dd["max_eur"] else "0,00 €",
+               (f"{_de(-dd['max_pct'], 2, e=' %')} · " if dd.get("max_pct") else "") + phase_text,
+               ROT if dd["max_eur"] else GRAU),
+        _karte("Kosten & Gebühren", _eur(-k["gebuehren"]) if k["gebuehren"] else "0,00 €",
+               f"Ø {_eur(k['gebuehren'] / k['anzahl'], False)} je Trade" if k["anzahl"] else "", ROT if k["gebuehren"]
+               else GRAU),
+        _karte("Ø Ergebnis je Trade", _eur(k["avg_trade"]), "Erwartungswert (netto)", _farbe(k["avg_trade"])),
+        _karte("Regelkonformität", _de(k["regelquote"], 0, e=" %"), "Anteil Trades mit eingehaltenen Regeln",
+               GRUEN if (k["regelquote"] or 0) >= 80 else ROT if k["regelquote"] is not None else GRAU),
+    ]
+    _raster(karten)
+
+
+def _hell(fig, hoehe=300):
+    UI.chart_stil(fig)
+    fig.update_layout(paper_bgcolor="#FFFFFF", plot_bgcolor="#FFFFFF", font=dict(color="#334155"), height=hoehe,
+                      margin=dict(l=10, r=10, t=40, b=10), showlegend=False,
+                      hoverlabel=dict(bgcolor="#1E1B4B", font=dict(color="#FFFFFF")))
+    fig.update_xaxes(gridcolor="#EEF2F7", zerolinecolor="#E2E8F0", tickformat="%d.%m.%y")
+    fig.update_yaxes(gridcolor="#EEF2F7", zerolinecolor="#CBD5E1", ticksuffix=" €")
+    return fig
+
+
+def _charts(trades, e, schluessel):
+    reihe = J.tagesreihe(trades, e["kapital"], e["tag_nach"])
+    if not reihe:
+        return
+    x = [r[0] for r in reihe]
+    sp = st.columns(2) if not UI.ist_smartphone() else [st.container(), st.container()]
+    fig = go.Figure(go.Scatter(x=x, y=[r[2] for r in reihe], mode="lines", line=dict(color="#7C3AED", width=2.5),
+                               fill="tozeroy", fillcolor="rgba(124,58,237,.12)", name="Kumuliert",
+                               hovertemplate="%{x|%d.%m.%Y}<br>%{y:,.2f} €<extra></extra>"))
+    fig.update_layout(title="Kapitalkurve (kumulierter Netto-G/V)")
+    sp[0].plotly_chart(_hell(fig), width="stretch", key=P + schluessel + "_eq")
+    fig = go.Figure(go.Bar(x=x, y=[r[1] for r in reihe], marker_color=[GRUEN if r[1] >= 0 else ROT for r in reihe],
+                           hovertemplate="%{x|%d.%m.%Y}<br>%{y:,.2f} €<extra></extra>"))
+    fig.update_layout(title="Netto-G/V je Handelstag")
+    sp[1].plotly_chart(_hell(fig), width="stretch", key=P + schluessel + "_tag")
+
+
+def _dashboard(h, daten):
+    if not daten["trades"]:
+        _leer_hinweis()
+        return
+    e = daten["einstellungen"]
+    _perioden(daten)
+    trades = _filter(daten)
+    k = J.kennzahlen(trades, e["kapital"], e["tag_nach"])
+    _kennzahlen_karten(k, e)
+    st.markdown("#### 📅 Trading-Kalender")
+    _kalender(h, daten, trades, nur_monat=True)
+    _charts(trades, e, "dash")
+
+
+# ------------------------------------------------------------------------------------------ Kalender
+def _gehe(seite, **werte):
+    s = st.session_state
+    s[P + "seite"] = seite
+    for k, v in werte.items():
+        s[P + k] = v
+
+
+def _kal_setzen(ansicht=None, datum=None, tag=None):
+    s = st.session_state
+    if ansicht:
+        s[P + "kal_ansicht"] = ansicht
+    if datum:
+        s[P + "kal_datum"] = datum
+    s[P + "kal_tag"] = tag
+
+
+def _kal_schritt(richtung, a):
+    s = st.session_state
+    d = s.get(P + "kal_datum") or _heute()
+    if a == "Monat":
+        m = d.month - 1 + richtung
+        d = datetime.date(d.year + m // 12, m % 12 + 1, 1)
+    elif a == "Woche":
+        d = d + datetime.timedelta(days=7 * richtung)
+    elif a == "Tag":
+        d = d + datetime.timedelta(days=richtung)
+    else:
+        d = datetime.date(d.year + richtung, 1, 1)
+    s[P + "kal_datum"] = d
+    s[P + "kal_tag"] = d.isoformat() if a == "Tag" else None
+
+
+def _zell_css(schluessel, farbe):
+    bg, rand, text = TAGFARBE[farbe]
+    return (f".st-key-{schluessel} button {{ background:{bg} !important; border:1px solid {rand} !important; "
+            f"color:{text} !important; }}")
+
+
+def _zelle_text(tag, w, klein):
+    if not w:
+        return f"**{tag.day}**"
+    if klein:
+        return f"**{tag.day}**\n{_kurz(w['netto'])}"
+    zeilen = [f"**{tag.day}**", _eur(w["netto"]), f"{w['anzahl']} Trade{'s' if w['anzahl'] != 1 else ''}"
+              + (f" · {w['winrate']} %" if w["winrate"] is not None else "")]
+    if w.get("avg_crv") is not None:
+        zeilen.append(f"CRV {_de(w['avg_crv'], 1)}")
+    if w.get("setups"):
+        zeilen.append(w["setups"][0][:14])
+    return "\n".join(zeilen)
+
+
+def _tag_knopf(spalte, tag, td, css):
+    w = td.get(tag.isoformat())
+    sk = f"{P}k_{tag.strftime('%Y%m%d')}"
+    css.append(_zell_css(sk, J.farbe_tag(w["netto"] if w else None)))
+    if tag == _heute():
+        css.append(f".st-key-{sk} button {{ box-shadow:0 0 0 2px #7C3AED inset; }}")
+    spalte.button(_zelle_text(tag, w, UI.ist_smartphone()), key=sk, on_click=_kal_setzen,
+                  kwargs={"tag": tag.isoformat()}, width="stretch",
+                  help=f"{_datum_de(tag.isoformat())}: {_eur(w['netto'])}, {w['anzahl']} Trades" if w else None)
+
+
+def _woche_html(woche, td):
+    tage_ = [d for d in woche if d]
+    s = J.summe_zeitraum(td, tage_[0].isoformat(), tage_[-1].isoformat())
+    f = _farbe(s["netto"]) if s["anzahl"] else "#94A3B8"
+    return (f'<div class="tj-woche">Woche {tage_[0].isocalendar()[1]}<br><b style="color:{f}">'
+            f'{_eur(s["netto"]) if s["anzahl"] else "–"}</b><br>{_n(s["anzahl"], "Trade", "Trades")} · '
+            f'{_n(s["tage"], "Tag", "Tage")}'
+            + (f"<br>{s['winrate']} % Gewinner" if s["winrate"] is not None else "") + "</div>")
+
+
+def _kalender(h, daten, trades, nur_monat=False):
+    s = st.session_state
+    e = daten["einstellungen"]
+    td = J.tage(trades, e["kapital"], e["tag_nach"])
+    s.setdefault(P + "kal_ansicht", "Monat")
+    s.setdefault(P + "kal_datum", _heute())
+    if nur_monat:
+        ansicht = "Monat"
+    else:
+        ansicht = st.segmented_control("Ansicht", ["Tag", "Woche", "Monat", "Jahr"], key=P + "kal_ansicht",
+                                       width="stretch", label_visibility="collapsed") or "Monat"
+    d = s[P + "kal_datum"]
+    if ansicht == "Monat":
+        titel = f"{MONATE[d.month - 1]} {d.year}"
+        von, bis = d.replace(day=1), (d.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - \
+            datetime.timedelta(days=1)
+    elif ansicht == "Woche":
+        von = d - datetime.timedelta(days=d.weekday())
+        bis = von + datetime.timedelta(days=6)
+        titel = f"KW {von.isocalendar()[1]} · {von.strftime('%d.%m.')} – {bis.strftime('%d.%m.%Y')}"
+    elif ansicht == "Tag":
+        von = bis = d
+        titel = _datum_de(d.isoformat())
+    else:
+        von, bis = d.replace(month=1, day=1), d.replace(month=12, day=31)
+        titel = str(d.year)
+    summe = J.summe_zeitraum(td, von.isoformat(), bis.isoformat())
+    c = st.columns([1, 4, 1, 1]) if not UI.ist_smartphone() else st.columns([1, 3, 1])
+    c[0].button("◀", key=P + "kal_zurueck", on_click=_kal_schritt, args=(-1, ansicht), width="stretch")
+    c[1].markdown(f"<div style='text-align:center;font-weight:800;font-size:1.1rem;padding-top:4px'>{_e(titel)} · "
+                  f"<span style='color:{_farbe(summe['netto'])}'>{_eur(summe['netto'])}</span> "
+                  f"<span style='color:#94A3B8;font-weight:500;font-size:.85rem'>({summe['anzahl']} Trades)</span>"
+                  "</div>", unsafe_allow_html=True)
+    c[2].button("▶", key=P + "kal_vor", on_click=_kal_schritt, args=(1, ansicht), width="stretch")
+    if len(c) > 3:
+        c[3].button("Heute", key=P + "kal_heute", on_click=_kal_setzen,
+                    kwargs={"datum": _heute(), "tag": _heute().isoformat() if ansicht == "Tag" else None},
+                    width="stretch")
+    css = []
+    if ansicht == "Jahr":
+        _jahr(d.year, td, css)
+    elif ansicht == "Tag":
+        _tag_ansicht(h, daten, trades, d.isoformat(), td)
+        return
+    else:
+        wochen = J.monatsraster(d.year, d.month) if ansicht == "Monat" else \
+            [[von + datetime.timedelta(days=i) for i in range(7)]]
+        mit_woche = ansicht == "Monat" and not UI.ist_smartphone()
+        st.markdown(f'<div class="tj-kopf{" acht" if mit_woche else ""}">'
+                    + "".join(f"<div>{w}</div>" for w in WOCHENTAGE) + ("<div>Woche</div>" if mit_woche else "")
+                    + "</div>", unsafe_allow_html=True)
+        with st.container(key=P + "kal"):
+            for woche in wochen:
+                sp = st.columns(8 if mit_woche else 7, gap="small")
+                for i, tag in enumerate(woche):
+                    if tag:
+                        _tag_knopf(sp[i], tag, td, css)
+                    else:
+                        sp[i].markdown("&nbsp;")
+                if mit_woche:
+                    sp[7].markdown(_woche_html(woche, td), unsafe_allow_html=True)
+        if ansicht == "Woche":
+            w = J.summe_zeitraum(td, von.isoformat(), bis.isoformat())
+            _raster([_karte("Woche netto", _eur(w["netto"]), f"{w['anzahl']} Trades · {w['tage']} Handelstage",
+                            _farbe(w["netto"])),
+                     _karte("Gewinnquote", _de(w["winrate"], 0, e=" %"), "Gewinner / (Gewinner + Verlierer)")])
+    if css:
+        st.markdown("<style>" + "\n".join(css) + "</style>", unsafe_allow_html=True)
+    tag = s.get(P + "kal_tag")
+    if tag and von.isoformat() <= tag <= bis.isoformat():
+        _tag_ansicht(h, daten, trades, tag, td, schliessen=True)
+    elif not nur_monat and ansicht != "Jahr":
+        st.caption("Tipp: Tag antippen, um alle Trades dieses Tages zu sehen.")
+
+
+def _jahr(jahr, td, css):
+    with st.container(key=P + "jahr"):
+        for reihe in range(0, 12, 4 if not UI.ist_smartphone() else 3):
+            n = 4 if not UI.ist_smartphone() else 3
+            sp = st.columns(n)
+            for i in range(n):
+                m = reihe + i + 1
+                if m > 12:
+                    continue
+                von = datetime.date(jahr, m, 1)
+                bis = (von.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)
+                w = J.summe_zeitraum(td, von.isoformat(), bis.isoformat())
+                sk = f"{P}m_{jahr}{m:02d}"
+                css.append(_zell_css(sk, J.farbe_tag(w["netto"] if w["anzahl"] else None)))
+                text = (f"**{MONATE[m - 1][:3]}**\n{_eur(w['netto']) if w['anzahl'] else '–'}"
+                        + (f"\n{w['anzahl']} Trades · {w['winrate']} %" if w["anzahl"] and w["winrate"] is not None
+                           else f"\n{w['anzahl']} Trades" if w["anzahl"] else ""))
+                sp[i].button(text, key=sk, on_click=_kal_setzen, kwargs={"ansicht": "Monat", "datum": von},
+                             width="stretch")
+
+
+def _tag_ansicht(h, daten, trades, tag, td, schliessen=False):
+    e = daten["einstellungen"]
+    w = td.get(tag)
+    kopf = st.columns([5, 1]) if schliessen else [st.container()]
+    kopf[0].markdown(f"##### {_datum_de(tag)}")
+    if schliessen:
+        kopf[1].button("✕", key=P + "tag_zu", on_click=_kal_setzen, help="Tagesdetails schließen")
+    if not w:
+        st.markdown('<div class="tj-leer">An diesem Tag wurde nicht gehandelt.</div>', unsafe_allow_html=True)
+        st.button("➕ Trade für diesen Tag eintragen", key=P + "tag_neu", on_click=_neuer_trade_am, args=(tag,))
+        return
+    ts = [t for t in trades if J.handelstag(t, e["tag_nach"]) == tag]
+    k = J.kennzahlen(ts, e["kapital"], e["tag_nach"])
+    _raster([_karte("Tages-G/V (netto)", _eur(w["netto"]), f"Gebühren {_eur(-w['gebuehren']) if w['gebuehren'] else '0 €'}",
+                    _farbe(w["netto"])),
+             _karte("Trades", str(w["anzahl"]), f"{w['gewinner']} Gewinner · {w['verlierer']} Verlierer"),
+             _karte("Gewinnquote", _de(w["winrate"], 0, e=" %")),
+             _karte("Ø CRV / Ø R", f"{_de(w['avg_crv'], 2)} / {_de(w['avg_r'], 2, True)}"),
+             _karte("Profit Factor", _de(k["profit_factor"], 2)),
+             _karte("Regelverstöße", str(w["regel_verstoesse"]), "Trades mit verletzten Regeln",
+                    ROT if w["regel_verstoesse"] else GRUEN)])
+    for t in J.sortiert(ts):
+        _trade_detail(h, daten, t, "tag")
+
+
+# ------------------------------------------------------------------------------------------ Trade-Details
+def _trade_detail(h, daten, t, ort):
+    e = daten["einstellungen"]
+    d = J.abgeleitet(t, e["kapital"])
+    pfeil = "🟢" if (d["netto"] or 0) > 0 else "🔴" if (d["netto"] or 0) < 0 else "⚪"
+    titel = (f"{pfeil} {d.get('zeit') or '--:--'} · {d['instrument']} · {d['richtung'].capitalize()} · "
+             f"{_eur(d['netto'])}" + (f" · {_de(d['r'], 2, True)} R" if d["r"] is not None else "")
+             + (f" · {d['setup']}" if d.get("setup") else ""))
+    with st.expander(titel):
+        zeilen = [("Datum / Uhrzeit", f"{_datum_de(d['datum'])} {d.get('zeit') or ''}"),
+                  ("Geschlossen", f"{_datum_de(d['schluss_datum'])} {d.get('schluss_zeit') or ''}"
+                   if d.get("schluss_datum") else (d.get("schluss_zeit") or "–")),
+                  ("Markt / Session", f"{d.get('markt') or '–'} / {d['session_eff'] or '–'}"),
+                  ("Entry → Exit", f"{_de(d.get('entry'), 4)} → {_de(d.get('exit'), 4)}"),
+                  ("Stop-Loss / Take-Profit", f"{_de(d.get('stop'), 4)} / {_de(d.get('ziel'), 4)}"),
+                  ("Positionsgröße · Punktwert", f"{_de(d.get('menge'), 4)} · {_de(d.get('punktwert'), 4)}"),
+                  ("Risiko", f"{_eur(d['risiko'], False)}" + (f" ({_de(d['risiko_pct'], 2)} %)" if d["risiko_pct"]
+                                                              is not None else "")),
+                  ("G/V brutto → netto", f"{_eur(d['brutto'])} → {_eur(d['netto'])}"
+                   + (f" ({_de(d['pnl_pct'], 2, True)} %)" if d["pnl_pct"] is not None else "")),
+                  ("Gebühren", _eur(-d["gebuehren"]) if d["gebuehren"] else "0,00 €"),
+                  ("CRV geplant / R realisiert", f"{_de(d['crv'], 2)} / {_de(d['r'], 2, True)}"),
+                  ("Setup", d.get("setup") or "–"), ("Trade-Grund", d.get("grund") or "–"),
+                  ("Emotion Einstieg / während", f"{d.get('emotion_einstieg') or '–'} / "
+                                                 f"{d.get('emotion_waehrend') or '–'}"),
+                  ("Regelkonform", "✅ ja" if d.get("regeln_ok") else "❌ nein" if d.get("regeln_ok") is False
+                   else "–"),
+                  ("Verletzte Regeln", ", ".join(d.get("regeln_verletzt") or []) or "–"),
+                  ("Notizen", d.get("notizen") or "–")]
+        st.markdown("\n".join(f"- **{a}:** {_e(b)}" for a, b in zeilen))
+        if d.get("bild_vor") or d.get("bild_nach"):
+            if st.toggle("🖼️ Screenshots anzeigen", key=f"{P}bz_{ort}_{t['id']}"):
+                sp = st.columns(2)
+                for i, (art, name) in enumerate((("vor", "Vor dem Trade"), ("nach", "Nach dem Trade"))):
+                    if d.get("bild_" + art):
+                        bild = _bild_laden(h, t["id"], art)
+                        if bild:
+                            sp[i].image(bild, caption=name)
+                        else:
+                            sp[i].caption(f"{name}: konnte nicht geladen werden.")
+        c = st.columns(2)
+        c[0].button("✏️ Bearbeiten / ergänzen", key=f"{P}bearb_{ort}_{t['id']}", on_click=_bearbeiten,
+                    args=(t,), width="stretch")
+        with c[1].popover("🗑️ Löschen", width="stretch"):
+            st.caption("Der Trade wird endgültig gelöscht.")
+            st.button("Ja, endgültig löschen", key=f"{P}del_{ort}_{t['id']}", type="primary",
+                      on_click=_loeschen, args=(h, [t["id"]], [t]))
+
+
+def _loeschen(h, ids, trades=()):
+    ok = _schreiben(h, lambda d: J.loeschen(d, ids), f"{len(ids)} geloescht")
+    if ok and h.get("speichern") and h.get("bildpfad"):
+        for t in trades:
+            for art in ("vor", "nach"):
+                if t.get("bild_" + art):
+                    h["aktualisiere"](h["bildpfad"](t["id"], art), lambda _d: {}, {},
+                                      "trading-journal: bild geloescht [skip ci]")
+    _melden("ok" if ok else "fehler", f"{len(ids)} Trade(s) gelöscht." if ok else
+            "Löschen hat nicht geklappt – bitte erneut versuchen.")
+
+
+# ------------------------------------------------------------------------------------------ Formular
+FORM = ("datum", "zeit", "schluss_datum", "schluss_zeit", "instrument", "markt", "richtung", "entry", "stop", "ziel",
+        "exit", "menge", "punktwert", "risiko_eur", "pnl_eur", "gebuehren", "session", "setup", "grund",
+        "emotion_einstieg", "emotion_waehrend", "notizen")
+
+
+def _form_leeren():
+    s = st.session_state
+    for f in FORM:
+        s.pop(P + "f_" + f, None)
+    for k in list(s.keys()):
+        if k.startswith(P + "f_regel_") or k in (P + "f_id", P + "f_regeln_ok", P + "f_bild_vor", P + "f_bild_nach"):
+            s.pop(k, None)
+    s[P + "f_version"] = s.get(P + "f_version", 0) + 1          # Upload-Felder leeren
+
+
+def _neuer_trade_am(tag):
+    _form_leeren()
+    st.session_state[P + "f_datum"] = datetime.date.fromisoformat(tag)
+    _gehe("Trade hinzufügen")
+
+
+def _bearbeiten(t):
+    s = st.session_state
+    _form_leeren()
+    s[P + "f_id"] = t["id"]
+    for f in FORM:
+        v = t.get(f)
+        if f in ("datum", "schluss_datum"):
+            v = datetime.date.fromisoformat(v) if v else None
+        elif f in ("zeit", "schluss_zeit"):
+            v = datetime.time.fromisoformat(v) if v else None
+        elif f == "richtung":
+            v = (v or "long").capitalize()
+        elif f in ("markt", "session", "setup", "emotion_einstieg", "emotion_waehrend"):
+            v = v or None
+        s[P + "f_" + f] = v
+    s[P + "f_regeln_ok"] = {True: "Ja", False: "Nein"}.get(t.get("regeln_ok"), "Offen")
+    for r in t.get("regeln_verletzt") or []:
+        s[P + "f_regel_" + r] = False
+    s[P + "seite"] = "Trade hinzufügen"
+
+
+def _roh_aus_form(e):
+    s = st.session_state
+    roh = {f: s.get(P + "f_" + f) for f in FORM}
+    for f in ("datum", "schluss_datum"):
+        roh[f] = roh[f].isoformat() if roh[f] else ""
+    for f in ("zeit", "schluss_zeit"):
+        roh[f] = roh[f].strftime("%H:%M") if roh[f] else ""
+    roh["session"] = roh["session"] or ""
+    if e["regeln"]:
+        verletzt = [r for r in e["regeln"] if not s.get(P + "f_regel_" + r, True)]
+        roh["regeln_verletzt"] = verletzt
+        roh["regeln_ok"] = not verletzt
+    else:
+        roh["regeln_ok"] = {"Ja": True, "Nein": False}.get(s.get(P + "f_regeln_ok"))
+        roh["regeln_verletzt"] = []
+    if s.get(P + "f_id"):
+        roh["id"] = s[P + "f_id"]
+    return roh
+
+
+def _form_speichern(h, e):
+    s = st.session_state
+    roh = _roh_aus_form(e)
+    vorhanden = next((t for t in s[P + "daten"]["trades"] if t["id"] == roh.get("id")), None)
+    v = s.get(P + "f_version", 0)
+    bilder = {art: s.get(f"{P}f_bild_{art}_{v}") for art in ("vor", "nach")}
+    for art in ("vor", "nach"):
+        roh["bild_" + art] = bool(bilder[art]) or bool((vorhanden or {}).get("bild_" + art))
+    _, t, fehler, hinweise = J.speichern_trade(s[P + "daten"], roh)
+    if fehler:
+        _melden("fehler", " ".join(fehler))
+        return
+    tid = t["id"]
+    roh["id"] = tid
+    ergebnis = {}
+
+    def aendern(d):
+        neu, _t, f, _h = J.speichern_trade(d, roh)
+        ergebnis["fehler"] = f
+        return None if f else neu
+    if not _schreiben(h, aendern, "trade " + ("geaendert" if vorhanden else "neu")) or ergebnis.get("fehler"):
+        _melden("fehler", " ".join(ergebnis.get("fehler") or []) or "Speichern hat nicht geklappt – bitte erneut "
+                "versuchen.")
+        return
+    bild_fehler = [art for art, datei in bilder.items() if datei and not _bild_speichern(h, tid, art, datei)]
+    d = J.abgeleitet(t, e["kapital"])
+    text = (f"Trade {'aktualisiert' if vorhanden else 'gespeichert'}: {t['instrument']} {t['richtung']} · "
+            f"netto {_eur(d['netto'])}" + (f" · {_de(d['r'], 2, True)} R" if d["r"] is not None else "")
+            + (f" · CRV {_de(d['crv'], 2)}" if d["crv"] is not None else "") + "."
+            + (" " + " ".join(hinweise) if hinweise else "")
+            + (" ⚠️ Screenshot konnte nicht gespeichert werden." if bild_fehler else ""))
+    _melden("ok", text)
+    _form_leeren()
+
+
+def _formular(h, daten):
+    s = st.session_state
+    e = daten["einstellungen"]
+    bearbeiten = s.get(P + "f_id")
+    st.markdown(f"#### {'✏️ Trade bearbeiten' if bearbeiten else '➕ Neuer Trade'}")
+    if bearbeiten:
+        st.button("Abbrechen – neuen Trade eintragen", key=P + "f_abbrechen", on_click=_form_leeren)
+    with st.container(border=True):
+        st.markdown("**Eröffnung & Instrument**")
+        c = st.columns(3)
+        s.setdefault(P + "f_datum", _heute())
+        c[0].date_input("Datum", key=P + "f_datum", format="DD.MM.YYYY")
+        c[1].time_input("Uhrzeit (Berlin)", key=P + "f_zeit", value=None, step=60)
+        c[2].text_input("Instrument", key=P + "f_instrument", placeholder="z. B. NQ, DAX, EURUSD, NVDA")
+        c = st.columns(3)
+        c[0].selectbox("Markt", J.MAERKTE, key=P + "f_markt", index=None, placeholder="wählen")
+        s.setdefault(P + "f_richtung", "Long")
+        c[1].segmented_control("Richtung", ["Long", "Short"], key=P + "f_richtung", width="stretch")
+        c[2].selectbox("Session", J.SESSIONS, key=P + "f_session", index=None,
+                       placeholder=f"automatisch: {J.session_aus_zeit(s[P + 'f_zeit'].strftime('%H:%M')) or '–'}"
+                       if s.get(P + "f_zeit") else "automatisch nach Uhrzeit")
+        st.markdown("**Preise & Größe**")
+        c = st.columns(4)
+        for i, (f, name) in enumerate((("entry", "Entry"), ("stop", "Stop-Loss"), ("ziel", "Take-Profit"),
+                                       ("exit", "Exit"))):
+            c[i].number_input(name, key=P + "f_" + f, value=None, min_value=0.0, step=None, format="%.5g")
+        c = st.columns(4)
+        c[0].number_input("Positionsgröße", key=P + "f_menge", value=None, min_value=0.0, format="%.6g",
+                          help="Stück, Kontrakte oder Lots.")
+        c[1].number_input("Punktwert (€)", key=P + "f_punktwert", value=None, min_value=0.0, format="%.6g",
+                          help="€ je Punkt und Einheit (Aktien: 1, z. B. NQ-Mini 20 $ → in € umrechnen). Leer = 1.")
+        c[2].number_input("Risiko € (optional)", key=P + "f_risiko_eur", value=None, min_value=0.0, format="%.2f",
+                          help="Leer = |Entry − Stop| × Größe × Punktwert.")
+        s.setdefault(P + "f_gebuehren", e["gebuehr_standard"] or None)
+        c[3].number_input("Gebühren €", key=P + "f_gebuehren", value=None, min_value=0.0, format="%.2f")
+        c = st.columns(3)
+        c[0].number_input("G/V brutto € (optional)", key=P + "f_pnl_eur", value=None, format="%.2f",
+                          help="Leer = aus Entry, Exit, Größe und Punktwert berechnet. Für Forex/CFDs am besten "
+                               "den Betrag aus der Plattform eintragen.")
+        c[1].date_input("Schluss-Datum (optional)", key=P + "f_schluss_datum", value=None, format="DD.MM.YYYY")
+        c[2].time_input("Schluss-Uhrzeit (optional)", key=P + "f_schluss_zeit", value=None, step=60)
+        roh = _roh_aus_form(e)
+        vorschau = J.abgeleitet(J.normalisieren(roh), e["kapital"])
+        _raster([_karte("Netto-G/V", _eur(vorschau["netto"]),
+                        f"{_de(vorschau['pnl_pct'], 2, True, ' %')} vom Kapital" if vorschau["pnl_pct"] is not None
+                        else "brutto − Gebühren", _farbe(vorschau["netto"])),
+                 _karte("Risiko", _eur(vorschau["risiko"], False),
+                        f"{_de(vorschau['risiko_pct'], 2)} % vom Kapital" if vorschau["risiko_pct"] is not None
+                        else "Entry − Stop"),
+                 _karte("CRV (geplant)", _de(vorschau["crv"], 2), "TP-Abstand / Stop-Abstand"),
+                 _karte("R-Multiple", _de(vorschau["r"], 2, True), "Netto / Risiko", _farbe(vorschau["r"]))])
+        st.markdown("**Setup, Psychologie & Regeln**")
+        c = st.columns(2)
+        setups = sorted(set(e["setups"]) | {t["setup"] for t in daten["trades"] if t.get("setup")}
+                        | ({s[P + "f_setup"]} if s.get(P + "f_setup") else set()))
+        emotionen = list(dict.fromkeys(e["emotionen"] + [s[P + k] for k in ("f_emotion_einstieg", "f_emotion_waehrend")
+                                                          if s.get(P + k)]))
+        c[0].selectbox("Strategie / Setup", setups, key=P + "f_setup", index=None, accept_new_options=True,
+                       placeholder="wählen oder neu eintippen")
+        c[1].text_input("Trade-Grund", key=P + "f_grund", placeholder="Warum bin ich eingestiegen?")
+        c = st.columns(2)
+        c[0].selectbox("Emotion beim Einstieg", emotionen, key=P + "f_emotion_einstieg", index=None,
+                       accept_new_options=True, placeholder="wählen")
+        c[1].selectbox("Emotion während des Trades", emotionen, key=P + "f_emotion_waehrend", index=None,
+                       accept_new_options=True, placeholder="wählen")
+        if e["regeln"]:
+            st.caption("Regelkonformität – Haken entfernen, wenn eine Regel verletzt wurde:")
+            sp = st.columns(2)
+            for i, r in enumerate(e["regeln"]):
+                s.setdefault(P + "f_regel_" + r, True)
+                sp[i % 2].checkbox(r, key=P + "f_regel_" + r)
+        else:
+            s.setdefault(P + "f_regeln_ok", "Offen")
+            st.segmented_control("Regelkonform?", ["Ja", "Nein", "Offen"], key=P + "f_regeln_ok")
+        st.text_area("Persönliche Notizen", key=P + "f_notizen", height=90)
+        v = s.get(P + "f_version", 0)
+        c = st.columns(2)
+        vorhanden = next((t for t in daten["trades"] if t["id"] == bearbeiten), {}) if bearbeiten else {}
+        for i, (art, name) in enumerate((("vor", "Screenshot vor dem Trade"), ("nach", "Screenshot nach dem Trade"))):
+            c[i].file_uploader(name + (" (vorhanden – neu hochladen ersetzt)" if vorhanden.get("bild_" + art)
+                                       else ""), type=["png", "jpg", "jpeg", "webp"], key=f"{P}f_bild_{art}_{v}")
+        if not h.get("speichern"):
+            st.caption("Screenshots werden nur mit dauerhaftem Speicher abgelegt.")
+        st.button("💾 Trade speichern", key=P + "f_speichern_btn", type="primary", width="stretch",
+                  on_click=_form_speichern, args=(h, e))
+
+
+# ------------------------------------------------------------------------------------------ Tabelle / Import
+SPALTEN = ("datum", "zeit", "instrument", "markt", "richtung", "entry", "stop", "ziel", "exit", "menge", "punktwert",
+           "risiko_eur", "pnl_eur", "gebuehren", "session", "setup", "regeln_ok", "notizen")
+
+
+def _tabelle_df(trades, e):
+    zeilen = []
+    for t in J.sortiert(trades):
+        d = J.abgeleitet(t, e["kapital"])
+        z = {f: t.get(f) for f in SPALTEN}
+        z["datum"] = datetime.date.fromisoformat(t["datum"]) if t.get("datum") else None
+        z["richtung"] = (t.get("richtung") or "").capitalize() or None
+        z["markt"] = t.get("markt") or None
+        z["session"] = t.get("session") or None
+        z.update({"netto": d["netto"], "r": d["r"], "crv": d["crv"], "_id": t["id"]})
+        zeilen.append(z)
+    spalten = list(SPALTEN) + ["netto", "r", "crv", "_id"]
+    return pd.DataFrame(zeilen, columns=spalten)
+
+
+def _tabelle(h, daten, trades):
+    s = st.session_state
+    e = daten["einstellungen"]
+    st.caption("Direkt in der Tabelle eintragen und ändern: neue Zeile unten mit „+“, Zeile löschen über das "
+               "Kästchen links und 🗑️. Netto, R und CRV rechnet die App. Danach „Änderungen speichern“.")
+    df = _tabelle_df(trades, e)
+    cfg = {"datum": st.column_config.DateColumn("Datum", format="DD.MM.YYYY", required=True),
+           "zeit": st.column_config.TextColumn("Zeit", help="HH:MM (Berlin)", max_chars=5),
+           "instrument": st.column_config.TextColumn("Instrument", required=True),
+           "markt": st.column_config.SelectboxColumn("Markt", options=list(J.MAERKTE)),
+           "richtung": st.column_config.SelectboxColumn("Richtung", options=["Long", "Short"], required=True),
+           "entry": st.column_config.NumberColumn("Entry", format="%.5g"),
+           "stop": st.column_config.NumberColumn("Stop", format="%.5g"),
+           "ziel": st.column_config.NumberColumn("TP", format="%.5g"),
+           "exit": st.column_config.NumberColumn("Exit", format="%.5g"),
+           "menge": st.column_config.NumberColumn("Größe", min_value=0),
+           "punktwert": st.column_config.NumberColumn("Punktwert", min_value=0),
+           "risiko_eur": st.column_config.NumberColumn("Risiko €", min_value=0, format="%.2f"),
+           "pnl_eur": st.column_config.NumberColumn("G/V brutto €", format="%.2f"),
+           "gebuehren": st.column_config.NumberColumn("Gebühren €", min_value=0, format="%.2f"),
+           "session": st.column_config.SelectboxColumn("Session", options=list(J.SESSIONS)),
+           "setup": st.column_config.TextColumn("Setup"),
+           "regeln_ok": st.column_config.CheckboxColumn("Regeln ok"),
+           "notizen": st.column_config.TextColumn("Notizen"),
+           "netto": st.column_config.NumberColumn("Netto €", format="%.2f", disabled=True),
+           "r": st.column_config.NumberColumn("R", format="%.2f", disabled=True),
+           "crv": st.column_config.NumberColumn("CRV", format="%.2f", disabled=True)}
+    s.setdefault(P + "tab_v", 0)
+    neu = st.data_editor(df, column_config=cfg, column_order=[c for c in df.columns if c != "_id"],
+                         num_rows="dynamic", hide_index=True, width="stretch", key=f"{P}tab_{s[P + 'tab_v']}",
+                         height=min(640, 38 + 35 * (len(df) + 2)))
+    geaendert, neue, geloescht, fehler = _tabelle_diff(df, neu, daten)
+    if geaendert or neue or geloescht:
+        st.info(f"Nicht gespeichert: {len(neue)} neu · {len(geaendert)} geändert · {len(geloescht)} gelöscht"
+                + (f" · {len(fehler)} Zeile(n) mit Fehlern" if fehler else ""))
+        for nr, text in fehler[:8]:
+            st.caption(f"⚠️ Zeile {nr}: {text}")
+        bestaetigt = True
+        if geloescht:
+            bestaetigt = st.checkbox(f"{len(geloescht)} Trade(s) wirklich löschen", key=P + "tab_del_ok")
+        c = st.columns(2)
+        c[0].button("💾 Änderungen speichern", key=P + "tab_speichern_btn", type="primary", width="stretch",
+                    disabled=not bestaetigt or not (geaendert or neue or geloescht),
+                    on_click=_tabelle_speichern, args=(h, geaendert + neue, geloescht))
+        c[1].button("↩️ Verwerfen", key=P + "tab_verwerfen_btn", width="stretch", on_click=_tabelle_neu)
+
+
+def _wert(x):
+    if x is None:
+        return None
+    try:
+        if pd.isna(x):
+            return None
+    except (TypeError, ValueError):
+        pass
+    return x
+
+
+def _tabelle_diff(alt, neu, daten):
+    """-> (geaenderte Roh-Trades, neue Roh-Trades, geloeschte ids, Fehler [(Zeile, Text)])"""
+    nach_id = {t["id"]: t for t in daten["trades"]}
+    alt_ids = set(alt["_id"])
+    geaendert, neue, fehler, gesehen = [], [], [], set()
+    for nr, (_i, z) in enumerate(neu.iterrows(), start=1):
+        tid = _wert(z.get("_id"))
+        roh = {f: _wert(z.get(f)) for f in SPALTEN}
+        if isinstance(roh["datum"], (datetime.date, pd.Timestamp)):
+            roh["datum"] = pd.Timestamp(roh["datum"]).date().isoformat()
+        if tid and tid in nach_id:
+            gesehen.add(tid)
+            vorher = {f: _wert(r) for f, r in alt[alt["_id"] == tid].iloc[0].items() if f in SPALTEN}
+            if isinstance(vorher.get("datum"), (datetime.date, pd.Timestamp)):
+                vorher["datum"] = pd.Timestamp(vorher["datum"]).date().isoformat()
+            if all(_gleich(roh[f], vorher.get(f)) for f in SPALTEN):
+                continue
+            roh = {**nach_id[tid], **roh, "id": tid}
+            ziel = geaendert
+        else:
+            if not any(v not in (None, "") for v in roh.values()):
+                continue
+            ziel = neue
+        t = J.normalisieren(roh)
+        f, _ = J.pruefen(t)
+        if f:
+            fehler.append((nr, " ".join(f)))
+            continue
+        ziel.append(roh)
+    geloescht = sorted(alt_ids - gesehen)
+    return geaendert, neue, geloescht, fehler
+
+
+def _gleich(a, b):
+    if a is None or b is None:
+        return a is None and b is None
+    try:
+        return abs(float(a) - float(b)) < 1e-9
+    except (TypeError, ValueError):
+        return str(a) == str(b)
+
+
+def _tabelle_neu():
+    st.session_state[P + "tab_v"] = st.session_state.get(P + "tab_v", 0) + 1
+    st.session_state.pop(P + "tab_del_ok", None)
+
+
+def _tabelle_speichern(h, rohe, geloescht):
+    info = {"fehler": []}
+
+    def aendern(d):
+        d = J.loeschen(d, geloescht)
+        for roh in rohe:
+            d2, _t, f, _h = J.speichern_trade(d, roh)
+            if f:
+                info["fehler"].append(f"{roh.get('instrument') or '?'}: {' '.join(f)}")
+            else:
+                d = d2
+        return d
+    ok = _schreiben(h, aendern, f"tabelle {len(rohe)} gespeichert, {len(geloescht)} geloescht")
+    gespeichert = len(rohe) - len(info["fehler"])
+    _melden("ok" if ok else "fehler",
+            (f"Gespeichert: {gespeichert} Trade(s), gelöscht: {len(geloescht)}."
+             + (" Nicht gespeichert: " + "; ".join(info["fehler"]) if info["fehler"] else ""))
+            if ok else "Speichern hat nicht geklappt – bitte erneut versuchen.")
+    _tabelle_neu()
+
+
+def _vorlage():
+    beispiel_leer = {k: "" for k in J.VORLAGE_KOEPFE}
+    df = pd.DataFrame([beispiel_leer], columns=J.VORLAGE_KOEPFE).iloc[0:0]
+    csv_daten = df.to_csv(index=False, sep=";").encode("utf-8-sig")
+    puffer = io.BytesIO()
+    df.to_excel(puffer, index=False, sheet_name="Trades")
+    return csv_daten, puffer.getvalue()
+
+
+def _import(h, daten):
+    s = st.session_state
+    with st.expander("📥 Import aus CSV oder Excel"):
+        st.caption("Spalten werden über die Überschriften erkannt (z. B. Datum, Uhrzeit, Instrument, Richtung, Entry, "
+                   "Stop-Loss, Take-Profit, Exit, Positionsgröße, Gebühren, G/V, Setup, Notizen – deutsch oder "
+                   "englisch). Zahlen auch im deutschen Format (1.234,56). Doppelte Trades werden übersprungen.")
+        csv_v, xlsx_v = _vorlage()
+        c = st.columns(2)
+        c[0].download_button("⬇️ Vorlage (CSV)", csv_v, "trading_journal_vorlage.csv", "text/csv", width="stretch")
+        c[1].download_button("⬇️ Vorlage (Excel)", xlsx_v, "trading_journal_vorlage.xlsx", width="stretch",
+                             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        s.setdefault(P + "imp_v", 0)
+        datei = st.file_uploader("Datei wählen", type=["csv", "txt", "xlsx", "xls"], key=f"{P}imp_{s[P + 'imp_v']}")
+        if not datei:
+            return
+        try:
+            koepfe, zeilen = J.tabelle_lesen(datei.getvalue(), datei.name)
+            r = J.importieren(daten, koepfe, zeilen)
+        except ValueError as ex:
+            st.error(str(ex))
+            return
+        _raster([_karte("Neu", str(len(r["neu"])), "werden übernommen", GRUEN),
+                 _karte("Doppelt", str(r["doppelt"]), "schon gespeichert / mehrfach in der Datei"),
+                 _karte("Fehlerhaft", str(len(r["fehler"])), "werden übersprungen", ROT if r["fehler"] else GRAU)])
+        for x in r["hinweise"]:
+            st.caption("ℹ️ " + x)
+        if r["fehler"]:
+            st.dataframe(pd.DataFrame(r["fehler"][:200], columns=["Zeile", "Problem"]), hide_index=True,
+                         width="stretch")
+        if r["neu"]:
+            st.dataframe(pd.DataFrame(J.export_zeilen(r["neu"], daten["einstellungen"]["kapital"])).head(50),
+                         hide_index=True, width="stretch")
+            st.button(f"✅ {len(r['neu'])} Trade(s) übernehmen", key=P + "imp_btn", type="primary",
+                      on_click=_import_uebernehmen, args=(h, r["neu"]))
+
+
+def _import_uebernehmen(h, neue):
+    zaehler = {}
+
+    def aendern(d):
+        vorhanden = {J.fingerabdruck(t) for t in d["trades"]}
+        frisch = [t for t in neue if J.fingerabdruck(t) not in vorhanden]
+        zaehler["n"] = len(frisch)
+        return J.uebernehmen(d, frisch) if frisch else None
+    ok = _schreiben(h, aendern, f"import {len(neue)}")
+    n = zaehler.get("n", 0)
+    _melden("ok" if ok or n == 0 else "fehler", f"{n} Trade(s) importiert." if ok else
+            "Keine neuen Trades – alle schon vorhanden." if n == 0 else "Import hat nicht geklappt.")
+    st.session_state[P + "imp_v"] = st.session_state.get(P + "imp_v", 0) + 1
+
+
+def _export(daten, trades):
+    if not trades:
+        return
+    df = pd.DataFrame(J.export_zeilen(trades, daten["einstellungen"]["kapital"]))
+    puffer = io.BytesIO()
+    df.to_excel(puffer, index=False, sheet_name="Trades")
+    stempel = _heute().strftime("%Y%m%d")
+    c = st.columns(2)
+    c[0].download_button("⬇️ Export CSV", df.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
+                         f"trading_journal_{stempel}.csv", "text/csv", width="stretch", key=P + "exp_csv")
+    c[1].download_button("⬇️ Export Excel", puffer.getvalue(), f"trading_journal_{stempel}.xlsx", width="stretch",
+                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key=P + "exp_xlsx")
+
+
+def _uebersicht(h, daten):
+    trades = _filter(daten)
+    _import(h, daten)
+    if not daten["trades"]:
+        st.caption("Noch keine Trades – trage sie direkt in der Tabelle ein oder importiere deine Datei.")
+    t1, t2 = st.tabs(["📝 Tabelle (direkt eintragen)", "🔍 Trades im Detail"])
+    with t1:
+        _tabelle(h, daten, trades)
+        _export(daten, trades)
+    with t2:
+        if not trades:
+            st.caption("Keine Trades im gewählten Filter.")
+        for t in list(reversed(J.sortiert(trades)))[:100]:
+            _trade_detail(h, daten, t, "liste")
+        if len(trades) > 100:
+            st.caption(f"Die neuesten 100 von {len(trades)} Trades – Filter nutzen, um ältere zu sehen.")
+
+
+# ------------------------------------------------------------------------------------------ Einstellungen
+def _einstellungen(h, daten):
+    s = st.session_state
+    e = daten["einstellungen"]
+    with st.container(border=True):
+        c = st.columns(2)
+        kap = c[0].number_input("Kontostand / Kapital (€)", key=P + "e_kapital", value=e["kapital"], min_value=0.0,
+                                step=500.0, format="%.2f",
+                                help="Grundlage für Rendite %, Risiko % und Drawdown %. 0 = keine Prozentwerte.")
+        geb = c[1].number_input("Standard-Gebühr je Trade (€)", key=P + "e_gebuehr", value=e["gebuehr_standard"],
+                                min_value=0.0, step=0.5, format="%.2f", help="Wird im Formular vorgeschlagen.")
+        c = st.columns(2)
+        limit = c[0].number_input("Tageslimit – maximaler Tagesverlust (€)", key=P + "e_limit", value=e["tageslimit"],
+                                  min_value=0.0, step=50.0, format="%.2f", help="Für den Trading-Score. 0 = keins.")
+        tag = c[1].radio("Trade zählt zum Tag der …", ["Eröffnung", "Schließung"], key=P + "e_tag",
+                         index=0 if e["tag_nach"] == "eroeffnung" else 1, horizontal=True,
+                         help="Zeitzone Europe/Berlin. Bei Daytrades ist beides derselbe Tag.")
+        regeln = st.text_area("Trading-Regeln (eine je Zeile) – im Formular als Checkliste", key=P + "e_regeln",
+                              value="\n".join(e["regeln"]), height=130)
+        c = st.columns(2)
+        setups = c[0].text_area("Setups / Strategien (eine je Zeile)", key=P + "e_setups",
+                                value="\n".join(e["setups"]), height=110)
+        emos = c[1].text_area("Emotionen zur Auswahl (eine je Zeile)", key=P + "e_emotionen",
+                              value="\n".join(e["emotionen"]), height=110)
+        st.button("💾 Einstellungen speichern", key=P + "e_btn", type="primary", width="stretch",
+                  on_click=_einstellungen_speichern, args=(h,))
+    st.caption(f"Zeitzone: {J.ZEITZONE}. Gespeichert: {len(daten['trades'])} Trades"
+               + ("" if h.get("speichern") else " – ⚠️ ohne dauerhaften Speicher (nur diese Sitzung)."))
+
+
+def _einstellungen_speichern(h):
+    s = st.session_state
+    neu = {"kapital": s.get(P + "e_kapital") or 0.0, "gebuehr_standard": s.get(P + "e_gebuehr") or 0.0,
+           "tageslimit": s.get(P + "e_limit") or 0.0,
+           "tag_nach": "schliessung" if s.get(P + "e_tag") == "Schließung" else "eroeffnung",
+           "regeln": (s.get(P + "e_regeln") or "").splitlines(), "setups": (s.get(P + "e_setups") or "").splitlines(),
+           "emotionen": (s.get(P + "e_emotionen") or "").splitlines()}
+
+    def aendern(d):
+        d = dict(d)
+        d["einstellungen"] = J.einstellungen({"einstellungen": {**d["einstellungen"], **neu}})
+        return d
+    ok = _schreiben(h, aendern, "einstellungen")
+    for k in ("e_kapital", "e_gebuehr", "e_limit", "e_tag", "e_regeln", "e_setups", "e_emotionen"):
+        st.session_state.pop(P + k, None)
+    _melden("ok" if ok else "fehler", "Einstellungen gespeichert." if ok else "Speichern hat nicht geklappt.")
+
+
+# ------------------------------------------------------------------------------------------ Seite
+def _neu_laden():
+    st.session_state.pop(P + "daten", None)
+
+
+def seite(h):
+    s = st.session_state
+    st.markdown(CSS, unsafe_allow_html=True)
+    daten = _daten(h)
+    s.setdefault(P + "seite", "Dashboard")
+    with st.container(key=P + "nav"):
+        st.markdown("**📒 Trading-Journal**")
+        st.pills("Bereich", SEITEN, key=P + "seite", format_func=lambda x: f"{SYMBOL[x]} {x}",
+                 label_visibility="collapsed")
+    seite_ = s.get(P + "seite") or "Dashboard"
+    msg = s.pop(P + "msg", None)
+    if msg:
+        (st.success if msg[0] == "ok" else st.error)(msg[1])
+    if not h.get("speichern"):
+        st.warning("Dauerhafter Speicher ist nicht verbunden – Trades bleiben nur in dieser Sitzung.")
+    if seite_ == "Dashboard":
+        _dashboard(h, daten)
+    elif seite_ == "Trade hinzufügen":
+        _formular(h, daten)
+    elif seite_ == "Trading-Kalender":
+        trades = _filter(daten, mit_zeit=False)
+        _kalender(h, daten, trades)
+    elif seite_ == "Trade-Übersicht":
+        _uebersicht(h, daten)
+    else:
+        _einstellungen(h, daten)
+    c = st.columns([4, 1])
+    c[0].caption("Alle Werte aus deinen gespeicherten Trades · Netto = nach Gebühren · Handelstag nach "
+                 f"{'Eröffnung' if daten['einstellungen']['tag_nach'] == 'eroeffnung' else 'Schließung'} "
+                 "(Europe/Berlin) · keine Anlageberatung, keine Orders.")
+    c[1].button("🔄 Neu laden", key=P + "neu_laden", on_click=_neu_laden, width="stretch")
