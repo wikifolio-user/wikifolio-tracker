@@ -19,8 +19,10 @@ import ui_stil as UI
 
 P = "tj_"
 BERLIN = zoneinfo.ZoneInfo(J.ZEITZONE)
-SEITEN = ("Dashboard", "Trade hinzufügen", "Trading-Kalender", "Analysen", "Trade-Übersicht", "Einstellungen")
+SEITEN = ("Dashboard", "Trade hinzufügen", "Trading-Kalender", "Analysen", "Trading-Score", "Strategien & Setups",
+          "Journal", "Reports", "Trade-Übersicht", "Einstellungen")
 SYMBOL = {"Dashboard": "📊", "Trade hinzufügen": "➕", "Trading-Kalender": "📅", "Analysen": "📈",
+          "Trading-Score": "🏅", "Strategien & Setups": "🎯", "Journal": "📓", "Reports": "📑",
           "Trade-Übersicht": "📋", "Einstellungen": "⚙️"}
 ZEITRAEUME = ("Alle", "Dieses Jahr", "Dieser Monat", "Diese Woche", "Letzte 30 Tage", "Letzte 90 Tage", "Eigener")
 MONATE = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November",
@@ -274,7 +276,7 @@ def _perioden(daten):
     _raster(karten, "vier")
 
 
-def _kennzahlen_karten(k, e):
+def _kennzahlen_karten(k, e, zusatz=()):
     wr = k["winrate"]
     balken = (f'<div class="tj-balken"><div style="width:{wr or 0:.0f}%"></div></div>' if wr is not None else "")
     gg, gv = k["groesster_gewinn"], k["groesster_verlust"]
@@ -309,6 +311,7 @@ def _kennzahlen_karten(k, e):
         _karte("Ø Ergebnis je Trade", _eur(k["avg_trade"]), "Erwartungswert (netto)", _farbe(k["avg_trade"])),
         _karte("Regelkonformität", _de(k["regelquote"], 0, e=" %"), "Anteil Trades mit eingehaltenen Regeln",
                GRUEN if (k["regelquote"] or 0) >= 80 else ROT if k["regelquote"] is not None else GRAU),
+        *zusatz,
     ]
     _raster(karten)
 
@@ -348,7 +351,7 @@ def _dashboard(h, daten):
     _perioden(daten)
     trades = _filter(daten)
     k = J.kennzahlen(trades, e["kapital"], e["tag_nach"])
-    _kennzahlen_karten(k, e)
+    _kennzahlen_karten(k, e, [_score_karte(J.trading_score(trades, e, daten["trades"]))])
     st.markdown("#### 📅 Trading-Kalender")
     _kalender(h, daten, trades, nur_monat=True)
     _charts(trades, e, "dash")
@@ -367,6 +370,19 @@ def _periode_name(art, von, bis):
         return f"KW {a.isocalendar()[1]} · {a.strftime('%d.%m.')}–{b.strftime('%d.%m.%Y')}"
     if art == "monat":
         return f"{MONATE[a.month - 1]} {a.year}"
+    return str(a.year)
+
+
+def _periode_kurz(art, von):
+    """Kurze Achsenbeschriftung: 14.12.26 / KW 51/26 / Dez 26 / 2026."""
+    a = datetime.date.fromisoformat(von)
+    if art == "tag":
+        return a.strftime("%d.%m.%y")
+    if art == "woche":
+        j, w, _ = a.isocalendar()
+        return f"KW {w}/{j % 100:02d}"
+    if art == "monat":
+        return f"{MONATE[a.month - 1][:3]} {a.year % 100:02d}"
     return str(a.year)
 
 
@@ -669,6 +685,369 @@ def _analysen(daten):
         _entwicklung(trades, e)
 
 
+# ------------------------------------------------------------------------------------------ Trading-Score
+def _score_farbe(x):
+    return GRAU if x is None else GRUEN if x >= 65 else "#D97706" if x >= 50 else ROT
+
+
+def _score_karte(sc):
+    return _karte("Trading-Score", f"{sc['score']} / 100" if sc["score"] is not None else "–",
+                  f"{sc['note']} · Qualität & Disziplin der Ausführung", _score_farbe(sc["score"]))
+
+
+def _score_seite(daten):
+    if not daten["trades"]:
+        _leer_hinweis()
+        return
+    e = daten["einstellungen"]
+    trades = _filter(daten)
+    sc = J.trading_score(trades, e, daten["trades"])
+    if sc["score"] is None:
+        st.info("Im gewählten Zeitraum/Filter gibt es keine Trades mit Ergebnis – kein Score.")
+        return
+    sp = st.columns([1, 1.4]) if not UI.ist_smartphone() else [st.container(), st.container()]
+    fig = go.Figure(go.Indicator(
+        mode="gauge+number", value=sc["score"], number=dict(suffix=" / 100", font=dict(size=34)),
+        title=dict(text=f"Trading-Score · {sc['note']}", font=dict(size=16)),
+        gauge=dict(axis=dict(range=[0, 100], tickvals=[0, 50, 65, 80, 100]),
+                   bar=dict(color=_score_farbe(sc["score"]), thickness=0.3),
+                   steps=[dict(range=[0, 50], color="#FEE2E2"), dict(range=[50, 65], color="#FEF3C7"),
+                          dict(range=[65, 80], color="#DCFCE7"), dict(range=[80, 100], color="#BBF7D0")])))
+    fig.update_layout(paper_bgcolor="#FFFFFF", font=dict(color="#334155"), height=290,
+                      margin=dict(l=25, r=25, t=60, b=10))
+    sp[0].plotly_chart(fig, width="stretch", key=P + "sc_gauge")
+    fs = sc["faktoren"]
+    namen = [x["name"] for x in fs][::-1]
+    werte = [x["wert"] if x["wert"] is not None else 0 for x in fs][::-1]
+    fig = go.Figure(go.Bar(y=namen, x=werte, orientation="h",
+                           marker_color=[_score_farbe(x["wert"]) if x["wert"] is not None else "#E2E8F0"
+                                         for x in fs][::-1],
+                           text=[f"{x['wert']:.0f}" if x["wert"] is not None else "keine Daten" for x in fs][::-1],
+                           textposition="auto", hovertext=[x["basis"] for x in fs][::-1], hoverinfo="text"))
+    fig.update_layout(title="Faktoren (je 0–100 Punkte)")
+    _hell(fig, 320)
+    fig.update_xaxes(range=[0, 100], tickformat="", ticksuffix="")
+    fig.update_yaxes(ticksuffix="", type="category", tickmode="array", tickvals=namen, ticktext=namen)
+    sp[1].plotly_chart(fig, width="stretch", key=P + "sc_faktoren")
+    st.caption(f"Grundlage: {_n(sc['anzahl'], 'Trade', 'Trades')} im gewählten Zeitraum/Filter. Der Score bewertet "
+               "vor allem Qualität und Disziplin – Profit Factor und Konstanz sind nur zwei von acht Faktoren.")
+    schwach = sorted([x for x in fs if x["wert"] is not None and x["gewicht"] > 0], key=lambda x: x["wert"])[:2]
+    if schwach and schwach[0]["wert"] < 80:
+        st.markdown("##### 🔧 Größtes Verbesserungspotenzial")
+        _raster([_karte(x["name"], f"{x['wert']:.0f} Punkte", x["tipp"], _score_farbe(x["wert"])) for x in schwach])
+    gesamt = sum(x["gewicht"] for x in fs if x["wert"] is not None) or 1
+    df = pd.DataFrame([{"Faktor": x["name"], "Punkte": "–" if x["wert"] is None else f"{x['wert']:.0f}",
+                        "Gewicht": "zählt nicht (keine Daten)" if x["wert"] is None else
+                        f"{x['gewicht'] / gesamt * 100:.0f} %", "Grundlage": x["basis"]} for x in fs])
+    st.dataframe(df, hide_index=True, width="stretch")
+    with st.expander("ℹ️ So wird der Score berechnet"):
+        st.markdown(
+            "- **Regelkonformität:** Anteil Trades mit eingehaltener Regel-Checkliste.\n"
+            "- **Risikomanagement:** Mittel aus Stop gesetzt, Risiko ≤ Limit je Trade (Einstellungen) und "
+            "Verlust nicht größer als das geplante Risiko (+10 % Toleranz für Slippage).\n"
+            "- **Konstanz:** Anteil Gewinntage – 30 % = 0 Punkte, 70 % = 100 Punkte (ab 3 Handelstagen).\n"
+            "- **Profit Factor / CRV:** 0,5 = 0 · 1 = 40 · 2 = 80 · ab 3 = 100 Punkte.\n"
+            "- **Disziplin:** Einstiege ohne negative Emotion (Liste in den Einstellungen) und Tage innerhalb der "
+            "max. Trade-Anzahl.\n"
+            "- **Qualität der Setups:** Trades mit definiertem Setup und Trades in Setups mit positivem "
+            "Erwartungswert (Setups ab 5 Trades, über alle Trades).\n"
+            "- **Tageslimit:** Anteil Handelstage, an denen der Verlust das Tageslimit nicht überschritten hat.\n\n"
+            "Gewichte änderst du in den Einstellungen. Faktoren ohne Daten zählen nicht.")
+    st.markdown("#### 📈 Entwicklung des Scores")
+    s = st.session_state
+    s.setdefault(P + "sc_art", "Woche")
+    st.segmented_control("Je", ["Tag", "Woche", "Monat"], key=P + "sc_art", label_visibility="collapsed")
+    art = ARTEN[s.get(P + "sc_art") or "Woche"]
+    verlauf = J.score_verlauf(trades, e, art, daten["trades"])
+    if len(verlauf) < 2:
+        st.info("Für einen Verlauf braucht es Trades in mindestens zwei Perioden.")
+        return
+    x = [_periode_kurz(art, w["von"]) for w in verlauf]
+    fig = go.Figure()
+    fig.add_scatter(x=x, y=[w["score"] for w in verlauf], mode="lines+markers", name="Score",
+                    line=dict(color="#7C3AED", width=2.5),
+                    marker=dict(size=9, color=[_score_farbe(w["score"]) for w in verlauf]),
+                    customdata=[[w["anzahl"], _eur(w["netto"])] for w in verlauf],
+                    hovertemplate="%{x}<br>Score %{y}<br>%{customdata[0]} Trades · %{customdata[1]}<extra></extra>")
+    fig.add_hrect(y0=65, y1=100, fillcolor="#22C55E", opacity=0.06, line_width=0)
+    fig.add_hrect(y0=0, y1=50, fillcolor="#EF4444", opacity=0.05, line_width=0)
+    fig.update_layout(title=f"Trading-Score je {s.get(P + 'sc_art')}")
+    _hell(fig, 320)
+    fig.update_xaxes(tickformat="", type="category")
+    fig.update_yaxes(range=[0, 100], ticksuffix="")
+    st.plotly_chart(fig, width="stretch", key=P + "sc_verlauf")
+    namen = {k: n for k, n, _g in J.SCORE_FAKTOREN}
+    df = pd.DataFrame([{"Zeitraum": xx, "Score": w["score"], "Trades": w["anzahl"], "Net P&L": _eur(w["netto"]),
+                        **{namen[k]: ("–" if v is None else f"{v:.0f}") for k, v in w["faktoren"].items()}}
+                       for xx, w in zip([_periode_name(art, w["von"], w["bis"]) for w in verlauf], verlauf)][::-1])
+    st.dataframe(df, hide_index=True, width="stretch")
+
+
+# ------------------------------------------------------------------------------------------ Strategien & Setups
+def _setup_neu(h):
+    s = st.session_state
+    name = (s.get(P + "st_neu") or "").strip()
+    fehler = {}
+
+    def aendern(d):
+        d2, f = J.setup_speichern(d, name)
+        fehler["f"] = f
+        return None if f else d2
+    ok = _schreiben(h, aendern, "setup neu")
+    if fehler.get("f"):
+        _melden("fehler", fehler["f"])
+    else:
+        _melden("ok" if ok else "fehler", f"Setup „{name}“ angelegt." if ok else "Speichern hat nicht geklappt.")
+        s[P + "st_wahl"] = name
+    s[P + "st_neu"] = ""
+
+
+def _setup_info_speichern(h, name):
+    s = st.session_state
+    info = {f: s.get(f"{P}st_{f}_{name}", "") for f in J.SETUP_FELDER}
+    info["aktiv"] = bool(s.get(f"{P}st_aktiv_{name}", True))
+    ok = _schreiben(h, lambda d: J.setup_speichern(d, name, info)[0], "setup info")
+    _melden("ok" if ok else "fehler", f"Setup „{name}“ gespeichert." if ok else "Speichern hat nicht geklappt.")
+
+
+def _setup_entfernen(h, name):
+    ok = _schreiben(h, lambda d: J.setup_entfernen(d, name), "setup entfernt")
+    st.session_state.pop(P + "st_wahl", None)
+    _melden("ok" if ok else "fehler", f"Setup „{name}“ entfernt – die Trades behalten den Namen."
+            if ok else "Entfernen hat nicht geklappt.")
+
+
+def _setups_seite(h, daten):
+    s = st.session_state
+    e = daten["einstellungen"]
+    uebersicht = J.setup_uebersicht(daten)
+    c = st.columns([3, 1])
+    c[0].text_input("Neues Setup", key=P + "st_neu", placeholder="z. B. Opening Range Breakout",
+                    label_visibility="collapsed")
+    c[1].button("➕ Setup anlegen", key=P + "st_neu_btn", on_click=_setup_neu, args=(h,), width="stretch")
+    if not uebersicht:
+        st.markdown('<div class="tj-leer"><b>Noch keine Setups.</b><br>Lege oben deine Strategien/Setups an oder '
+                    'trage bei deinen Trades ein Setup ein – hier siehst du dann, welche am besten funktionieren.'
+                    '</div>', unsafe_allow_html=True)
+        return
+    mit = [w for w in uebersicht if w["anzahl"]]
+    if mit:
+        x = [w["name"] for w in mit]
+        fig = go.Figure(go.Bar(x=x, y=[w["netto"] for w in mit],
+                               marker_color=[GRUEN if w["netto"] > 0 else ROT if w["netto"] < 0 else "#CBD5E1"
+                                             for w in mit],
+                               customdata=[[w["anzahl"], _de(w["winrate"], 1, e=" %"), _de(w["profit_factor"], 2),
+                                            w["score"] if w["score"] is not None else "–"] for w in mit],
+                               hovertemplate="%{x}<br>%{y:,.2f} €<br>%{customdata[0]} Trades · Gewinnquote "
+                                             "%{customdata[1]}<br>PF %{customdata[2]} · Score %{customdata[3]}"
+                                             "<extra></extra>"))
+        fig.update_layout(title="Net P&L je Setup")
+        _hell(fig, 300)
+        fig.update_xaxes(tickformat="", type="category")
+        st.plotly_chart(fig, width="stretch", key=P + "st_chart")
+    df = pd.DataFrame([{"Setup": w["name"] + ("" if w["info"]["aktiv"] else " (pausiert)"),
+                        "Trades": w["anzahl"], "Net P&L": _eur(w["netto"]) if w["anzahl"] else "–",
+                        "Gewinnquote": _de(w["winrate"], 1, e=" %"), "Profit Factor": _de(w["profit_factor"], 2),
+                        "Ø Trade": _eur(w["avg_trade"]), "Ø R": _de(w["avg_r"], 2, True),
+                        "Score": "–" if w["score"] is None else str(w["score"]),
+                        "Letzter Trade": _datum_de(w["letzter"])[4:] if w["letzter"] else "–",
+                        "In Liste": "ja" if w["definiert"] else "nein"} for w in uebersicht])
+    st.dataframe(df, hide_index=True, width="stretch")
+    namen = [w["name"] for w in uebersicht]
+    if s.get(P + "st_wahl") not in namen:
+        s[P + "st_wahl"] = namen[0]
+    st.selectbox("Setup ansehen und beschreiben", namen, key=P + "st_wahl")
+    w = next(x for x in uebersicht if x["name"] == s[P + "st_wahl"])
+    name = w["name"]
+    info = w["info"]
+    if w["anzahl"]:
+        _raster([_karte("Net P&L", _eur(w["netto"]), _n(w["anzahl"], "Trade", "Trades"), _farbe(w["netto"])),
+                 _karte("Gewinnquote", _de(w["winrate"], 1, e=" %"), f"{w['gewinner']} G · {w['verlierer']} V"),
+                 _karte("Profit Factor", _de(w["profit_factor"], 2)),
+                 _karte("Ø R / Ø Trade", f"{_de(w['avg_r'], 2, True)}", _eur(w["avg_trade"])),
+                 _karte("Trading-Score", "–" if w["score"] is None else f"{w['score']} / 100",
+                        J.score_note(w["score"]), _score_farbe(w["score"]))])
+    with st.container(border=True):
+        st.markdown(f"**📝 Beschreibung: {name}**")
+        labels = {"beschreibung": "Idee / Beschreibung", "einstieg": "Einstiegskriterien",
+                  "ausstieg": "Ausstieg & Trade-Management", "maerkte": "Märkte / Instrumente",
+                  "zeitrahmen": "Zeitrahmen / Session"}
+        for f in ("beschreibung", "einstieg", "ausstieg"):
+            st.text_area(labels[f], value=info[f], key=f"{P}st_{f}_{name}", height=90)
+        c = st.columns(2)
+        for spalte, f in zip(c, ("maerkte", "zeitrahmen")):
+            spalte.text_input(labels[f], value=info[f], key=f"{P}st_{f}_{name}")
+        st.toggle("Aktiv (pausierte Setups bleiben in der Statistik)", value=info["aktiv"], key=f"{P}st_aktiv_{name}")
+        c = st.columns([2, 1])
+        c[0].button("💾 Setup speichern", key=P + "st_speichern", type="primary", width="stretch",
+                    on_click=_setup_info_speichern, args=(h, name))
+        with c[1].popover("🗑️ Entfernen", width="stretch"):
+            st.caption("Entfernt das Setup aus deiner Liste und die Beschreibung. Deine Trades bleiben unverändert.")
+            st.button("Ja, entfernen", key=P + "st_entfernen", on_click=_setup_entfernen, args=(h, name))
+    ts = [t for t in daten["trades"] if (t.get("setup") or "") == name]
+    if len(ts) >= 2:
+        reihe = J.entwicklung(ts, e["kapital"], e["tag_nach"])
+        fig = go.Figure(go.Scatter(x=[r["nr"] for r in reihe], y=[r["kumuliert"] for r in reihe], mode="lines",
+                                   line=dict(color="#7C3AED", width=2.5), fill="tozeroy",
+                                   fillcolor="rgba(124,58,237,.12)",
+                                   customdata=[_datum_de(r["tag"]) for r in reihe],
+                                   hovertemplate="Trade %{x} · %{customdata}<br>%{y:,.2f} €<extra></extra>"))
+        fig.update_layout(title=f"Equity-Kurve {name}")
+        _hell(fig, 260)
+        fig.update_xaxes(tickformat="", title_text="Trade Nr.")
+        st.plotly_chart(fig, width="stretch", key=P + "st_eq")
+    if ts:
+        st.markdown(f"##### Letzte Trades mit {name}")
+        for t in J.sortiert(ts)[::-1][:10]:
+            _trade_detail(h, daten, t, "setup")
+
+
+# ------------------------------------------------------------------------------------------ Journal
+STIMMUNG = {1: "😣 1", 2: "🙁 2", 3: "😐 3", 4: "🙂 4", 5: "😄 5"}
+
+
+def _journal_kurz(daten, tag):
+    j = (daten.get("journal") or {}).get(tag)
+    c = st.columns([3, 1])
+    if j:
+        with c[0].expander("📓 Journal-Eintrag des Tages", expanded=False):
+            _journal_anzeige(j)
+    c[1].button("📓 Journal" if not j else "✏️ Journal", key=P + "tag_journal", on_click=_gehe,
+                args=("Journal",), kwargs={"jn_tag": datetime.date.fromisoformat(tag)}, width="stretch")
+
+
+def _journal_anzeige(j):
+    kopf = []
+    if j.get("stimmung"):
+        kopf.append(f"Stimmung {STIMMUNG[j['stimmung']]}")
+    if j.get("fokus"):
+        kopf.append(f"Fokus {j['fokus']}/5")
+    if j.get("tags"):
+        kopf.append(" ".join("#" + x for x in j["tags"]))
+    if kopf:
+        st.caption(" · ".join(kopf))
+    for f in J.JOURNAL_FELDER:
+        if j.get(f):
+            st.markdown(f"**{J.JOURNAL_NAMEN[f]}**")
+            st.text(j[f])
+
+
+def _journal_speichern(h, tag, leeren=False):
+    s = st.session_state
+    roh = {} if leeren else {f: s.get(f"{P}jn_{f}_{tag}") for f in J.JOURNAL_FELDER + ("stimmung", "fokus", "tags")}
+    ok = _schreiben(h, lambda d: J.journal_speichern(d, tag, roh)[0], "journal")
+    if leeren:
+        for f in J.JOURNAL_FELDER + ("stimmung", "fokus", "tags"):
+            s.pop(f"{P}jn_{f}_{tag}", None)
+    _melden("ok" if ok else "fehler", ("Journal-Eintrag gelöscht." if leeren else "Journal-Eintrag gespeichert.")
+            if ok else "Speichern hat nicht geklappt.")
+
+
+def _journal_seite(h, daten):
+    s = st.session_state
+    e = daten["einstellungen"]
+    s.setdefault(P + "jn_tag", _heute())
+    d = st.date_input("Tag", key=P + "jn_tag", format="DD.MM.YYYY")
+    tag = d.isoformat()
+    j = (daten.get("journal") or {}).get(tag) or {}
+    w = J.tage(daten["trades"], e["kapital"], e["tag_nach"]).get(tag)
+    if w:
+        _raster([_karte("Tages-G/V (netto)", _eur(w["netto"]), _n(w["anzahl"], "Trade", "Trades"),
+                        _farbe(w["netto"])),
+                 _karte("Gewinnquote", _de(w["winrate"], 0, e=" %"), f"{w['gewinner']} G · {w['verlierer']} V"),
+                 _karte("Regelverstöße", str(w["regel_verstoesse"]), "", ROT if w["regel_verstoesse"] else GRUEN)])
+    else:
+        st.caption(f"{_datum_de(tag)}: keine Trades – ein Eintrag (z. B. Vorbereitung oder Pause-Tag) geht trotzdem.")
+    with st.container(border=True):
+        c = st.columns(2)
+        c[0].select_slider("Stimmung", options=[None, 1, 2, 3, 4, 5], value=j.get("stimmung"),
+                           format_func=lambda x: "–" if x is None else STIMMUNG[x], key=f"{P}jn_stimmung_{tag}")
+        c[1].select_slider("Fokus / Konzentration", options=[None, 1, 2, 3, 4, 5], value=j.get("fokus"),
+                           format_func=lambda x: "–" if x is None else f"{x}/5", key=f"{P}jn_fokus_{tag}")
+        for f in J.JOURNAL_FELDER:
+            st.text_area(J.JOURNAL_NAMEN[f], value=j.get(f, ""), key=f"{P}jn_{f}_{tag}", height=90)
+        st.text_input("Schlagworte (mit Komma getrennt)", value=", ".join(j.get("tags") or []),
+                      key=f"{P}jn_tags_{tag}", placeholder="z. B. geduldig, News-Tag, Overtrading")
+        c = st.columns([2, 1])
+        c[0].button("💾 Eintrag speichern", key=P + "jn_speichern", type="primary", width="stretch",
+                    on_click=_journal_speichern, args=(h, tag))
+        if j:
+            with c[1].popover("🗑️ Löschen", width="stretch"):
+                st.button("Ja, Eintrag löschen", key=P + "jn_loeschen", on_click=_journal_speichern,
+                          args=(h, tag, True))
+    st.markdown("#### 📚 Alle Einträge")
+    suche = st.text_input("Suche im Journal", key=P + "jn_suche", placeholder="Wort oder Schlagwort")
+    liste = J.journal_liste(daten, suche)
+    if not liste:
+        st.caption("Noch keine Einträge." if not suche else "Keine Treffer.")
+    td = J.tage(daten["trades"], e["kapital"], e["tag_nach"])
+    for t, je in liste[:60]:
+        w = td.get(t)
+        titel = f"{_datum_de(t)}" + (f" · {_eur(w['netto'])}" if w else " · kein Trade")
+        if je.get("stimmung"):
+            titel += f" · {STIMMUNG[je['stimmung']]}"
+        with st.expander(titel):
+            _journal_anzeige(je)
+            st.button("✏️ Bearbeiten", key=f"{P}jn_bearb_{t}", on_click=_gehe, args=("Journal",),
+                      kwargs={"jn_tag": datetime.date.fromisoformat(t)})
+
+
+# ------------------------------------------------------------------------------------------ Reports
+def _reports_seite(daten):
+    if not daten["trades"]:
+        _leer_hinweis()
+        return
+    e = daten["einstellungen"]
+    trades = _filter(daten)
+    if not trades:
+        st.info("Im gewählten Zeitraum/Filter gibt es keine Trades.")
+        return
+    tage_ = sorted(J.handelstag(t, e["tag_nach"]) for t in trades if J.handelstag(t, e["tag_nach"]))
+    st.markdown(f"#### 📑 Report {_datum_de(tage_[0])[4:]} – {_datum_de(tage_[-1])[4:]}")
+    st.caption("Zeitraum und Filter oben ändern den Report. Alle Werte netto nach Gebühren.")
+    k = J.kennzahlen(trades, e["kapital"], e["tag_nach"])
+    sc = J.trading_score(trades, e, daten["trades"])
+    _kennzahlen_karten(k, e, [_score_karte(sc)])
+    erk = J.erkenntnisse(trades, e)
+    sp = st.columns(2) if not UI.ist_smartphone() else [st.container(), st.container()]
+    with sp[0].container(border=True):
+        st.markdown("**💪 Stärken**")
+        for x in erk["staerken"] or ["Noch zu wenig Trades je Gruppe (ab 3) für eine Aussage."]:
+            st.markdown(f"- {_e(x)}")
+    with sp[1].container(border=True):
+        st.markdown("**⚠️ Schwächen**")
+        for x in erk["schwaechen"] or ["Keine auffälligen Schwächen gefunden."]:
+            st.markdown(f"- {_e(x)}")
+    tab = J.statistik_tabellen(trades, e, daten["trades"])
+    sp = st.columns(2) if not UI.ist_smartphone() else [st.container(), st.container()]
+    for spalte, blatt in ((sp[0], "Setups"), (sp[1], "Instrumente")):
+        with spalte:
+            st.markdown(f"##### {blatt}")
+            df = pd.DataFrame([{z_name: z[z_name] for z_name in list(z)[:1]} |
+                               {"Trades": z["Trades"], "Net P&L": _eur(z["Net P&L €"]),
+                                "Gewinnquote": _de(z["Gewinnquote %"], 1, e=" %"),
+                                "Profit Factor": z["Profit Factor"] if isinstance(z["Profit Factor"], str)
+                                else _de(z["Profit Factor"], 2)} for z in tab[blatt]])
+            st.dataframe(df, hide_index=True, width="stretch")
+    st.markdown("##### ⬇️ Statistiken exportieren")
+    stempel = f"{tage_[0].replace('-', '')}_{tage_[-1].replace('-', '')}"
+    c = st.columns(2)
+    try:
+        puffer = io.BytesIO()
+        with pd.ExcelWriter(puffer) as xl:
+            for blatt, zeilen in tab.items():
+                pd.DataFrame(zeilen or [{"Hinweis": "keine Daten"}]).to_excel(xl, sheet_name=blatt[:31], index=False)
+        c[0].download_button("📊 Excel (alle Statistiken)", puffer.getvalue(), f"trading_report_{stempel}.xlsx",
+                             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                             width="stretch", key=P + "rep_xlsx")
+    except Exception as ex:                                   # z. B. openpyxl fehlt
+        c[0].caption(f"Excel-Export nicht möglich: {ex}")
+    blatt = c[1].selectbox("CSV-Tabelle", list(tab), key=P + "rep_blatt", label_visibility="collapsed")
+    csv = pd.DataFrame(tab[blatt]).to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
+    c[1].download_button(f"📄 CSV: {blatt}", csv, f"trading_report_{blatt.lower()}_{stempel}.csv", "text/csv",
+                         width="stretch", key=P + "rep_csv")
+
+
 # ------------------------------------------------------------------------------------------ Kalender
 def _gehe(seite, **werte):
     s = st.session_state
@@ -849,6 +1228,7 @@ def _tag_ansicht(h, daten, trades, tag, td, schliessen=False):
     if not w:
         st.markdown('<div class="tj-leer">An diesem Tag wurde nicht gehandelt.</div>', unsafe_allow_html=True)
         st.button("➕ Trade für diesen Tag eintragen", key=P + "tag_neu", on_click=_neuer_trade_am, args=(tag,))
+        _journal_kurz(daten, tag)
         return
     ts = [t for t in trades if J.handelstag(t, e["tag_nach"]) == tag]
     k = J.kennzahlen(ts, e["kapital"], e["tag_nach"])
@@ -862,6 +1242,7 @@ def _tag_ansicht(h, daten, trades, tag, td, schliessen=False):
                     ROT if w["regel_verstoesse"] else GRUEN)])
     for t in J.sortiert(ts):
         _trade_detail(h, daten, t, "tag")
+    _journal_kurz(daten, tag)
 
 
 # ------------------------------------------------------------------------------------------ Trade-Details
@@ -869,7 +1250,10 @@ def _trade_detail(h, daten, t, ort):
     e = daten["einstellungen"]
     d = J.abgeleitet(t, e["kapital"])
     pfeil = "🟢" if (d["netto"] or 0) > 0 else "🔴" if (d["netto"] or 0) < 0 else "⚪"
-    titel = (f"{pfeil} {d.get('zeit') or '--:--'} · {d['instrument']} · {d['richtung'].capitalize()} · "
+    wann = d.get('zeit') or '--:--'
+    if ort != "tag":
+        wann = f"{_datum_de(d.get('datum'))[4:10]} {wann}"
+    titel = (f"{pfeil} {wann} · {d['instrument']} · {d['richtung'].capitalize()} · "
              f"{_eur(d['netto'])}" + (f" · {_de(d['r'], 2, True)} R" if d["r"] is not None else "")
              + (f" · {d['setup']}" if d.get("setup") else ""))
     with st.expander(titel):
@@ -1305,8 +1689,7 @@ def _import_uebernehmen(h, neue):
     zaehler = {}
 
     def aendern(d):
-        vorhanden = {J.fingerabdruck(t) for t in d["trades"]}
-        frisch = [t for t in neue if J.fingerabdruck(t) not in vorhanden]
+        frisch = J.ohne_doppelte(d, neue)
         zaehler["n"] = len(frisch)
         return J.uebernehmen(d, frisch) if frisch else None
     ok = _schreiben(h, aendern, f"import {len(neue)}")
@@ -1365,13 +1748,28 @@ def _einstellungen(h, daten):
         tag = c[1].radio("Trade zählt zum Tag der …", ["Eröffnung", "Schließung"], key=P + "e_tag",
                          index=0 if e["tag_nach"] == "eroeffnung" else 1, horizontal=True,
                          help="Zeitzone Europe/Berlin. Bei Daytrades ist beides derselbe Tag.")
-        regeln = st.text_area("Trading-Regeln (eine je Zeile) – im Formular als Checkliste", key=P + "e_regeln",
-                              value="\n".join(e["regeln"]), height=130)
         c = st.columns(2)
-        setups = c[0].text_area("Setups / Strategien (eine je Zeile)", key=P + "e_setups",
-                                value="\n".join(e["setups"]), height=110)
-        emos = c[1].text_area("Emotionen zur Auswahl (eine je Zeile)", key=P + "e_emotionen",
-                              value="\n".join(e["emotionen"]), height=110)
+        c[0].number_input("Max. Risiko je Trade (% vom Kapital)", key=P + "e_maxrisiko", value=e["max_risiko_pct"],
+                          min_value=0.0, max_value=100.0, step=0.25, format="%.2f",
+                          help="Für den Trading-Score (Risikomanagement). Braucht das Kapital. 0 = nicht prüfen.")
+        c[1].number_input("Max. Trades je Tag", key=P + "e_maxtrades", value=int(e["max_trades_tag"]), min_value=0,
+                          step=1, help="Overtrading-Grenze für den Trading-Score (Disziplin). 0 = keine.")
+        st.text_area("Trading-Regeln (eine je Zeile) – im Formular als Checkliste", key=P + "e_regeln",
+                     value="\n".join(e["regeln"]), height=130)
+        c = st.columns(3)
+        c[0].text_area("Setups / Strategien (eine je Zeile)", key=P + "e_setups", value="\n".join(e["setups"]),
+                       height=150)
+        c[1].text_area("Emotionen zur Auswahl (eine je Zeile)", key=P + "e_emotionen",
+                       value="\n".join(e["emotionen"]), height=150)
+        c[2].text_area("Davon negativ (Score: Disziplin)", key=P + "e_negemo",
+                       value="\n".join(e["negative_emotionen"]), height=150)
+        with st.expander("🏅 Gewichtung des Trading-Scores"):
+            st.caption("Wie stark jeder Faktor in den Score eingeht (0 = gar nicht). Die Gewichte werden auf 100 % "
+                       "umgerechnet; Faktoren ohne Daten zählen nicht.")
+            c = st.columns(4)
+            for i, (k, name, _g) in enumerate(J.SCORE_FAKTOREN):
+                c[i % 4].number_input(name, key=P + "e_gw_" + k, value=float(e["score_gewichte"][k]), min_value=0.0,
+                                      max_value=100.0, step=5.0, format="%.0f")
         st.button("💾 Einstellungen speichern", key=P + "e_btn", type="primary", width="stretch",
                   on_click=_einstellungen_speichern, args=(h,))
     st.caption(f"Zeitzone: {J.ZEITZONE}. Gespeichert: {len(daten['trades'])} Trades"
@@ -1384,14 +1782,19 @@ def _einstellungen_speichern(h):
            "tageslimit": s.get(P + "e_limit") or 0.0,
            "tag_nach": "schliessung" if s.get(P + "e_tag") == "Schließung" else "eroeffnung",
            "regeln": (s.get(P + "e_regeln") or "").splitlines(), "setups": (s.get(P + "e_setups") or "").splitlines(),
-           "emotionen": (s.get(P + "e_emotionen") or "").splitlines()}
+           "emotionen": (s.get(P + "e_emotionen") or "").splitlines(),
+           "negative_emotionen": (s.get(P + "e_negemo") or "").splitlines(),
+           "max_risiko_pct": s.get(P + "e_maxrisiko") or 0.0, "max_trades_tag": s.get(P + "e_maxtrades") or 0}
+    alt = st.session_state.get(P + "daten", {}).get("einstellungen", {}).get("score_gewichte", {})
+    neu["score_gewichte"] = {k: s.get(P + "e_gw_" + k, alt.get(k, g)) for k, _n, g in J.SCORE_FAKTOREN}
 
     def aendern(d):
         d = dict(d)
         d["einstellungen"] = J.einstellungen({"einstellungen": {**d["einstellungen"], **neu}})
         return d
     ok = _schreiben(h, aendern, "einstellungen")
-    for k in ("e_kapital", "e_gebuehr", "e_limit", "e_tag", "e_regeln", "e_setups", "e_emotionen"):
+    for k in ("e_kapital", "e_gebuehr", "e_limit", "e_tag", "e_regeln", "e_setups", "e_emotionen", "e_negemo",
+              "e_maxrisiko", "e_maxtrades", *("e_gw_" + x for x, _n, _g in J.SCORE_FAKTOREN)):
         st.session_state.pop(P + k, None)
     _melden("ok" if ok else "fehler", "Einstellungen gespeichert." if ok else "Speichern hat nicht geklappt.")
 
@@ -1425,6 +1828,14 @@ def seite(h):
         _kalender(h, daten, trades)
     elif seite_ == "Analysen":
         _analysen(daten)
+    elif seite_ == "Trading-Score":
+        _score_seite(daten)
+    elif seite_ == "Strategien & Setups":
+        _setups_seite(h, daten)
+    elif seite_ == "Journal":
+        _journal_seite(h, daten)
+    elif seite_ == "Reports":
+        _reports_seite(daten)
     elif seite_ == "Trade-Übersicht":
         _uebersicht(h, daten)
     else:
