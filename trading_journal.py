@@ -17,6 +17,7 @@ Rechenregeln (nachvollziehbar, in der Oberflaeche erklaert):
   Drawdown     groesster Rueckgang der Netto-Kapitalkurve (Kapital + kumulierter Netto-G/V) vom letzten Hoch
   Handelstag   Eroeffnungsdatum (Einstellung: oder Schliessungsdatum), Zeiten in Europe/Berlin
 """
+import calendar
 import csv
 import datetime
 import hashlib
@@ -519,6 +520,199 @@ def tagesreihe(trades, kapital=0.0, tag_nach="eroeffnung"):
     for tag in sorted(td):
         kum += td[tag]["netto"]
         aus.append((tag, td[tag]["netto"], round(kum, 2)))
+    return aus
+
+
+# ------------------------------------------------------------------------------------------ Analysen (Etappe 2)
+PERIODEN = ("tag", "woche", "monat", "jahr")
+WOCHENTAG_NAMEN = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
+AUFSCHLUESSELUNG = {"instrument": "Instrument", "setup": "Setup", "session": "Session", "wochentag": "Wochentag",
+                    "stunde": "Uhrzeit (Einstieg)", "richtung": "Long / Short", "markt": "Markt",
+                    "emotion_einstieg": "Emotion beim Einstieg", "regeln": "Regelkonformität"}
+
+
+def _als_datum(x):
+    return datetime.date.fromisoformat(x) if isinstance(x, str) else x
+
+
+def periode_grenzen(art, bezug):
+    """Periode (tag/woche/monat/jahr), in der der Bezugstag liegt -> (von, bis) als date. Woche = Mo-So."""
+    d = _als_datum(bezug)
+    if art == "tag":
+        return d, d
+    if art == "woche":
+        a = d - datetime.timedelta(days=d.weekday())
+        return a, a + datetime.timedelta(days=6)
+    if art == "monat":
+        a = d.replace(day=1)
+        n = (a.replace(year=a.year + 1, month=1) if a.month == 12 else a.replace(month=a.month + 1))
+        return a, n - datetime.timedelta(days=1)
+    if art == "jahr":
+        return d.replace(month=1, day=1), d.replace(month=12, day=31)
+    raise ValueError(art)
+
+
+def periode_verschieben(art, bezug, schritte):
+    """Bezugstag um n Perioden verschieben (Monatsende wird auf den letzten gueltigen Tag gekuerzt)."""
+    d = _als_datum(bezug)
+    if art == "tag":
+        return d + datetime.timedelta(days=schritte)
+    if art == "woche":
+        return d + datetime.timedelta(weeks=schritte)
+    if art == "monat":
+        m = d.year * 12 + d.month - 1 + schritte
+        j, m = divmod(m, 12)
+        return datetime.date(j, m + 1, min(d.day, calendar.monthrange(j, m + 1)[1]))
+    if art == "jahr":
+        j = d.year + schritte
+        return datetime.date(j, d.month, min(d.day, calendar.monthrange(j, d.month)[1]))
+    raise ValueError(art)
+
+
+def periode_schluessel(art, tag):
+    """Gruppier-Schluessel einer Periode: 2026-03-14 / 2026-W11 / 2026-03 / 2026."""
+    d = _als_datum(tag)
+    if art == "tag":
+        return d.isoformat()
+    if art == "woche":
+        j, w, _ = d.isocalendar()
+        return f"{j}-W{w:02d}"
+    if art == "monat":
+        return f"{d.year}-{d.month:02d}"
+    return str(d.year)
+
+
+def _delta(a, b):
+    if a is None or b is None or a == float("inf") or b == float("inf"):
+        return None
+    return round(a - b, 2)
+
+
+def periodenvergleich(trades, art, bezug, kapital=0.0, tag_nach="eroeffnung"):
+    """Kennzahlen der Periode um den Bezugstag und der Vorperiode + Differenzen der wichtigsten Werte.
+    Trades sollten bereits nach den uebrigen Filtern (Instrument, Setup ...) gefiltert sein."""
+    von, bis = periode_grenzen(art, bezug)
+    vvon, vbis = periode_grenzen(art, periode_verschieben(art, von, -1))
+    jetzt = kennzahlen(filtern(trades, von.isoformat(), bis.isoformat(), tag_nach=tag_nach), kapital, tag_nach)
+    vorher = kennzahlen(filtern(trades, vvon.isoformat(), vbis.isoformat(), tag_nach=tag_nach), kapital, tag_nach)
+    felder = ("netto", "anzahl", "winrate", "profit_factor", "avg_trade", "avg_r", "gebuehren", "rr")
+    diff = {f: _delta(jetzt[f], vorher[f]) for f in felder}
+    diff["max_dd"] = _delta(jetzt["dd"]["max_eur"], vorher["dd"]["max_eur"])
+    return {"von": von.isoformat(), "bis": bis.isoformat(), "vvon": vvon.isoformat(), "vbis": vbis.isoformat(),
+            "jetzt": jetzt, "vorher": vorher, "diff": diff}
+
+
+def _gruppe_werte(ds):
+    """Kompakte Kennzahlen fuer eine Gruppe abgeleiteter Trades (nur mit Netto)."""
+    ns = [d["netto"] for d in ds]
+    gew = [n for n in ns if n > 0]
+    ver = [n for n in ns if n < 0]
+    return {"anzahl": len(ns), "netto": _summe(ns), "gewinner": len(gew), "verlierer": len(ver),
+            "winrate": round(len(gew) / (len(gew) + len(ver)) * 100, 1) if gew or ver else None,
+            "profit_factor": round(sum(gew) / abs(sum(ver)), 2) if ver else (float("inf") if gew else None),
+            "avg_trade": _mittel(ns), "avg_r": _mittel([d["r"] for d in ds]),
+            "gebuehren": _summe(d["gebuehren"] for d in ds),
+            "bester": max(ns) if ns else None, "schlechtester": min(ns) if ns else None}
+
+
+def periodenliste(trades, art, kapital=0.0, tag_nach="eroeffnung"):
+    """Alle Perioden einer Art mit Trades (neueste zuerst): schluessel, von, bis + Gruppenkennzahlen,
+    bei Woche/Monat/Jahr zusaetzlich bester/schlechtester Handelstag und Anzahl Handelstage."""
+    gruppen = {}
+    for t in trades:
+        tag = handelstag(t, tag_nach)
+        d = abgeleitet(t, kapital)
+        if not tag or d["netto"] is None:
+            continue
+        gruppen.setdefault(periode_schluessel(art, tag), []).append((tag, d))
+    aus = []
+    for schluessel, eintraege in gruppen.items():
+        von, bis = periode_grenzen(art, eintraege[0][0])
+        w = _gruppe_werte([d for _, d in eintraege])
+        tagesnetto = {}
+        for tag, d in eintraege:
+            tagesnetto[tag] = tagesnetto.get(tag, 0.0) + d["netto"]
+        w.update(schluessel=schluessel, von=von.isoformat(), bis=bis.isoformat(), handelstage=len(tagesnetto),
+                 rendite_pct=round(w["netto"] / kapital * 100, 2) if kapital else None)
+        if art != "tag":
+            bt = max(tagesnetto.items(), key=lambda x: x[1])
+            sch = min(tagesnetto.items(), key=lambda x: x[1])
+            w.update(bester_tag=(bt[0], round(bt[1], 2)), schlechtester_tag=(sch[0], round(sch[1], 2)))
+        aus.append(w)
+    return sorted(aus, key=lambda w: w["von"], reverse=True)
+
+
+def _stunde(zeit):
+    z = uhrzeit(zeit)
+    return f"{z[:2]}:00–{z[:2]}:59" if z else None
+
+
+def aufschluesseln(trades, nach, kapital=0.0, tag_nach="eroeffnung"):
+    """Performance je Gruppe (instrument, setup, session, wochentag, stunde, richtung, markt, emotion_einstieg,
+    regeln) -> Liste von Dicts mit gruppe + Gruppenkennzahlen + anteil (% der Trades), sortiert:
+    Wochentag/Stunde/Richtung in natuerlicher Reihenfolge, sonst nach Netto absteigend."""
+    gruppen = {}
+    for t in trades:
+        d = abgeleitet(t, kapital)
+        if d["netto"] is None:
+            continue
+        if nach == "wochentag":
+            tag = handelstag(t, tag_nach)
+            g = WOCHENTAG_NAMEN[_als_datum(tag).weekday()] if tag else None
+        elif nach == "stunde":
+            g = _stunde(t.get("zeit"))
+        elif nach == "session":
+            g = d["session_eff"]
+        elif nach == "richtung":
+            g = {"long": "Long", "short": "Short"}.get(t.get("richtung"))
+        elif nach == "regeln":
+            g = {True: "Regeln eingehalten", False: "Regeln verletzt"}.get(t.get("regeln_ok"))
+        else:
+            g = t.get(nach)
+        gruppen.setdefault(g or "– ohne Angabe –", []).append(d)
+    gesamt = sum(len(ds) for ds in gruppen.values())
+    aus = []
+    for g, ds in gruppen.items():
+        w = _gruppe_werte(ds)
+        w.update(gruppe=g, anteil=round(len(ds) / gesamt * 100, 1) if gesamt else 0.0)
+        aus.append(w)
+    if nach == "wochentag":
+        reihen = {n: i for i, n in enumerate(WOCHENTAG_NAMEN)}
+        return sorted(aus, key=lambda w: reihen.get(w["gruppe"], 99))
+    if nach in ("stunde", "richtung"):
+        return sorted(aus, key=lambda w: (w["gruppe"].startswith("–"), w["gruppe"]))
+    return sorted(aus, key=lambda w: -w["netto"])
+
+
+def entwicklung(trades, kapital=0.0, tag_nach="eroeffnung", fenster=20):
+    """Verlauf Trade fuer Trade (chronologisch): nr, tag, instrument, netto, kumuliert, drawdown (€ unter dem
+    bisherigen Hoch, <= 0), drawdown_pct (bei Kapital), winrate/profit_factor kumuliert und gleitend ueber die
+    letzten `fenster` Trades."""
+    ds = [d for d in (abgeleitet(t, kapital) for t in sortiert(trades)) if d["netto"] is not None]
+    if tag_nach == "schliessung":
+        ds.sort(key=lambda d: (handelstag(d, tag_nach) or "", d.get("schluss_zeit") or d.get("zeit") or ""))
+
+    def quote(ns):
+        g, v = sum(1 for n in ns if n > 0), sum(1 for n in ns if n < 0)
+        return round(g / (g + v) * 100, 1) if g + v else None
+
+    def pf(ns):
+        g, v = sum(n for n in ns if n > 0), -sum(n for n in ns if n < 0)
+        return round(g / v, 2) if v else None
+
+    kum, hoch, aus, ns = 0.0, 0.0, [], []
+    for i, d in enumerate(ds, 1):
+        ns.append(d["netto"])
+        kum += d["netto"]
+        hoch = max(hoch, kum)
+        dd = kum - hoch
+        letzte = ns[-fenster:]
+        aus.append({"nr": i, "tag": handelstag(d, tag_nach), "instrument": d.get("instrument"), "netto": d["netto"],
+                    "kumuliert": round(kum, 2), "drawdown": round(dd, 2),
+                    "drawdown_pct": round(dd / (kapital + hoch) * 100, 2) if kapital and kapital + hoch > 0 else None,
+                    "winrate": quote(ns), "profit_factor": pf(ns),
+                    "winrate_gleitend": quote(letzte) if len(ns) >= min(fenster, 5) else None,
+                    "pf_gleitend": pf(letzte) if len(ns) >= min(fenster, 5) else None})
     return aus
 
 

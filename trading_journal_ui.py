@@ -19,9 +19,9 @@ import ui_stil as UI
 
 P = "tj_"
 BERLIN = zoneinfo.ZoneInfo(J.ZEITZONE)
-SEITEN = ("Dashboard", "Trade hinzufügen", "Trading-Kalender", "Trade-Übersicht", "Einstellungen")
-SYMBOL = {"Dashboard": "📊", "Trade hinzufügen": "➕", "Trading-Kalender": "📅", "Trade-Übersicht": "📋",
-          "Einstellungen": "⚙️"}
+SEITEN = ("Dashboard", "Trade hinzufügen", "Trading-Kalender", "Analysen", "Trade-Übersicht", "Einstellungen")
+SYMBOL = {"Dashboard": "📊", "Trade hinzufügen": "➕", "Trading-Kalender": "📅", "Analysen": "📈",
+          "Trade-Übersicht": "📋", "Einstellungen": "⚙️"}
 ZEITRAEUME = ("Alle", "Dieses Jahr", "Dieser Monat", "Diese Woche", "Letzte 30 Tage", "Letzte 90 Tage", "Eigener")
 MONATE = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November",
           "Dezember")
@@ -70,6 +70,12 @@ CSS = """<style>
   .st-key-tj_kal button { min-height:58px; padding:2px 2px !important; }
   .st-key-tj_kal button p { font-size:.62rem; }
 }
+.st-key-tj_an_nav [data-testid="stHorizontalBlock"] { flex-wrap:nowrap !important; gap:6px !important; }
+.st-key-tj_an_nav [data-testid="stColumn"] { min-width:0 !important; width:auto !important; flex:1 1 0 !important; }
+.st-key-tj_an_nav [data-testid="stColumn"]:nth-child(2) { flex:3 1 0 !important; }
+.tj-an-titel { text-align:center; font-weight:800; font-size:1.1rem; padding-top:6px; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; }
+@media (max-width: 640px) { .tj-an-titel { font-size:.9rem; padding-top:8px; } }
 .tj-leer { background:#FFFFFF; color:#334155; border:1px dashed #C4B5FD; border-radius:14px; padding:18px; }
 </style>"""
 
@@ -201,8 +207,9 @@ def _zeitraum(art, heute):
     return None, None
 
 
-def _filter(daten, mit_zeit=True):
-    """Gemeinsamer Filter (gilt fuer Dashboard, Kalender, Uebersicht). -> gefilterte Trades"""
+def _filter(daten, mit_zeit=True, beide=False):
+    """Gemeinsamer Filter (gilt fuer Dashboard, Kalender, Analysen, Uebersicht) -> gefilterte Trades;
+    mit beide=True -> (mit Zeitraum, ohne Zeitraum) fuer den Periodenvergleich."""
     s = st.session_state
     trades = daten["trades"]
     e = daten["einstellungen"]
@@ -228,15 +235,17 @@ def _filter(daten, mit_zeit=True):
         suche = st.text_input("Suche (Instrument, Setup, Grund, Notizen, Emotionen)", key=P + "f_suche")
     if not mit_zeit:
         von = bis = None
-    aus = J.filtern(trades, von.isoformat() if von else None, bis.isoformat() if bis else None, instr or None,
-                    setups or None, None if richtung == "Alle" else richtung.lower(), markt or None, session or None,
-                    suche, e["tag_nach"])
+    ohne = J.filtern(trades, None, None, instr or None, setups or None,
+                     None if richtung == "Alle" else richtung.lower(), markt or None, session or None, suche,
+                     e["tag_nach"])
+    aus = J.filtern(ohne, von.isoformat() if von else None, bis.isoformat() if bis else None,
+                    tag_nach=e["tag_nach"])
     aktiv = [x for x in ((art if mit_zeit and art != "Alle" else ""), ", ".join(instr), ", ".join(setups),
                          "" if richtung == "Alle" else richtung, ", ".join(markt), ", ".join(session),
                          f"„{suche}“" if suche else "") if x]
     if aktiv:
         st.caption(f"Filter aktiv: {' · '.join(aktiv)} – {len(aus)} von {len(trades)} Trades")
-    return aus
+    return (aus, ohne) if beide else aus
 
 
 # ------------------------------------------------------------------------------------------ Dashboard
@@ -343,6 +352,321 @@ def _dashboard(h, daten):
     st.markdown("#### 📅 Trading-Kalender")
     _kalender(h, daten, trades, nur_monat=True)
     _charts(trades, e, "dash")
+
+
+# ------------------------------------------------------------------------------------------ Analysen
+ARTEN = {"Tag": "tag", "Woche": "woche", "Monat": "monat", "Jahr": "jahr"}
+VORPERIODE = {"tag": "Vortag", "woche": "Vorwoche", "monat": "Vormonat", "jahr": "Vorjahr"}
+
+
+def _periode_name(art, von, bis):
+    a, b = datetime.date.fromisoformat(von), datetime.date.fromisoformat(bis)
+    if art == "tag":
+        return _datum_de(von)
+    if art == "woche":
+        return f"KW {a.isocalendar()[1]} · {a.strftime('%d.%m.')}–{b.strftime('%d.%m.%Y')}"
+    if art == "monat":
+        return f"{MONATE[a.month - 1]} {a.year}"
+    return str(a.year)
+
+
+def _an_schritt(schritte):
+    s = st.session_state
+    art = ARTEN[s.get(P + "an_art") or "Monat"]
+    s[P + "an_bezug"] = J.periode_verschieben(art, s.get(P + "an_bezug") or _heute(), schritte)
+
+
+def _an_heute():
+    st.session_state[P + "an_bezug"] = _heute()
+
+
+def _vergleich_karte(titel, jetzt, vorher, diff, fmt, besser_hoeher=True, farbe=None, vz=False):
+    """Karte mit Wert der Periode, Wert der Vorperiode und farbiger Veraenderung."""
+    if diff is None or not diff:
+        pfeil, f = "", GRAU
+    else:
+        gut = (diff > 0) == besser_hoeher
+        pfeil, f = ("▲" if diff > 0 else "▼"), (GRUEN if gut else ROT)
+    d = f"Vorher {fmt(vorher, vz)}"
+    extra = (f'<div class="d" style="color:{f};font-weight:700">{pfeil} {fmt(diff, True)}</div>'
+             if diff is not None else '<div class="d">Veränderung –</div>')
+    return _karte(titel, fmt(jetzt, vz), d, farbe or "#0F172A", extra=extra)
+
+
+def _f_eur(x, vz):
+    return _eur(x, vz)
+
+
+def _f_pct(x, vz):
+    return _de(x, 1, vz, " %")
+
+
+def _f_zahl(x, vz):
+    return _de(x, 2, vz)
+
+
+def _f_anzahl(x, vz):
+    return _de(x, 0, vz)
+
+
+def _perioden_analyse(trades_ohne_zeit, e):
+    s = st.session_state
+    s.setdefault(P + "an_art", "Monat")
+    if s.get(P + "an_bezug") is None:
+        tage_ = [J.handelstag(t, e["tag_nach"]) for t in trades_ohne_zeit if J.handelstag(t, e["tag_nach"])]
+        s[P + "an_bezug"] = datetime.date.fromisoformat(max(tage_)) if tage_ else _heute()
+    st.segmented_control("Periode", list(ARTEN), key=P + "an_art", label_visibility="collapsed")
+    art = ARTEN[s.get(P + "an_art") or "Monat"]
+    v = J.periodenvergleich(trades_ohne_zeit, art, s[P + "an_bezug"], e["kapital"], e["tag_nach"])
+    with st.container(key=P + "an_nav"):
+        c = st.columns(4)
+        c[0].button("◀", key=P + "an_zurueck", on_click=_an_schritt, args=(-1,), width="stretch")
+        c[1].markdown(f"<div class='tj-an-titel'>{_e(_periode_name(art, v['von'], v['bis']))}</div>",
+                      unsafe_allow_html=True)
+        c[2].button("▶", key=P + "an_vor", on_click=_an_schritt, args=(1,), width="stretch")
+        c[3].button("📍" if UI.ist_smartphone() else "Heute", key=P + "an_heute", on_click=_an_heute,
+                    width="stretch", help="Zur aktuellen Periode")
+    j, vo, d = v["jetzt"], v["vorher"], v["diff"]
+    st.caption(f"Vergleich mit {VORPERIODE[art]}: {_periode_name(art, v['vvon'], v['vbis'])}")
+    if not j["anzahl"] and not vo["anzahl"]:
+        st.info("In dieser und der vorherigen Periode gibt es keine Trades (mit den aktuellen Filtern). "
+                "Blättere mit ◀ ▶ oder wähle eine andere Periode.")
+    else:
+        karten = [
+            _vergleich_karte("Net P&L", j["netto"], vo["netto"], d["netto"], _f_eur, farbe=_farbe(j["netto"]),
+                             vz=True),
+            _vergleich_karte("Trades", j["anzahl"], vo["anzahl"], d["anzahl"], _f_anzahl),
+            _vergleich_karte("Gewinnquote", j["winrate"], vo["winrate"], d["winrate"], _f_pct),
+            _vergleich_karte("Profit Factor", j["profit_factor"], vo["profit_factor"], d["profit_factor"], _f_zahl),
+            _vergleich_karte("Ø Ergebnis je Trade", j["avg_trade"], vo["avg_trade"], d["avg_trade"], _f_eur,
+                             vz=True),
+            _vergleich_karte("Ø R-Multiple", j["avg_r"], vo["avg_r"], d["avg_r"], _f_zahl),
+            _vergleich_karte("Max. Drawdown", 0.0 - j["dd"]["max_eur"], 0.0 - vo["dd"]["max_eur"],
+                             None if d["max_dd"] is None else -d["max_dd"], _f_eur),
+            _vergleich_karte("Gebühren", j["gebuehren"], vo["gebuehren"], d["gebuehren"], _f_eur,
+                             besser_hoeher=False),
+        ]
+        _raster(karten)
+        if art != "tag" and j["anzahl"]:
+            gg, gv = j["groesster_gewinn"], j["groesster_verlust"]
+            hinweise = []
+            if gg:
+                hinweise.append(f"Bester Trade: {gg['instrument']} {_eur(gg['netto'])} ({_datum_de(gg['datum'])})")
+            if gv:
+                hinweise.append(f"Schlechtester Trade: {gv['instrument']} {_eur(gv['netto'])} "
+                                f"({_datum_de(gv['datum'])})")
+            if hinweise:
+                st.caption(" · ".join(hinweise))
+        _perioden_chart(trades_ohne_zeit, art, v, e)
+    _perioden_tabelle(trades_ohne_zeit, art, e)
+
+
+def _perioden_chart(trades, art, v, e):
+    """Woche/Monat: G/V je Handelstag, Jahr: je Monat, Tag: je Trade – plus kumulierte Linie."""
+    ts = J.filtern(trades, v["von"], v["bis"], tag_nach=e["tag_nach"])
+    if not ts:
+        return
+    if art == "tag":
+        ds = [d for d in (J.abgeleitet(t, e["kapital"]) for t in J.sortiert(ts)) if d["netto"] is not None]
+        x = [f"{i}. {d.get('zeit') or ''} {d.get('instrument') or ''}".strip() for i, d in enumerate(ds, 1)]
+        y = [d["netto"] for d in ds]
+        titel = "G/V je Trade"
+    elif art == "jahr":
+        zeilen = {w["schluessel"]: w["netto"] for w in J.periodenliste(ts, "monat", e["kapital"], e["tag_nach"])}
+        jahr = v["von"][:4]
+        x = [MONATE[m][:3] for m in range(12)]
+        y = [zeilen.get(f"{jahr}-{m + 1:02d}", 0.0) for m in range(12)]
+        titel = "G/V je Monat"
+    else:
+        td = J.tage(ts, e["kapital"], e["tag_nach"])
+        x = [_datum_de(t)[:10] for t in sorted(td)]
+        y = [td[t]["netto"] for t in sorted(td)]
+        titel = "G/V je Handelstag"
+    kum, k = [], 0.0
+    for w in y:
+        k += w
+        kum.append(round(k, 2))
+    fig = go.Figure()
+    fig.add_bar(x=x, y=y, marker_color=[GRUEN if w > 0 else ROT if w < 0 else "#CBD5E1" for w in y], name="G/V",
+                hovertemplate="%{x}<br>%{y:,.2f} €<extra></extra>")
+    fig.add_scatter(x=x, y=kum, mode="lines+markers", line=dict(color="#7C3AED", width=2), name="Kumuliert",
+                    hovertemplate="%{x}<br>kumuliert %{y:,.2f} €<extra></extra>")
+    fig.update_layout(title=titel)
+    _hell(fig, 320)
+    fig.update_xaxes(tickformat="", type="category")
+    fig.update_layout(showlegend=True, legend=dict(orientation="h", y=-0.18, x=0))
+    st.plotly_chart(fig, width="stretch", key=P + "an_per_chart")
+
+
+def _perioden_tabelle(trades, art, e):
+    liste = J.periodenliste(trades, art, e["kapital"], e["tag_nach"])
+    if not liste:
+        return
+    namen = {"tag": "Alle Handelstage", "woche": "Alle Wochen", "monat": "Alle Monate", "jahr": "Alle Jahre"}
+    st.markdown(f"##### 📋 {namen[art]} im Überblick ({len(liste)})")
+    zeilen = []
+    for w in liste:
+        z = {"Zeitraum": _periode_name(art, w["von"], w["bis"]), "Trades": w["anzahl"],
+             "Net P&L": _eur(w["netto"]), "Gewinnquote": _de(w["winrate"], 1, e=" %"),
+             "Profit Factor": _de(w["profit_factor"], 2), "Ø Trade": _eur(w["avg_trade"]),
+             "Ø R": _de(w["avg_r"], 2, True), "Gebühren": _eur(w["gebuehren"], False)}
+        if e["kapital"]:
+            z["Rendite"] = _de(w["rendite_pct"], 2, True, " %")
+        if art != "tag":
+            z["Handelstage"] = w["handelstage"]
+            z["Bester Tag"] = f"{_datum_de(w['bester_tag'][0])[4:10]} {_eur(w['bester_tag'][1])}"
+            z["Schlechtester Tag"] = (f"{_datum_de(w['schlechtester_tag'][0])[4:10]} "
+                                      f"{_eur(w['schlechtester_tag'][1])}")
+        zeilen.append(z)
+    df = pd.DataFrame(zeilen)
+
+    def faerben(spalte):
+        return [f"color:{GRUEN}" if str(x).startswith("+") else f"color:{ROT}" if str(x).startswith("-")
+                else "" for x in spalte]
+    stil = df.style.apply(faerben, subset=["Net P&L", "Ø Trade"])
+    st.dataframe(stil, hide_index=True, width="stretch", height=min(38 + 35 * len(df), 460))
+
+
+def _aufschluesselung(trades, e):
+    s = st.session_state
+    s.setdefault(P + "an_nach", "instrument")
+    nach = st.selectbox("Auswerten nach", list(J.AUFSCHLUESSELUNG), key=P + "an_nach",
+                        format_func=J.AUFSCHLUESSELUNG.get)
+    zeilen = J.aufschluesseln(trades, nach, e["kapital"], e["tag_nach"])
+    if not zeilen:
+        st.info("Keine Trades mit berechenbarem Ergebnis im gewählten Zeitraum/Filter.")
+        return
+    if len(zeilen) > 1:
+        beste = max(zeilen, key=lambda w: w["netto"])
+        schw = min(zeilen, key=lambda w: w["netto"])
+        hq = [w for w in zeilen if w["anzahl"] >= 3 and w["winrate"] is not None]
+        karten = [_karte("Stärkste Gruppe", beste["gruppe"], f"{_eur(beste['netto'])} · {beste['anzahl']} Trades",
+                         GRUEN if beste["netto"] > 0 else GRAU),
+                  _karte("Schwächste Gruppe", schw["gruppe"], f"{_eur(schw['netto'])} · {schw['anzahl']} Trades",
+                         ROT if schw["netto"] < 0 else GRAU)]
+        if hq:
+            q = max(hq, key=lambda w: w["winrate"])
+            karten.append(_karte("Höchste Gewinnquote", q["gruppe"],
+                                 f"{_de(q['winrate'], 1, e=' %')} bei {q['anzahl']} Trades (ab 3 Trades)", VIOLETT))
+        _raster(karten)
+    quer = nach not in ("wochentag", "stunde")
+    namen = [w["gruppe"] for w in zeilen]
+    werte = [w["netto"] for w in zeilen]
+    farben = [GRUEN if w > 0 else ROT if w < 0 else "#CBD5E1" for w in werte]
+    hover = [f"{w['gruppe']}<br>{_eur(w['netto'])}<br>{w['anzahl']} Trades · Gewinnquote "
+             f"{_de(w['winrate'], 1, e=' %')}<br>PF {_de(w['profit_factor'], 2)}" for w in zeilen]
+    if quer:
+        fig = go.Figure(go.Bar(y=namen[::-1], x=werte[::-1], orientation="h", marker_color=farben[::-1],
+                               hovertext=hover[::-1], hoverinfo="text"))
+        hoehe = max(260, 34 * len(zeilen) + 80)
+    else:
+        fig = go.Figure(go.Bar(x=namen, y=werte, marker_color=farben, hovertext=hover, hoverinfo="text"))
+        hoehe = 320
+    fig.update_layout(title=f"Net P&L nach {J.AUFSCHLUESSELUNG[nach]}")
+    _hell(fig, hoehe)
+    if quer:
+        fig.update_xaxes(tickformat="", ticksuffix=" €")
+        fig.update_yaxes(ticksuffix="", type="category")
+    else:
+        fig.update_xaxes(tickformat="", type="category")
+    st.plotly_chart(fig, width="stretch", key=P + "an_auf_chart")
+    df = pd.DataFrame([{J.AUFSCHLUESSELUNG[nach]: w["gruppe"], "Trades": w["anzahl"],
+                        "Anteil": _de(w["anteil"], 1, e=" %"), "Net P&L": _eur(w["netto"]),
+                        "Gewinnquote": _de(w["winrate"], 1, e=" %"), "Profit Factor": _de(w["profit_factor"], 2),
+                        "Ø Trade": _eur(w["avg_trade"]), "Ø R": _de(w["avg_r"], 2, True),
+                        "Bester": _eur(w["bester"]), "Schlechtester": _eur(w["schlechtester"]),
+                        "Gebühren": _eur(w["gebuehren"], False)} for w in zeilen])
+    st.dataframe(df, hide_index=True, width="stretch")
+    if nach == "stunde":
+        st.caption("Uhrzeit = Einstiegszeit (Europe/Berlin), wie im Trade eingetragen. Trades ohne Uhrzeit stehen "
+                   "unter „ohne Angabe“.")
+    elif nach == "session":
+        st.caption("Session wie eingetragen, sonst aus der Einstiegszeit: ab 09:00 London, ab 14:30 New York, "
+                   "ab 22:00 Asia (Europe/Berlin).")
+
+
+def _entwicklung(trades, e):
+    s = st.session_state
+    s.setdefault(P + "an_fenster", 20)
+    reihe = J.entwicklung(trades, e["kapital"], e["tag_nach"], s[P + "an_fenster"])
+    if len(reihe) < 2:
+        st.info("Für Verlaufs-Charts braucht es mindestens 2 Trades mit Ergebnis im gewählten Zeitraum/Filter.")
+        return
+    x = [r["nr"] for r in reihe]
+    info = [f"Trade {r['nr']} · {_datum_de(r['tag'])} · {r['instrument'] or ''}" for r in reihe]
+    sp = st.columns(2) if not UI.ist_smartphone() else [st.container(), st.container()]
+
+    def achse(fig, suffix=" €"):
+        _hell(fig)
+        fig.update_xaxes(tickformat="", title_text="Trade Nr.")
+        fig.update_yaxes(ticksuffix=suffix)
+        return fig
+
+    fig = go.Figure(go.Scatter(x=x, y=[r["kumuliert"] for r in reihe], mode="lines", line=dict(color="#7C3AED",
+                               width=2.5), fill="tozeroy", fillcolor="rgba(124,58,237,.12)", customdata=info,
+                               hovertemplate="%{customdata}<br>kumuliert %{y:,.2f} €<extra></extra>"))
+    fig.update_layout(title="Equity-Kurve (kumulierter Netto-G/V)")
+    sp[0].plotly_chart(achse(fig), width="stretch", key=P + "an_eq")
+    mit_pct = e["kapital"] and all(r["drawdown_pct"] is not None for r in reihe)
+    y = [r["drawdown_pct"] for r in reihe] if mit_pct else [r["drawdown"] for r in reihe]
+    fig = go.Figure(go.Scatter(x=x, y=y, mode="lines", line=dict(color=ROT, width=2), fill="tozeroy",
+                               fillcolor="rgba(220,38,38,.15)", customdata=info,
+                               hovertemplate="%{customdata}<br>%{y:,.2f}" + (" %" if mit_pct else " €")
+                               + "<extra></extra>"))
+    fig.update_layout(title="Drawdown (Abstand zum bisherigen Hoch)")
+    sp[1].plotly_chart(achse(fig, " %" if mit_pct else " €"), width="stretch", key=P + "an_dd")
+    st.select_slider("Gleitendes Fenster (Trades)", options=[10, 20, 30, 50], key=P + "an_fenster",
+                     help="Gleitende Gewinnquote und gleitender Profit Factor über die jeweils letzten N Trades.")
+    sp = st.columns(2) if not UI.ist_smartphone() else [st.container(), st.container()]
+    for spalte, feld, titel, suffix, schl in ((sp[0], "winrate", "Gewinnquote", " %", "wr"),
+                                             (sp[1], "profit_factor", "Profit Factor", "", "pf")):
+        fig = go.Figure()
+        fig.add_scatter(x=x, y=[r[feld] for r in reihe], mode="lines", name="Gesamt (kumuliert)",
+                        line=dict(color="#7C3AED", width=2.5), customdata=info,
+                        hovertemplate="%{customdata}<br>%{y:,.2f}" + suffix + "<extra>gesamt</extra>")
+        gl = "winrate_gleitend" if feld == "winrate" else "pf_gleitend"
+        fig.add_scatter(x=x, y=[r[gl] for r in reihe], mode="lines", name=f"Letzte {s[P + 'an_fenster']} Trades",
+                        line=dict(color="#F59E0B", width=2, dash="dot"), customdata=info,
+                        hovertemplate="%{customdata}<br>%{y:,.2f}" + suffix + "<extra>gleitend</extra>")
+        if feld == "profit_factor":
+            fig.add_hline(y=1, line=dict(color=GRAU, dash="dash", width=1))
+        fig.update_layout(title=f"{titel}-Entwicklung")
+        achse(fig, suffix)
+        fig.update_layout(showlegend=True, legend=dict(orientation="h", y=-0.25, x=0))
+        spalte.plotly_chart(fig, width="stretch", key=P + "an_" + schl)
+    st.caption("Gleitender Profit Factor fehlt, solange im Fenster kein Verlust liegt (dann wäre er unendlich).")
+    monate = J.periodenliste(trades, "monat", e["kapital"], e["tag_nach"])[::-1]
+    if len(monate) > 1:
+        fig = go.Figure(go.Bar(x=[_periode_name("monat", w["von"], w["bis"]) for w in monate],
+                               y=[w["netto"] for w in monate],
+                               marker_color=[GRUEN if w["netto"] >= 0 else ROT for w in monate],
+                               customdata=[[w["anzahl"], _de(w["winrate"], 1, e=" %")] for w in monate],
+                               hovertemplate="%{x}<br>%{y:,.2f} €<br>%{customdata[0]} Trades · "
+                                             "%{customdata[1]}<extra></extra>"))
+        fig.update_layout(title="Net P&L je Monat")
+        _hell(fig)
+        fig.update_xaxes(tickformat="", type="category")
+        st.plotly_chart(fig, width="stretch", key=P + "an_monate")
+
+
+def _analysen(daten):
+    if not daten["trades"]:
+        _leer_hinweis()
+        return
+    e = daten["einstellungen"]
+    trades, ohne_zeit = _filter(daten, beide=True)
+    t1, t2, t3 = st.tabs(["📆 Perioden-Analyse", "🧩 Performance nach …", "📈 Entwicklung"])
+    with t1:
+        st.caption("Tag, Woche (Mo–So), Monat oder Jahr – mit Vergleich zur Vorperiode. Es gelten alle Filter "
+                   "außer dem Zeitraum; die Periode wählst du hier.")
+        _perioden_analyse(ohne_zeit, e)
+    with t2:
+        st.caption("Nach Instrument, Setup, Session, Wochentag, Uhrzeit, Long/Short, Markt, Emotion oder "
+                   "Regelkonformität – im gewählten Zeitraum und Filter.")
+        _aufschluesselung(trades, e)
+    with t3:
+        st.caption("Verlauf Trade für Trade im gewählten Zeitraum und Filter.")
+        _entwicklung(trades, e)
 
 
 # ------------------------------------------------------------------------------------------ Kalender
@@ -1099,6 +1423,8 @@ def seite(h):
     elif seite_ == "Trading-Kalender":
         trades = _filter(daten, mit_zeit=False)
         _kalender(h, daten, trades)
+    elif seite_ == "Analysen":
+        _analysen(daten)
     elif seite_ == "Trade-Übersicht":
         _uebersicht(h, daten)
     else:
