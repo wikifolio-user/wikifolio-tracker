@@ -473,8 +473,47 @@ def _perioden_analyse(trades_ohne_zeit, e):
                                 f"({_datum_de(gv['datum'])})")
             if hinweise:
                 st.caption(" · ".join(hinweise))
+        if j["anzahl"]:
+            _perioden_details(J.filtern(trades_ohne_zeit, v["von"], v["bis"], tag_nach=e["tag_nach"]), art, e)
         _perioden_chart(trades_ohne_zeit, art, v, e)
     _perioden_tabelle(trades_ohne_zeit, art, e)
+
+
+def _perioden_details(ts, art, e):
+    """Zusatzkarten der Periode: Ø je Handelstag, Gewinn-/Verlusttage, bestes/schwächstes Setup, Regeln,
+    Sessions."""
+    p = J.periode_details(ts, e["kapital"], e["tag_nach"])
+    karten = []
+    if art != "tag":
+        karten.append(_karte("Ø Ergebnis je Handelstag", _eur(p["avg_tag"]),
+                             f"{_n(p['handelstage'], 'Handelstag', 'Handelstage')} · {p['gewinntage']} im Plus · "
+                             f"{p['verlusttage']} im Minus", _farbe(p["avg_tag"])))
+    b, w = p["bestes_setup"], p["schwaechstes_setup"]
+    karten.append(_karte("Bestes Setup", b["gruppe"] if b else "–",
+                         f"{_eur(b['netto'])} · {_n(b['anzahl'], 'Trade', 'Trades')}" if b else "kein Setup eingetragen",
+                         GRUEN if b and b["netto"] > 0 else GRAU))
+    if w:
+        karten.append(_karte("Schwächstes Setup", w["gruppe"], f"{_eur(w['netto'])} · {_n(w['anzahl'], 'Trade', 'Trades')}",
+                             ROT if w["netto"] < 0 else GRAU))
+    karten.append(_karte("Regeln eingehalten", _de(p["regelquote"], 0, e=" %"),
+                         "Anteil Trades mit Regel-OK" if p["regelquote"] is not None else "Checkliste nicht ausgefüllt",
+                         GRUEN if (p["regelquote"] or 0) >= 80 else ROT if p["regelquote"] is not None else GRAU))
+    for x in p["sessions"]:
+        karten.append(_karte(f"Session {x['gruppe']}", _eur(x["netto"]),
+                             f"{_n(x['anzahl'], 'Trade', 'Trades')} · Gewinnquote {_de(x['winrate'], 0, e=' %')}",
+                             _farbe(x["netto"])))
+    _raster(karten)
+
+
+def _setup_karten(ts, e):
+    p = J.periode_details(ts, e["kapital"], e["tag_nach"])
+    b, w = p["bestes_setup"], p["schwaechstes_setup"]
+    karten = []
+    if b:
+        karten.append(_karte("Bestes Setup", b["gruppe"], _eur(b["netto"]), GRUEN if b["netto"] > 0 else GRAU))
+    if w:
+        karten.append(_karte("Schwächstes Setup", w["gruppe"], _eur(w["netto"]), ROT if w["netto"] < 0 else GRAU))
+    return karten
 
 
 def _perioden_chart(trades, art, v, e):
@@ -651,18 +690,22 @@ def _entwicklung(trades, e):
         fig.update_layout(showlegend=True, legend=dict(orientation="h", y=-0.25, x=0))
         spalte.plotly_chart(fig, width="stretch", key=P + "an_" + schl)
     st.caption("Gleitender Profit Factor fehlt, solange im Fenster kein Verlust liegt (dann wäre er unendlich).")
-    monate = J.periodenliste(trades, "monat", e["kapital"], e["tag_nach"])[::-1]
-    if len(monate) > 1:
-        fig = go.Figure(go.Bar(x=[_periode_name("monat", w["von"], w["bis"]) for w in monate],
-                               y=[w["netto"] for w in monate],
-                               marker_color=[GRUEN if w["netto"] >= 0 else ROT for w in monate],
-                               customdata=[[w["anzahl"], _de(w["winrate"], 1, e=" %")] for w in monate],
-                               hovertemplate="%{x}<br>%{y:,.2f} €<br>%{customdata[0]} Trades · "
-                                             "%{customdata[1]}<extra></extra>"))
-        fig.update_layout(title="Net P&L je Monat")
-        _hell(fig)
-        fig.update_xaxes(tickformat="", type="category")
-        st.plotly_chart(fig, width="stretch", key=P + "an_monate")
+    s.setdefault(P + "an_balken", "Monat")
+    st.segmented_control("Net P&L je", ["Woche", "Monat", "Jahr"], key=P + "an_balken")
+    b_art = ARTEN[s.get(P + "an_balken") or "Monat"]
+    monate = J.periodenliste(trades, b_art, e["kapital"], e["tag_nach"])[::-1]
+    if not monate:
+        return
+    fig = go.Figure(go.Bar(x=[_periode_kurz(b_art, w["von"]) for w in monate],
+                           y=[w["netto"] for w in monate],
+                           marker_color=[GRUEN if w["netto"] >= 0 else ROT for w in monate],
+                           customdata=[[w["anzahl"], _de(w["winrate"], 1, e=" %")] for w in monate],
+                           hovertemplate="%{x}<br>%{y:,.2f} €<br>%{customdata[0]} Trades · "
+                                         "%{customdata[1]}<extra></extra>"))
+    fig.update_layout(title=f"Net P&L je {s.get(P + 'an_balken') or 'Monat'}")
+    _hell(fig)
+    fig.update_xaxes(tickformat="", type="category")
+    st.plotly_chart(fig, width="stretch", key=P + "an_monate")
 
 
 def _analysen(daten):
@@ -1239,7 +1282,7 @@ def _tag_ansicht(h, daten, trades, tag, td, schliessen=False):
              _karte("Ø CRV / Ø R", f"{_de(w['avg_crv'], 2)} / {_de(w['avg_r'], 2, True)}"),
              _karte("Profit Factor", _de(k["profit_factor"], 2)),
              _karte("Regelverstöße", str(w["regel_verstoesse"]), "Trades mit verletzten Regeln",
-                    ROT if w["regel_verstoesse"] else GRUEN)])
+                    ROT if w["regel_verstoesse"] else GRUEN), *_setup_karten(ts, e)])
     for t in J.sortiert(ts):
         _trade_detail(h, daten, t, "tag")
     _journal_kurz(daten, tag)
