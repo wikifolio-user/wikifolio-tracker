@@ -292,6 +292,147 @@ class Analysen(unittest.TestCase):
         self.assertEqual(J.entwicklung([]), [])
 
 
+class Etappe3(unittest.TestCase):
+    def setUp(self):
+        self.e = J.einstellungen({"einstellungen": {"kapital": 10000.0, "tageslimit": 100.0, "setups": ["ORB"],
+                                                    "max_trades_tag": 2}})
+
+    def test_kurve_und_note(self):
+        self.assertEqual(J._kurve(1.5, J.VERHAELTNIS_KURVE), 60.0)
+        self.assertEqual(J._kurve(0.2, J.VERHAELTNIS_KURVE), 0.0)
+        self.assertEqual(J._kurve(5, J.VERHAELTNIS_KURVE), 100.0)
+        self.assertEqual([J.score_note(x) for x in (85, 70, 55, 10, None)],
+                         ["Sehr gut", "Gut", "Ausbaufähig", "Schwach", "–"])
+
+    def test_einstellungen_gewichte(self):
+        e = J.einstellungen({"einstellungen": {"score_gewichte": {"regeln": "50", "pf": -3, "crv": 500}}})
+        self.assertEqual((e["score_gewichte"]["regeln"], e["score_gewichte"]["pf"], e["score_gewichte"]["crv"],
+                          e["score_gewichte"]["risiko"]), (50.0, 0.0, 100.0, 15.0))
+        self.assertEqual((e["max_risiko_pct"], e["max_trades_tag"]), (1.0, 0))
+
+    def test_score_faktoren(self):
+        # Risiko je Trade: |100-90| * 2 * 5 = 100 € = 1 % von 10.000
+        ts = [trade(datum="2026-12-14", regeln_ok=True, setup="ORB", emotion_einstieg="Ruhig"),      # +196
+              trade(datum="2026-12-14", zeit="16:00", exit=80.0, regeln_ok=False, setup="ORB",
+                    emotion_einstieg="FOMO"),                                                           # -204
+              trade(datum="2026-12-15", exit=110.0, regeln_ok=True, setup="VWAP"),                     # +96
+              trade(datum="2026-12-16", exit=95.0, setup="ORB", stop=None, risiko_eur=None)]           # -54
+        sc = J.trading_score(ts, self.e)
+        f = {x["key"]: x for x in sc["faktoren"]}
+        self.assertEqual(f["regeln"]["wert"], 66.7)
+        # Stop 3/4 = 75, Risiko <= 1 % 3/3 = 100, Verlust <= Risiko*1,1: 204 > 110 -> 0/1 = 0 -> Mittel 58,3
+        self.assertEqual(f["risiko"]["wert"], 58.3)
+        # 3 Tage: 14.12. -8, 15.12. +96, 16.12. -54 -> 1/3 Gewinntage = 33 % -> (33,3-30)/40*100 = 8,3
+        self.assertEqual(f["konstanz"]["wert"], 8.3)
+        # PF 292 / 258 = 1,13 -> 40 + 0,13*40 = 45,3
+        self.assertEqual(f["pf"]["wert"], 45.3)
+        self.assertEqual(f["crv"]["wert"], 100.0)                # CRV 3 bei 3 Trades, beim 4. ohne Stop keins
+        self.assertEqual(f["disziplin"]["wert"], 75.0)           # Emotion 1/2 = 50, max 2 Trades/Tag 3/3 = 100
+        self.assertEqual(f["setups"]["wert"], 75.0)              # definiertes Setup ORB bei 3/4, kein Setup >= 5
+        self.assertEqual(f["tageslimit"]["wert"], 100.0)
+        erwartet = round((66.7 * 20 + 58.3 * 15 + 8.3 * 10 + 45.3 * 15 + 100 * 10 + 75 * 10 + 75 * 10 + 100 * 10)
+                         / 100)
+        self.assertEqual(sc["score"], erwartet)
+        self.assertEqual(sc["anzahl"], 4)
+
+    def test_score_ohne_daten_und_gewichte(self):
+        self.assertIsNone(J.trading_score([], self.e)["score"])
+        e = J.einstellungen({"einstellungen": {"score_gewichte": {k: 0 for k, _n, _g in J.SCORE_FAKTOREN}
+                                                | {"pf": 10}}})
+        sc = J.trading_score([trade()], e)                         # nur Gewinner -> PF 100
+        self.assertEqual(sc["score"], 100)
+        self.assertIsNone({x["key"]: x for x in sc["faktoren"]}["tageslimit"]["wert"])
+
+    def test_score_setup_erwartungswert_und_verlauf(self):
+        hist = [trade(datum=f"2026-11-{10 + i:02d}", setup="ORB") for i in range(5)] + \
+               [trade(datum=f"2026-11-{20 + i:02d}", setup="Fade", exit=95.0) for i in range(5)]
+        f = {x["key"]: x for x in J.trading_score(hist, self.e)["faktoren"]}
+        self.assertEqual(f["setups"]["wert"], 50.0)              # definiert 5/10 = 50, positiv 5/10 = 50
+        v = J.score_verlauf(hist, self.e, "woche")
+        self.assertEqual([w["schluessel"] for w in v][0], "2026-W46")
+        self.assertTrue(all(0 <= w["score"] <= 100 for w in v))
+        self.assertEqual(sum(w["anzahl"] for w in v), 10)
+
+    def test_setups(self):
+        d = J.leer()
+        d, f = J.setup_speichern(d, "  ", {})
+        self.assertTrue(f)
+        d, f = J.setup_speichern(d, "ORB", {"beschreibung": "Opening Range", "aktiv": False})
+        self.assertIsNone(f)
+        d, _t, _f, _h = J.speichern_trade(d, dict(trade(setup="VWAP"), id=None))
+        self.assertEqual(J.setup_namen(d), ["ORB", "VWAP"])
+        self.assertEqual(J.setup_info(d, "ORB")["beschreibung"], "Opening Range")
+        self.assertFalse(J.setup_info(d, "ORB")["aktiv"])
+        u = {w["name"]: w for w in J.setup_uebersicht(d)}
+        self.assertEqual((u["ORB"]["anzahl"], u["VWAP"]["anzahl"], u["VWAP"]["netto"]), (0, 1, 196.0))
+        self.assertFalse(u["VWAP"]["definiert"])
+        d = J.setup_entfernen(d, "ORB")
+        self.assertEqual((d["einstellungen"]["setups"], d["setup_infos"]), ([], {}))
+        self.assertEqual(d["trades"][0]["setup"], "VWAP")
+        self.assertIn("setup_infos", J.bereinigen(d))
+
+    def test_journal(self):
+        d = J.leer()
+        d, j = J.journal_speichern(d, "17.12.2026", {"plan": "Nur ORB", "stimmung": 4, "fokus": 9,
+                                                       "tags": "geduldig, #news, geduldig"})
+        self.assertEqual((j["plan"], j["stimmung"], j["fokus"], j["tags"]), ("Nur ORB", 4, None, ["geduldig", "news"]))
+        self.assertIn("2026-12-17", d["journal"])
+        d, _ = J.journal_speichern(d, "2026-12-16", {"fehler": "FOMO-Einstieg"})
+        self.assertEqual([t for t, _j in J.journal_liste(d)], ["2026-12-17", "2026-12-16"])
+        self.assertEqual([t for t, _j in J.journal_liste(d, "fomo")], ["2026-12-16"])
+        self.assertEqual([t for t, _j in J.journal_liste(d, "NEWS")], ["2026-12-17"])
+        d, j = J.journal_speichern(d, "2026-12-16", {"fehler": "  "})
+        self.assertIsNone(j)
+        self.assertNotIn("2026-12-16", d["journal"])
+        with self.assertRaises(ValueError):
+            J.journal_speichern(d, "kein datum", {})
+
+    def test_erkenntnisse(self):
+        ts = ([trade(datum="2026-12-14", setup="ORB") for _ in range(3)] +
+              [trade(datum="2026-12-15", setup="Fade", exit=95.0, regeln_ok=False) for _ in range(3)] +
+              [trade(datum="2026-12-16", exit=70.0, setup="Fade", emotion_einstieg="FOMO") for _ in range(3)])
+        e = J.einstellungen({"einstellungen": {"tageslimit": 200.0}})
+        r = J.erkenntnisse(ts, e)
+        self.assertTrue(any("ORB" in x for x in r["staerken"]))
+        text = " ".join(r["schwaechen"])
+        self.assertIn("Fade", text)
+        self.assertIn("Regelverstöße: 3 Trades", text)
+        self.assertIn("negativer Emotion", text)
+        self.assertIn("größer als das geplante Risiko", text)      # Exit 70: -304 € bei 100 € Risiko
+        self.assertIn("Tageslimit an 1 Tag(en)", text)
+
+    def test_statistik_tabellen(self):
+        ts = [trade(datum="2026-12-14", setup="ORB"), trade(datum="2026-11-14", exit=95.0)]
+        tab = J.statistik_tabellen(ts, self.e)
+        for blatt in ("Kennzahlen", "Trading-Score", "Tage", "Wochen", "Monate", "Jahre", "Setups", "Instrumente",
+                      "Sessions", "Wochentage", "Uhrzeiten", "Long-Short", "Score-Verlauf", "Trades"):
+            self.assertIn(blatt, tab)
+        k = {z["Kennzahl"]: z["Wert"] for z in tab["Kennzahlen"]}
+        self.assertEqual((k["Trades"], k["Net P&L €"]), (2, 142.0))
+        self.assertEqual([z["Zeitraum"] for z in tab["Monate"]], ["2026-11", "2026-12"])
+        self.assertEqual(len(tab["Trading-Score"]), 8)
+
+    def test_broker_vorbereitung(self):
+        d = J.leer()
+        roh = [{"datum": "2026-12-14", "instrument": "NQ", "richtung": "long", "pnl_eur": 50, "extern_id": "T-1"},
+               {"datum": "2026-12-14", "instrument": "NQ", "richtung": "long", "pnl_eur": 60, "extern_id": "T-1"},
+               {"datum": "2026-12-15", "instrument": "ES", "richtung": "short", "pnl_eur": -20, "extern_id": "T-2"}]
+        erg = J.broker_import(d, roh, "testbroker")
+        self.assertEqual((len(erg["neu"]), erg["doppelt"]), (2, 1))
+        self.assertEqual(erg["neu"][0]["quelle"], "broker:testbroker")
+        d = J.uebernehmen(d, erg["neu"])
+        self.assertEqual(J.broker_import(d, roh, "testbroker")["doppelt"], 3)
+        # CSV mit Trade-ID-Spalte: gleiche ID -> doppelt, auch bei anderem G/V
+        erg = J.importieren(d, ["Datum", "Instrument", "Richtung", "G/V brutto €", "Trade-ID"],
+                            [["16.12.2026", "NQ", "long", "70", "T-2"], ["16.12.2026", "NQ", "long", "70", "T-3"]])
+        self.assertEqual((len(erg["neu"]), erg["doppelt"], erg["neu"][0]["quelle"]), (1, 1, "import"))
+        self.assertEqual(J.ohne_doppelte(d, erg["neu"] + erg["neu"]), erg["neu"])
+        d2, _t, f, _h = J.speichern_trade(d, {"datum": "2026-12-20", "instrument": "X", "richtung": "long",
+                                               "pnl_eur": 1, "extern_id": "T-1"})
+        self.assertIn("Trade-ID T-1", f[0])
+        self.assertIn("Trade-ID (Broker)", J.export_zeilen(d["trades"])[0])
+
+
 try:
     from streamlit.testing.v1 import AppTest
 except Exception:  # pragma: no cover
@@ -455,6 +596,86 @@ class Seite(unittest.TestCase):
         self.assertIn("ORB", " ".join(str(df.value) for df in at.dataframe))
         at.select_slider(key="tj_an_fenster").set_value(10).run()
         self.assertFalse(at.exception, at.exception)
+
+    def test_etappe3_seiten(self):
+        at = _mit_trades(AppTest.from_function(_ui_app, default_timeout=60))
+        at.run()
+        self.assertIn("Trading-Score", self._texte(at))                  # Karte im Dashboard
+        for seite in ("Trading-Score", "Strategien & Setups", "Journal", "Reports"):
+            at.session_state["tj_seite"] = seite
+            at.run()
+            self.assertFalse(at.exception, (seite, at.exception))
+        at.session_state["tj_seite"] = "Trading-Score"
+        at.run()
+        self.assertIn("So wird der Score berechnet", " ".join(x.label for x in at.expander))
+        for art in ("Tag", "Monat"):
+            at.session_state["tj_sc_art"] = art
+            at.run()
+            self.assertFalse(at.exception, (art, at.exception))
+        # Strategien & Setups: anlegen, beschreiben, entfernen
+        at.session_state["tj_seite"] = "Strategien & Setups"
+        at.run()
+        at.text_input(key="tj_st_neu").set_value("Breakout").run()
+        at.button(key="tj_st_neu_btn").click().run()
+        self.assertFalse(at.exception, at.exception)
+        d = at.session_state["_speicher"]["state/trading_journal.json"]
+        self.assertIn("Breakout", d["einstellungen"]["setups"])
+        self.assertEqual(at.selectbox(key="tj_st_wahl").value, "Breakout")
+        at.text_area(key="tj_st_einstieg_Breakout").set_value("Bruch des Vortageshochs").run()
+        at.button(key="tj_st_speichern").click().run()
+        d = at.session_state["_speicher"]["state/trading_journal.json"]
+        self.assertEqual(d["setup_infos"]["Breakout"]["einstieg"], "Bruch des Vortageshochs")
+        at.selectbox(key="tj_st_wahl").set_value("ORB").run()
+        self.assertFalse(at.exception, at.exception)
+        self.assertIn("Letzte Trades mit ORB", self._texte(at))
+        at.button(key="tj_st_entfernen").click().run()
+        d = at.session_state["_speicher"]["state/trading_journal.json"]
+        self.assertNotIn("ORB", d["einstellungen"]["setups"])
+        self.assertTrue(any(t["setup"] == "ORB" for t in d["trades"]))      # Trades unveraendert
+        # Journal
+        import datetime
+        at.session_state["tj_seite"] = "Journal"
+        at.run()
+        tag = at.date_input(key="tj_jn_tag").value.isoformat()
+        at.text_area(key=f"tj_jn_plan_{tag}").set_value("Nur A-Setups").run()
+        at.select_slider(key=f"tj_jn_stimmung_{tag}").set_value(4).run()
+        at.button(key="tj_jn_speichern").click().run()
+        self.assertFalse(at.exception, at.exception)
+        j = at.session_state["_speicher"]["state/trading_journal.json"]["journal"][tag]
+        self.assertEqual((j["plan"], j["stimmung"]), ("Nur A-Setups", 4))
+        self.assertTrue(any(tag[8:] in x.label for x in at.expander))
+        at.button(key="tj_jn_loeschen").click().run()
+        self.assertNotIn(tag, at.session_state["_speicher"]["state/trading_journal.json"]["journal"])
+        # Kalender-Tag -> Journal
+        at.session_state["tj_seite"] = "Dashboard"
+        at.run()
+        t2 = datetime.date.today().replace(day=2)
+        at.button(key=f"tj_k_{t2.strftime('%Y%m%d')}").click().run()
+        at.button(key="tj_tag_journal").click().run()
+        self.assertEqual((at.session_state["tj_seite"], at.date_input(key="tj_jn_tag").value), ("Journal", t2))
+        # Reports
+        at.session_state["tj_seite"] = "Reports"
+        at.run()
+        self.assertFalse(at.exception, at.exception)
+        text = self._texte(at)
+        self.assertIn("Stärken", text)
+        self.assertIn("Schwächen", text)
+        at.selectbox(key="tj_rep_blatt").set_value("Monate").run()
+        self.assertFalse(at.exception, at.exception)
+
+    def test_einstellungen_score(self):
+        at = AppTest.from_function(_ui_app, default_timeout=60)
+        at.session_state["tj_seite"] = "Einstellungen"
+        at.run()
+        at.number_input(key="tj_e_maxtrades").set_value(3)
+        at.number_input(key="tj_e_gw_pf").set_value(40.0)
+        at.text_area(key="tj_e_negemo").set_value("FOMO\nGier")
+        at.run()
+        at.button(key="tj_e_btn").click().run()
+        self.assertFalse(at.exception, at.exception)
+        e = at.session_state["_speicher"]["state/trading_journal.json"]["einstellungen"]
+        self.assertEqual((e["max_trades_tag"], e["score_gewichte"]["pf"], e["score_gewichte"]["regeln"],
+                          e["negative_emotionen"]), (3, 40.0, 20.0, ["FOMO", "Gier"]))
 
 
 if __name__ == "__main__":
