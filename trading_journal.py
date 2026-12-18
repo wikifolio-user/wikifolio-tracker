@@ -625,6 +625,21 @@ def periodenvergleich(trades, art, bezug, kapital=0.0, tag_nach="eroeffnung"):
             "jetzt": jetzt, "vorher": vorher, "diff": diff}
 
 
+def periode_details(trades, kapital=0.0, tag_nach="eroeffnung"):
+    """Zusatzwerte einer Periode: Handelstage, Ø Ergebnis je Handelstag, Gewinn-/Verlusttage, bestes und
+    schwaechstes Setup (nach Netto), Regelkonformitaet und Performance je Session."""
+    td = tage(trades, kapital, tag_nach)
+    ns = [w["netto"] for w in td.values() if w["anzahl"]]
+    setups = [w for w in aufschluesseln(trades, "setup", kapital, tag_nach) if not w["gruppe"].startswith("–")]
+    k = kennzahlen(trades, kapital, tag_nach)
+    return {"handelstage": len(ns), "avg_tag": _mittel(ns),
+            "gewinntage": sum(1 for n in ns if n > 0), "verlusttage": sum(1 for n in ns if n < 0),
+            "bestes_setup": max(setups, key=lambda w: w["netto"]) if setups else None,
+            "schwaechstes_setup": min(setups, key=lambda w: w["netto"]) if len(setups) > 1 else None,
+            "regelquote": k["regelquote"],
+            "sessions": aufschluesseln(trades, "session", kapital, tag_nach)}
+
+
 def _gruppe_werte(ds):
     """Kompakte Kennzahlen fuer eine Gruppe abgeleiteter Trades (nur mit Netto)."""
     ns = [d["netto"] for d in ds]

@@ -433,6 +433,23 @@ class Etappe3(unittest.TestCase):
         self.assertIn("Trade-ID (Broker)", J.export_zeilen(d["trades"])[0])
 
 
+class Etappe4(unittest.TestCase):
+    def test_periode_details(self):
+        ts = [trade(datum="2026-12-14", setup="ORB", regeln_ok=True),                     # +196, New York
+              trade(datum="2026-12-14", zeit="09:30", exit=95.0, setup="VWAP"),           # -54, London
+              trade(datum="2026-12-16", exit=110.0, setup="ORB", regeln_ok=False)]       # +96
+        p = J.periode_details(ts)
+        self.assertEqual((p["handelstage"], p["avg_tag"], p["gewinntage"], p["verlusttage"]), (2, 119.0, 2, 0))
+        self.assertEqual((p["bestes_setup"]["gruppe"], p["bestes_setup"]["netto"]), ("ORB", 292.0))
+        self.assertEqual(p["schwaechstes_setup"]["gruppe"], "VWAP")
+        self.assertEqual(p["regelquote"], 50.0)
+        self.assertEqual({x["gruppe"]: x["netto"] for x in p["sessions"]}, {"New York": 292.0, "London": -54.0})
+        einzeln = J.periode_details([trade(setup="ORB")])
+        self.assertIsNone(einzeln["schwaechstes_setup"])
+        leer = J.periode_details([])
+        self.assertEqual((leer["handelstage"], leer["avg_tag"], leer["bestes_setup"]), (0, None, None))
+
+
 try:
     from streamlit.testing.v1 import AppTest
 except Exception:  # pragma: no cover
@@ -596,6 +613,12 @@ class Seite(unittest.TestCase):
         self.assertIn("ORB", " ".join(str(df.value) for df in at.dataframe))
         at.select_slider(key="tj_an_fenster").set_value(10).run()
         self.assertFalse(at.exception, at.exception)
+        self.assertIn("Ø Ergebnis je Handelstag", self._texte(at))
+        self.assertIn("Bestes Setup", self._texte(at))
+        for b_art in ("Woche", "Jahr"):
+            at.session_state["tj_an_balken"] = b_art
+            at.run()
+            self.assertFalse(at.exception, (b_art, at.exception))
 
     def test_etappe3_seiten(self):
         at = _mit_trades(AppTest.from_function(_ui_app, default_timeout=60))
