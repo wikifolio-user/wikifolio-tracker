@@ -747,6 +747,8 @@ def _bereich_signaluebersicht(h, einst):
         st.info("Keine Trigger mit diesen Filtern im Zeitraum. Hinweis: Die Intraday-Historie stammt aus dem "
                 "Backtest-Modell (Stand " + _zeit(tm.get("stand")) + ") und den live erkannten Wechseln seit Start "
                 "des Hintergrunddienstes.")
+        _asio_bereich(sym, _lesen(h, "asio", {})[0], live)     # ASIO und externe Marken auch ohne Trigger zeigen
+        _extern_bereich(h, sym, li)
         return
 
     # 3) Zeitstrahl: Ebenen untereinander, Long ▲ gruen / Short ▼ rot, Farbe des Rands = Evidenz
