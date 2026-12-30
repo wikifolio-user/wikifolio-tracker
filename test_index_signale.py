@@ -206,6 +206,96 @@ class EigeneDaten(unittest.TestCase):
         self.assertEqual(S.de(float("nan")), "–")
 
 
+
+class Indikatoren(unittest.TestCase):
+    def test_reihen_und_wertung_aufwaerts(self):
+        import index_indikatoren as IND
+        k, c = [], 100.0
+        for i in range(400):       # beschleunigter Anstieg (bei einer exakt linearen Reihe waere MACD = Signal)
+            o, c = c, c * 1.002
+            k.append([(datetime.date(2020, 1, 1) + datetime.timedelta(days=i)).isoformat(), o, c + 0.1, o - 0.1, c])
+        a = IND.auswerten(k)
+        self.assertEqual(set(a["stimmen"]), {"macd", "rsi", "wt", "sqz", "dmi"})
+        self.assertGreater(a["werte"]["rsi"], 50)
+        self.assertGreater(a["werte"]["pdi"], a["werte"]["mdi"])
+        self.assertGreaterEqual(a["werte"]["adx"], IND.ADX_TREND)
+        self.assertGreater(a["wertung"], 0.5)
+        self.assertEqual(IND.auswerten(k[:30])["wertung"], None)
+
+    def test_macd_wavetrend_dmi_abwaerts(self):
+        import numpy as np
+
+        import index_indikatoren as IND
+        k = _tage(400, start=1000, schritt=-0.5)
+        a = IND.auswerten(k)
+        self.assertLess(a["wertung"], 0)
+        _, h, lo, c = IND._arr(k)
+        pdi, mdi, adx = IND.dmi(h, lo, c)
+        self.assertTrue(np.nanmax(adx) <= 100 and np.nanmin(adx) >= 0)
+        self.assertLess(pdi[-1], mdi[-1])
+
+    def test_squeeze_bei_seitwaerts(self):
+        import math as m
+
+        import index_indikatoren as IND
+        k, d = [], datetime.date(2020, 1, 1)
+        for i in range(200):        # erst grosse, dann winzige Schwankungen -> Squeeze
+            amp = 20 if i < 150 else 0.2
+            c = 100 + amp * m.sin(i / 2)
+            k.append([(d + datetime.timedelta(days=i)).isoformat(), c, c + 2, c - 2, c])   # weite Kerzen, enge Schluesse
+        _, h, lo, c = IND._arr(k)
+        _, an = IND.squeeze(h, lo, c)
+        self.assertEqual(an[-1], 1.0)
+
+    def test_trendlinie_richtung(self):
+        import index_indikatoren as IND
+        _, _, _, c = IND._arr(_tage(100))
+        _, r = IND.trendlinie(c, "EMA", 20)
+        self.assertEqual(r[-1], 1)
+
+    def test_zusatz_zeitrahmen(self):
+        import index_indikatoren as IND
+        t = _tage(10)
+        self.assertEqual(len(IND.tage_buendeln(t, 4)), 2)
+        self.assertEqual(IND.tage_buendeln(t, 4)[0][4], t[3][4])
+        ia = {"symbol": "^GDAXI", "kerzen": {"1d": t, "1wk": t[:6]}}
+        self.assertEqual(len(IND.chart_kerzen(ia, "2wk", S.buendeln)), 3)
+        self.assertEqual(IND.chart_kerzen(ia, "1d", S.buendeln), t)
+
+    def test_doppeltop_und_ex(self):
+        import index_indikatoren as IND
+
+        def reihe(werte):
+            d, aus = datetime.date(2026, 1, 1), []
+            for i, c in enumerate(werte):
+                aus.append([(d + datetime.timedelta(days=i)).isoformat(), c, c + 0.5, c - 0.5, c])
+            return aus
+        auf = [100 + i for i in range(20)]
+        ab = [120 - i for i in range(10)]
+        mitte = [110 + i for i in range(10)]
+        top = auf + ab + mitte + [120 - i for i in range(15)]           # zwei Hochs bei ~120
+        m = IND.muster(reihe(top))
+        tops = [x for x in m if x["art"] == "top"]
+        self.assertEqual(len(tops), 1)
+        self.assertTrue(tops[0]["name"].startswith("Doppeltop"))
+        self.assertFalse(tops[0]["ex"])
+        self.assertLess(tops[0]["nacken"], tops[0]["wert"])
+        m = IND.muster(reihe(top + [110 + 2 * i for i in range(10)]))  # spaeter ueberwunden
+        self.assertTrue(any(x["name"].startswith("(Ex) Doppeltop") for x in m))
+
+    def test_ath_abstand(self):
+        import index_indikatoren as IND
+        ath, _, p = IND.ath_abstand([["2026-01-01", 1, 200, 1, 150]], 150)
+        self.assertEqual(ath, 200)
+        self.assertAlmostEqual(p, -25)
+
+    def test_kombi(self):
+        self.assertEqual(S.kombi(1.0, 0.0), 0.5)
+        self.assertEqual(S.kombi(1.0, None), 1.0)
+        self.assertEqual(S.kombi(1.0, -1.0, "ind"), -1.0)
+        self.assertEqual(S.kombi(1.0, -1.0, "linien"), 1.0)
+
+
 try:
     from streamlit.testing.v1 import AppTest
     OBERFLAECHE = True
@@ -269,7 +359,12 @@ class Seite(unittest.TestCase):
         at.pills(key="is_art").set_value("EMA")
         at.run()
         self.assertFalse(at.exception, [str(e.value) for e in at.exception])
-        at.selectbox(key="is_chart_tf").set_value("4h")
+        for tf in ("4h", "2h", "4d", "2wk"):
+            at.selectbox(key="is_chart_tf").set_value(tf)
+            at.run()
+            self.assertFalse(at.exception, [str(e.value) for e in at.exception])
+        at.pills(key="is_quelle").set_value("ind")
+        at.multiselect(key="is_felder").set_value(["macd", "rsi", "adx"])
         at.run()
         self.assertFalse(at.exception, [str(e.value) for e in at.exception])
 

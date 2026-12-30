@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 
 import gap_analyzer as G
+import index_indikatoren as IND
 import ti_technik as T
 
 # Symbol -> (Kurzname, Anzeigename, Zeitzone, Handelsbeginn, Handelsende)
@@ -436,8 +437,26 @@ def index_analyse(roh, symbol, jetzt=None):
         for a in analysen.values():
             if a and a["schluss"]:
                 kurs = a["schluss"]
+    indikatoren = {tf: IND.auswerten(tfs[tf]) if tfs.get(tf) else None for tf in ZEITRAHMEN}
+    tage = tfs.get("1d") or []
+    ath, ath_datum, ath_pct = IND.ath_abstand(tage, kurs)
     return {"symbol": symbol, "kurs": kurs, "kurs_zeit": zeit, "kerzen": tfs, "analysen": analysen,
+            "indikatoren": indikatoren, "muster": IND.muster(tage) if tage else [],
+            "ath": ath, "ath_datum": ath_datum, "ath_pct": ath_pct,
             "gesamt": gesamt(analysen), "fehler": list(roh.get("fehler") or [])}
+
+
+QUELLEN = {"beides": "Linien + Indikatoren", "linien": "Nur Linien (EMA/SMA)", "ind": "Nur Indikatoren"}
+
+
+def kombi(w_linien, w_ind, quelle="beides"):
+    """Wertung eines Zeitrahmens aus Linien- und Indikator-Wertung (gleich gewichtet)."""
+    if quelle == "linien":
+        return w_linien
+    if quelle == "ind":
+        return w_ind
+    teile = [w for w in (w_linien, w_ind) if w is not None]
+    return sum(teile) / len(teile) if teile else None
 
 
 # ---------------------------------------------------------------------------------------------------- Marken
@@ -497,7 +516,7 @@ def _datum_de(iso):
 
 def marken(ia, auswahl=None, eigene=(), fibs=(), fib_fenster=120, linien_tf=("4h", "1d", "1wk")):
     """Alle Kursmarken eines Index -> [{"name", "wert", "art", "abstand_pct", "seite"}], absteigend nach Wert.
-    art: linie | gap | fib | hochtief | pivot | eigene. auswahl: Menge der arten (None = alle)."""
+    art: linie | gap | fib | hochtief | pivot | muster | eigene. auswahl: Menge der arten (None = alle)."""
     kurs = ia["kurs"]
     tage = ia["kerzen"].get("1d") or []
     aus = []
@@ -515,6 +534,12 @@ def marken(ia, auswahl=None, eigene=(), fibs=(), fib_fenster=120, linien_tf=("4h
             continue
         for (art, p), l in a["linien"].items():
             neu(f"{art} {p} / {ZEITRAHMEN[tf]}", l.get("wert"), "linie")
+        i = (ia.get("indikatoren") or {}).get(tf) or {}
+        neu(f"SMA 20 / {ZEITRAHMEN[tf]}", (i.get("werte") or {}).get("sma20"), "linie")
+    for m in ia.get("muster") or ():
+        neu(m["name"], m["wert"], "muster")
+        if not m["ex"]:
+            neu(f"Nackenlinie {m['name']}", m["nacken"], "muster")
     if tage:
         ath = max(tage, key=lambda k: k[2])
         neu(f"Allzeithoch {_datum_de(ath[0])}", ath[2], "hochtief")

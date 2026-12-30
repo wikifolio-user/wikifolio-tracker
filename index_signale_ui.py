@@ -10,6 +10,7 @@ import html
 
 import streamlit as st
 
+import index_indikatoren as IND
 import index_signale as S
 import ui_stil as UI
 
@@ -19,9 +20,9 @@ NAME = {sym: v[1] for sym, v in S.INDIZES.items()}
 FARBE = {"sb": "#16A34A", "b": "#4ADE80", "n": "#94A3B8", "s": "#F87171", "ss": "#DC2626", "x": "#4B5563"}
 TEXT_FARBE = {"sb": "#ffffff", "b": "#0B1F12", "n": "#0F172A", "s": "#2A0B0B", "ss": "#ffffff", "x": "#E5E7EB"}
 ARTEN_MARKEN = {"linie": "EMA/SMA-Linien", "gap": "Offene Gaps", "fib": "Fibonacci", "hochtief": "Hochs/Tiefs/JSK",
-                "pivot": "Pivot-Punkte", "eigene": "Eigene Marken"}
+                "pivot": "Pivot-Punkte", "muster": "Muster (Doppeltop/-boden)", "eigene": "Eigene Marken"}
 MARKEN_FARBE = {"linie": "#F5B942", "gap": "#60A5FA", "fib": "#A78BFA", "hochtief": "#E5E7EB", "pivot": "#94A3B8",
-                "eigene": "#F472B6"}
+                "muster": "#FB923C", "eigene": "#F472B6"}
 LINIEN_FARBE = {("EMA", 50): "#5EEAD4", ("EMA", 100): "#60A5FA", ("EMA", 200): "#A78BFA",
                 ("SMA", 50): "#FDE68A", ("SMA", 100): "#F59E0B", ("SMA", 200): "#EF4444"}
 FIB_ZONEN = ["rgba(74,222,128,.10)", "rgba(74,222,128,.06)", "rgba(96,165,250,.08)", "rgba(251,191,146,.08)",
@@ -125,19 +126,36 @@ def _arten():
     return ("EMA", "SMA") if wahl == "EMA & SMA" else (wahl,)
 
 
-def _gefiltert(a, arten):
-    """Analyse auf die gewaehlten Linienarten beschraenken -> (wertung, stufe_text, kuerzel, ziele)."""
+def _gefiltert(a, arten, ind=None):
+    """Analyse auf die gewaehlten Linienarten beschraenken, mit Indikatoren je nach Quelle kombiniert.
+    -> (wertung, stufe_text, kuerzel, ziele)"""
     if not a:
         return None, "Keine Daten", "x", {"oben": [], "unten": []}
     stimmen = [w for t, w in a["stimmen"] if any(art in t for art in arten)]
-    wert = sum(stimmen) / len(stimmen) if stimmen else None
+    wl = sum(stimmen) / len(stimmen) if stimmen else None
+    wert = S.kombi(wl, (ind or {}).get("wertung"), st.session_state.get(P + "quelle") or "beides")
     t, k = S.stufe(wert)
     linien = {key: l for key, l in a["linien"].items() if key[0] in arten}
     return wert, t, k, S.linien_ziele(linien, a["kurs"], 2)
 
 
-def _zelle(a, arten):
-    wert, t, k, z = _gefiltert(a, arten)
+IND_KURZ = {"macd": "MACD", "rsi": "RSI", "wt": "WT", "sqz": "SQZ", "dmi": "DMI"}
+
+
+def _ind_zeile(ind):
+    if not ind or not ind.get("stimmen"):
+        return ""
+    teile = []
+    for key, (v, _) in ind["stimmen"].items():
+        pfeil = "▲" if v > 0 else ("▼" if v < 0 else "•")
+        zusatz = f" {ind['werte']['rsi']:.0f}" if key == "rsi" else ""
+        teile.append(f"{IND_KURZ[key]}{zusatz}{pfeil}")
+    warn = " ⚠" if ind.get("hinweise") else ""
+    return f'<div class="z">{" ".join(teile)}{warn}</div>'
+
+
+def _zelle(a, arten, ind=None):
+    wert, t, k, z = _gefiltert(a, arten, ind)
     if wert is None:
         grund = "keine Kerzen" if not a else "zu wenig Historie"
         return (f'<div class="is-zelle" style="background:{FARBE["x"]};color:{TEXT_FARBE["x"]}">'
@@ -155,6 +173,8 @@ def _zelle(a, arten):
              if kx["frisch"] and art in arten]
     if kreuz:
         zeilen.append(f'<div class="z">✦ frisch: {", ".join(kreuz)}</div>')
+    if (st.session_state.get(P + "quelle") or "beides") != "linien":
+        zeilen.append(_ind_zeile(ind))
     return (f'<div class="is-zelle" style="background:{FARBE[k]};color:{TEXT_FARBE[k]}">'
             f'<div class="s"><span>{_e(t)}</span><span>{f"{wert:+.2f}".replace(".", ",")}</span></div>'
             f'{"".join(zeilen)}</div>')
@@ -163,7 +183,7 @@ def _zelle(a, arten):
 def _gesamt_gefiltert(ia, arten):
     s = g = 0.0
     for tf, a in ia["analysen"].items():
-        w = _gefiltert(a, arten)[0]
+        w = _gefiltert(a, arten, (ia.get("indikatoren") or {}).get(tf))[0]
         if w is not None:
             s += S.GEWICHT[tf] * w
             g += S.GEWICHT[tf]
@@ -187,12 +207,15 @@ def _matrix(alle):
         zeit = ia["kurs_zeit"].strftime("%d.%m. %H:%M") if ia.get("kurs_zeit") else ""
         name = (f'<div class="is-name"><b>{_e(NAME[sym])}</b><div>{S.de(ia["kurs"])} · {_e(zeit)}</div>'
                 f'<div style="margin-top:3px">{_badge(t, k, w)}</div></div>')
-        zellen = "".join(f"<td>{_zelle(ia['analysen'].get(tf), arten)}</td>" for tf in S.ZEITRAHMEN)
+        ind = ia.get("indikatoren") or {}
+        zellen = "".join(f"<td>{_zelle(ia['analysen'].get(tf), arten, ind.get(tf))}</td>" for tf in S.ZEITRAHMEN)
         zeilen.append(f"<tr><td>{name}</td>{zellen}</tr>")
     st.markdown(f'<div class="is-tabwrap"><table class="is-tab"><tr><th>Index</th>{kopf}</tr>{"".join(zeilen)}'
                 f'</table></div>', unsafe_allow_html=True)
     st.caption("▲ nächstes Linienziel über dem Kurs · ▼ nächste Linien-Unterstützung darunter · GC/DC = frisches "
-               f"Golden/Death Cross 50/200 (≤ {S.KREUZ_FRISCH} Kerzen). Wertung nur aus abgeschlossenen Kerzen.")
+               f"Golden/Death Cross 50/200 (≤ {S.KREUZ_FRISCH} Kerzen) · Indikatoren ▲ bullisch / ▼ bärisch / • neutral "
+               "(MACD, RSI, WT = WaveTrend, SQZ = Squeeze Momentum, DMI), ⚠ = überkauft/überverkauft oder Squeeze. "
+               "Wertung nur aus abgeschlossenen Kerzen.")
 
 
 def _leiter(liste, kurs, n=5):
@@ -213,7 +236,8 @@ def _tf_karten(ia, arten):
     karten = []
     for tf, name in S.ZEITRAHMEN.items():
         a = ia["analysen"].get(tf)
-        wert, t, k, _ = _gefiltert(a, arten)
+        ind = (ia.get("indikatoren") or {}).get(tf) or {}
+        wert, t, k, _ = _gefiltert(a, arten, ind)
         if not a:
             karten.append(f'<div class="is-tf"><div class="k"><b>{_e(name)}</b>{_badge(t, k)}</div>'
                           f'<div class="is-hinweis">Keine Kerzen geladen.</div></div>')
@@ -223,6 +247,9 @@ def _tf_karten(ia, arten):
                     ordnung={x: v for x, v in a["ordnung"].items() if x in arten},
                     ziele=S.linien_ziele(linien, a["kurs"]))
         saetze = "".join(f"<li>{_e(x)}</li>" for x in S.saetze(teil))
+        saetze += "".join(f"<li>{'▲' if v > 0 else ('▼' if v < 0 else '•')} {_e(txt)}</li>"
+                          for v, txt in (ind.get("stimmen") or {}).values())
+        saetze += "".join(f"<li>⚠ {_e(x)}</li>" for x in ind.get("hinweise") or [])
         zeilen = []
         for art in arten:
             for p in S.PERIODEN:
@@ -250,33 +277,61 @@ def _kurz(text, n):
     return text if len(text) <= n else text[:n - 1].rstrip(" ·") + "…"
 
 
-def _chart(ia, liste, arten):
+TRENDLINIEN = ["EMA 20", "EMA 50", "SMA 20", "SMA 50", "keine"]
+FELDER = {"macd": "MACD", "sqz": "Squeeze Momentum", "wt": "WaveTrend", "dmi": "DMI (+DI/−DI)", "adx": "ADX",
+          "rsi": "RSI"}
+
+
+def _chart(ia, liste, arten, fibs_eigen=()):
     import numpy as np
-    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
     s = st.session_state
     s.setdefault(P + "chart_tf", "1d")
     s.setdefault(P + "chart_n", 150)
+    s.setdefault(P + "trend", "EMA 20")
+    s.setdefault(P + "felder", ["macd", "sqz", "wt", "dmi", "adx"])
+    s.setdefault(P + "sma20", True)
+    alle_tf = dict(S.ZEITRAHMEN, **IND.CHART_EXTRA)
     with st.container(horizontal=True, key=P + "chart_reihe"):
-        tf = st.selectbox("Zeitrahmen", list(S.ZEITRAHMEN), format_func=S.ZEITRAHMEN.get, key=P + "chart_tf")
+        tf = st.selectbox("Zeitrahmen", list(alle_tf), format_func=alle_tf.get, key=P + "chart_tf")
         n = st.select_slider("Kerzen", [60, 100, 150, 250, 400], key=P + "chart_n")
-    kerzen = ia["kerzen"].get(tf) or []
+        trend = st.selectbox("Trendlinie (grün steigt / rot fällt)", TRENDLINIEN, key=P + "trend")
+    with st.container(horizontal=True, key=P + "chart_reihe2"):
+        felder = st.multiselect("Indikator-Felder", list(FELDER), format_func=FELDER.get, key=P + "felder")
+        sma20 = st.toggle("SMA 20", key=P + "sma20")
+    kerzen = IND.chart_kerzen(ia, tf, S.buendeln)
     if not kerzen:
         st.info("Für diesen Zeitrahmen liegen keine Kerzen vor.")
         return
-    c = np.array([k[4] for k in kerzen], float)
+    o_, h_, l_, c = IND._arr(kerzen)
+    r = IND.reihen(kerzen)
     sicht = kerzen[-n:]
     x = [k[0].replace("T", " ") for k in sicht]
-    fig = go.Figure(go.Candlestick(x=x, open=[k[1] for k in sicht], high=[k[2] for k in sicht],
-                                   low=[k[3] for k in sicht], close=[k[4] for k in sicht], name=NAME[ia["symbol"]],
-                                   increasing_line_color="#34D399", decreasing_line_color="#F87171",
-                                   showlegend=False))
+    zeilen = 1 + len(felder)
+    hoehen = [0.52] + [0.48 / len(felder)] * len(felder) if felder else [1.0]
+    fig = make_subplots(rows=zeilen, cols=1, shared_xaxes=True, vertical_spacing=0.025, row_heights=hoehen)
+    fig.add_candlestick(x=x, open=[k[1] for k in sicht], high=[k[2] for k in sicht], low=[k[3] for k in sicht],
+                        close=[k[4] for k in sicht], name=NAME[ia["symbol"]], increasing_line_color="#34D399",
+                        decreasing_line_color="#F87171", showlegend=False, row=1, col=1)
     for art in arten:
         for p in S.PERIODEN:
-            r = (S.T.ema(c, p) if art == "EMA" else S.T.sma(c, p))[-n:]
-            if np.isfinite(r).any():
-                fig.add_scatter(x=x, y=r, mode="lines", name=f"{art} {p}",
+            lin = (S.T.ema(c, p) if art == "EMA" else S.T.sma(c, p))[-n:]
+            if np.isfinite(lin).any():
+                fig.add_scatter(x=x, y=lin, mode="lines", name=f"{art} {p}", row=1, col=1,
                                 line=dict(color=LINIEN_FARBE[(art, p)], width=1.4 if p == 200 else 1.1,
                                           dash="dot" if art == "SMA" else "solid"))
+    if sma20:
+        fig.add_scatter(x=x, y=r["sma20"][-n:], mode="lines", name="SMA 20", row=1, col=1,
+                        line=dict(color="#E5E7EB", width=1, dash="dot"))
+    if trend != "keine":
+        art, laenge = trend.split()
+        lin, richtung = IND.trendlinie(c, art, int(laenge))
+        lin, richtung = lin[-n:], richtung[-n:]
+        for vz, farbe, name in ((1, "#22C55E", f"{trend} steigt"), (-1, "#EF4444", f"{trend} fällt")):
+            y = [v if (d == vz or (i + 1 < len(richtung) and richtung[i + 1] == vz)) else None
+                 for i, (v, d) in enumerate(zip(lin, richtung))]
+            fig.add_scatter(x=x, y=y, mode="lines", name=name, connectgaps=False, row=1, col=1,
+                            line=dict(color=farbe, width=2.6))
     lo = min(k[3] for k in sicht)
     hi = max(k[2] for k in sicht)
     rand = (hi - lo) * 0.08
@@ -285,17 +340,24 @@ def _chart(ia, liste, arten):
     sichtbar = [m for m in liste if unten <= m["wert"] <= oben]
     sichtbar.sort(key=lambda m: abs(m["wert"] - kurs) if kurs else 0)
     sichtbar = sichtbar[:16 if not UI.ist_smartphone() else 9]
-    fibs = sorted([m for m in sichtbar if m["art"] == "fib" and "(auto)" in m["name"]], key=lambda m: -m["wert"])
-    for i in range(len(fibs) - 1):
-        fig.add_hrect(y0=fibs[i + 1]["wert"], y1=fibs[i]["wert"], fillcolor=FIB_ZONEN[i % len(FIB_ZONEN)],
-                      line_width=0, layer="below")
+    zonen_von = s.get(P + "zonen") or "auto"
+    if zonen_von == "auto":
+        zonen = [m for m in liste if m["art"] == "fib" and "(auto)" in m["name"] and "Ziel" not in m["name"]]
+    else:
+        f = next((f for f in fibs_eigen if f["id"] == zonen_von), None)
+        zonen = [dict(name=z["name"], wert=z["wert"]) for z in
+                 S.fib_stufen(f["tief"], f["hoch"], f.get("richtung", "auf"), f["name"], ziele=False)] if f else []
+    zonen = sorted(zonen, key=lambda m: -m["wert"])
+    for i in range(len(zonen) - 1):
+        fig.add_hrect(y0=zonen[i + 1]["wert"], y1=zonen[i]["wert"], fillcolor=FIB_ZONEN[i % len(FIB_ZONEN)],
+                      line_width=0, layer="below", row=1, col=1)
     abstand = (oben - unten) * (0.045 if UI.ist_smartphone() else 0.028)   # Mindestabstand der Beschriftungen
     letzte_y = None
     max_text = 24 if UI.ist_smartphone() else 44
     for m in sorted(sichtbar, key=lambda m: -m["wert"]):
         farbe = MARKEN_FARBE[m["art"]]
         fig.add_hline(y=m["wert"], line=dict(color=farbe, width=1, dash="dash" if m["art"] == "pivot" else "solid"),
-                      opacity=0.55)
+                      opacity=0.55, row=1, col=1)
         y = m["wert"] if letzte_y is None else min(m["wert"], letzte_y - abstand)
         if y < m["wert"] - abstand:           # Beschriftung waere zu weit von ihrer Linie entfernt -> nur Linie
             continue
@@ -304,15 +366,74 @@ def _chart(ia, liste, arten):
                            text=f"{_e(_kurz(m['name'], max_text))}  <b>{S.de(m['wert'])}</b>", showarrow=False,
                            font=dict(size=10, color=farbe), bgcolor="rgba(7,9,15,.78)")
     if kurs:
-        fig.add_hline(y=kurs, line=dict(color="#7C9CFF", dash="dot", width=1.5))
+        fig.add_hline(y=kurs, line=dict(color="#7C9CFF", dash="dot", width=1.5), row=1, col=1)
+        ath = f" · {S.pct(ia['ath_pct'])} zum Allzeithoch" if ia.get("ath_pct") is not None else ""
         fig.add_annotation(x=0, xref="paper", y=kurs, yref="y", xanchor="left", yanchor="bottom",
-                           text=f"Kurs {S.de(kurs)}", showarrow=False, font=dict(size=11, color="#7C9CFF"),
+                           text=f"Kurs {S.de(kurs)}{ath}", showarrow=False, font=dict(size=11, color="#7C9CFF"),
                            bgcolor="rgba(14,17,23,.7)")
-    fig.update_layout(height=600, margin=dict(l=10, r=10, t=10, b=30), xaxis_rangeslider_visible=False,
-                      yaxis=dict(range=[unten, oben], side="right"),
-                      xaxis=dict(type="category", nticks=8, showgrid=False),
-                      legend=dict(orientation="h", y=-0.12, x=0))
+    for zeile, feld in enumerate(felder, 2):
+        _feld(fig, feld, r, x, n, zeile)
+    fig.update_layout(height=560 + 150 * len(felder), margin=dict(l=10, r=10, t=10, b=30),
+                      xaxis_rangeslider_visible=False, legend=dict(orientation="h", y=-0.04, x=0),
+                      yaxis=dict(range=[unten, oben], side="right"))
+    fig.update_xaxes(type="category", nticks=8, showgrid=False)
+    for zeile in range(2, zeilen + 1):
+        fig.update_yaxes(side="right", row=zeile, col=1)
     st.plotly_chart(UI.chart_stil(fig, schrumpfen=False), width="stretch", key=P + "chart")
+    st.caption("Indikatoren mit Standardeinstellungen: MACD 12/26/9 · Squeeze Momentum 20/2,0/1,5 (Kreuze auf der "
+               "Nulllinie: grau = Squeeze aktiv) · WaveTrend 10/21 (Zonen ±53/±60) · DMI/ADX 14 · RSI 14. "
+               "Die Einstellungen der Videos sind nicht bekannt.")
+
+
+def _feld(fig, feld, r, x, n, zeile):
+    import numpy as np
+    sl = slice(-n, None)
+
+    def linie(y, name, farbe, dash="solid", breite=1.3):
+        fig.add_scatter(x=x, y=y[sl], mode="lines", name=name, line=dict(color=farbe, width=breite, dash=dash),
+                        showlegend=False, row=zeile, col=1)
+
+    def balken(y, farben, name):
+        fig.add_bar(x=x, y=y[sl], marker_color=farben, name=name, showlegend=False, row=zeile, col=1)
+
+    if feld == "macd":
+        h = r["hist"][sl]
+        vor = np.roll(r["hist"], 1)[sl]
+        farben = ["#26A69A" if v >= 0 and v >= w else "#B2DFDB" if v >= 0 else "#FF5252" if v < w else "#FFCDD2"
+                  for v, w in zip(h, vor)]
+        balken(r["hist"], farben, "MACD-Histogramm")
+        linie(r["macd"], "MACD", "#2962FF")
+        linie(r["signal"], "Signal", "#FF6D00")
+    elif feld == "sqz":
+        m = r["sqz"][sl]
+        vor = np.roll(r["sqz"], 1)[sl]
+        farben = ["#00E676" if v >= 0 and v > w else "#1B8E3E" if v >= 0 else "#FF1744" if v < w else "#8B1A1A"
+                  for v, w in zip(m, vor)]
+        balken(r["sqz"], farben, "Squeeze Momentum")
+        an = r["sqz_an"][sl]
+        fig.add_scatter(x=x, y=[0] * len(x), mode="markers", marker=dict(symbol="cross-thin", size=6, line=dict(
+            width=1.5, color=["#9CA3AF" if a == 1 else "#3B82F6" for a in an])), showlegend=False, name="Squeeze",
+            row=zeile, col=1)
+    elif feld == "wt":
+        for g, farbe in ((60, "#EF4444"), (53, "#EF4444"), (-53, "#22C55E"), (-60, "#22C55E")):
+            fig.add_hline(y=g, line=dict(color=farbe, width=1, dash="solid" if abs(g) == 60 else "dot"),
+                          opacity=0.6, row=zeile, col=1)
+        fig.add_scatter(x=x, y=(r["wt1"] - r["wt2"])[sl], fill="tozeroy", mode="none", name="WT-Differenz",
+                        fillcolor="rgba(250,204,21,.35)", showlegend=False, row=zeile, col=1)
+        linie(r["wt1"], "WaveTrend 1", "#22C55E")
+        linie(r["wt2"], "WaveTrend 2", "#EF4444", dash="dot")
+    elif feld == "dmi":
+        linie(r["pdi"], "+DI", "#22C55E")
+        linie(r["mdi"], "−DI", "#EF4444")
+    elif feld == "adx":
+        a = r["adx"][sl]
+        balken(r["adx"], ["#22C55E" if v >= IND.ADX_TREND else "#6B7280" for v in np.nan_to_num(a)], "ADX")
+    elif feld == "rsi":
+        for g in (70, 30):
+            fig.add_hline(y=g, line=dict(color="#9CA3AF", width=1, dash="dot"), row=zeile, col=1)
+        linie(r["rsi"], "RSI", "#A78BFA")
+    fig.add_annotation(x=0, xref="paper", y=1, yref=f"y{zeile} domain", xanchor="left", yanchor="top",
+                       text=FELDER[feld], showarrow=False, font=dict(size=10, color="#A9ACB0"))
 
 
 def _tabelle(liste, kurs):
@@ -409,6 +530,7 @@ def seite(h=None):
                "Keine Anlageberatung.")
     with st.container(horizontal=True, key=P + "kopf"):
         st.pills("Linien", ["EMA & SMA", "EMA", "SMA"], key=P + "art", default="EMA & SMA")
+        st.pills("Wertung aus", list(S.QUELLEN), format_func=S.QUELLEN.get, key=P + "quelle", default="beides")
         if st.button("🔄 Neu laden", key=P + "neu", help="Kurse frisch abrufen (sonst 15 Min zwischengespeichert)"):
             s[P + "stempel"] = s.get(P + "stempel", 0) + 1
     with st.spinner("Lade Kerzen für 7 Indizes …"):
@@ -425,7 +547,7 @@ def seite(h=None):
     sym = st.pills("Index", SYMBOLE, format_func=NAME.get, key=P + "index", default=SYMBOLE[0]) or SYMBOLE[0]
     ia = alle[sym]
     daten = _eigene(h)
-    s.setdefault(P + "marken_arten", ["linie", "gap", "fib", "hochtief", "eigene"])
+    s.setdefault(P + "marken_arten", ["linie", "gap", "fib", "hochtief", "muster", "eigene"])
     s.setdefault(P + "linien_tf", ["4h", "1d", "1wk"])
     s.setdefault(P + "fib_fenster", 120)
     with st.expander("⚙️ Welche Marken anzeigen?"):
@@ -446,8 +568,10 @@ def seite(h=None):
                 f"{S.de(auto['hoch'] if auto['richtung'] == 'auf' else auto['tief'])} "
                 f"({_e(auto['tief_datum'] if auto['richtung'] == 'auf' else auto['hoch_datum'])} bis "
                 f"{_e(auto['hoch_datum'] if auto['richtung'] == 'auf' else auto['tief_datum'])})") if auto else ""
+    ath_text = (f'<div class="is-hinweis" style="margin-top:6px">{S.pct(ia["ath_pct"])} zum Allzeithoch '
+                f'{S.de(ia["ath"])}</div>' if ia.get("ath_pct") is not None else "")
     st.markdown(f'<div class="is-kopf"><div class="is-karte"><div class="t">{_e(NAME[sym])} · Stand {_e(zeit)}</div>'
-                f'<div class="w">{S.de(ia["kurs"])}</div><div>{_badge(t, k, w)}</div></div>'
+                f'<div class="w">{S.de(ia["kurs"])}</div><div>{_badge(t, k, w)}</div>{ath_text}</div>'
                 f'<div class="is-karte"><div class="d">{_e(S.zusammenfassung(ia, liste))}</div>'
                 f'<div class="is-hinweis" style="margin-top:4px">{fib_text}</div></div></div>',
                 unsafe_allow_html=True)
@@ -460,7 +584,15 @@ def seite(h=None):
         _tabelle(liste, ia["kurs"])
 
     st.markdown("### 📈 Chart mit Marken")
-    _chart(ia, liste, arten)
+    eigen = daten["fibs"].get(sym, [])
+    optionen = ["auto"] + [f["id"] for f in eigen]
+    if s.get(P + "zonen") not in optionen:
+        s[P + "zonen"] = "auto"
+    namen = {"auto": "Fibonacci automatisch", **{f["id"]: f"{f['name']} ({S.de(f['tief'], 0)} → {S.de(f['hoch'], 0)})"
+                                                   for f in eigen}}
+    st.selectbox("Farbige Zonen im Chart (Konsolidierung/Fibonacci)", optionen, format_func=namen.get,
+                 key=P + "zonen")
+    _chart(ia, liste, arten, eigen)
 
     st.markdown("### 🧭 Zeitrahmen im Detail")
     _tf_karten(ia, arten)
@@ -482,6 +614,17 @@ def seite(h=None):
   High-Low-Gaps (Tageskerzen seit 2015), Allzeithoch, Jahresschlusskurs (JSK), Vortag/Vorwoche/Vormonat,
   52-Wochen-Hoch/-Tief, Pivot-Punkte (klassisch, Vortag), Fibonacci (automatisch: höchstes Hoch und tiefstes
   Tief der gewählten Handelstage; Stufen 23,6/38,2/50/61,8/76,4 % und Ziele 127,2/161,8 %) und eigene Marken.
+- **Indikatoren (je eine Stimme):** MACD 12/26/9 über/unter Signallinie · RSI 14 über/unter 50 ·
+  WaveTrend 10/21 Linie 1 über/unter Linie 2 (überkauft ab +53, überverkauft ab −53) · Squeeze Momentum
+  20 positiv/negativ (Squeeze aktiv = Bollinger-Bänder innerhalb der Keltner-Kanäle) · DMI 14 +DI über/unter
+  −DI, nur bei ADX ≥ {IND.ADX_TREND} (sonst neutral). Indikator-Wertung = Mittelwert; „Linien + Indikatoren“ =
+  Mittelwert aus Linien- und Indikator-Wertung.
+- **Muster (Tageskerzen, letzte 250 Tage):** Doppeltop/3x Top bzw. Doppelboden = mindestens zwei bestätigte
+  Wendepunkte (±5 Tage) innerhalb von 1 %, höchstens 40 Handelstage auseinander, mit mindestens 3 %
+  Rücksetzer dazwischen. „(Ex)“ = später per
+  Schlusskurs überwunden bzw. unterschritten; sonst zusätzlich die Nackenlinie als Marke.
+- **Zusätzliche Chart-Zeitrahmen:** 2 und 3 Std aus 1-Std-Kerzen, 4 Tage und 2 Wochen aus Tages-/Wochenkerzen.
+  8 Std gibt es nicht: Bei Cash-Indizes (Handel ≤ 8,5 Std) wäre das nur die Tageskerze.
 - Golden/Death Cross gilt bis {S.KREUZ_FRISCH} Kerzen als „frisch“. Kurze Zeitrahmen erzeugen viele
   Fehlsignale – die höheren Zeitrahmen zählen deshalb mehr.
 - **Keine Anlageberatung.** Signale sind reine Rechenergebnisse aus Kursdaten.
