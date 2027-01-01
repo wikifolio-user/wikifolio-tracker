@@ -688,6 +688,11 @@ def _vorschlag_zeigen(h, v):
                f"Auswahl aus {FMT.zahl(v.get('aktien_basis') or 0, 0)} Aktien des Qualitäts-Scores "
                + ("mit ISIN, die bei Lang & Schwarz handelbar sind." if v.get("nur_ls") else
                   "mit ISIN (Handelbarkeit bei Lang & Schwarz bitte im wikifolio prüfen)."))
+    ruhe = sum(1 for p in (neu.get("positionen") or {}).values() if p.get("ruhe"))
+    if ruhe:
+        st.caption(f"🧘 Nicht-handeln-Zone: {ruhe} gehaltene Position{'en' if ruhe != 1 else ''} weich"
+                   f"{'en' if ruhe != 1 else 't'} höchstens {WI.NICHT_HANDELN * 100:.0f} % vom Zielwert ab und "
+                   f"{'werden' if ruhe != 1 else 'wird'} nicht angepasst – spart Aufträge und Spread.")
     if v.get("verworfen"):
         st.caption(f"{len(v['verworfen'])} Live-Kurs(e) wichen um mehr als 50 % vom letzten Tagesschluss ab und wurden "
                    "verworfen – dort gilt der Tagesschluss.")
@@ -1108,9 +1113,12 @@ def _methodik():
             "je Region + Thema (sonst würden z. B. zehn fast gleiche S&P-500-ETFs gewählt).\n"
             f"- **Nach Bedarf:** „Liste jetzt erstellen“ bewertet neu und holt aktuelle Kurse (ls-tc.de). Ein Wert "
             f"bleibt, solange er in den Top {WI.PUFFER_AKTIEN} (Aktien) bzw. Top {WI.PUFFER_ETF} (ETFs) steht – kein "
-            "Tausch wegen kleiner Score-Schwankungen; freie Plätze bekommen die Besten. Alle Positionen werden "
-            "auf das Zielgewicht zurückgesetzt (im wikifolio ohne Ordergebühren; der Spread zwischen Geld- und "
-            "Briefkurs fällt trotzdem an). Ein gehaltener Wert bleibt auch, wenn sein Stückpreis bis zum doppelten "
+            "Tausch wegen kleiner Score-Schwankungen; freie Plätze bekommen die Besten. "
+            f"**Nicht-handeln-Zone:** Eine gehaltene Position wird nur dann auf ihr Zielgewicht gebracht, wenn ihr "
+            f"Wert mehr als {WI.NICHT_HANDELN * 100:.0f} % davon abweicht – das erspart Mini-Aufträge, denn im wikifolio "
+            "fallen zwar keine Ordergebühren an, der Spread zwischen Geld- und Briefkurs aber bei jedem Auftrag. "
+            f"Bliebe dadurch zu wenig oder mehr als {WI.KASSE_REST_MAX * 100:.0f} % Kasse, werden die am stärksten "
+            "abweichenden Positionen doch angepasst. Ein gehaltener Wert bleibt auch, wenn sein Stückpreis bis zum doppelten "
             "Budget je Position steigt.\n"
             "- **Sicherungen:** Verdacht auf Aktiensplit (Kurs seit der letzten Liste unter 55 % bzw. über 180 %) sperrt "
             "das Übernehmen, bis du es bestätigst; unplausible Live-Kurse (mehr als 50 % vom Tagesschluss entfernt) "
