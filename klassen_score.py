@@ -17,7 +17,10 @@ import re
 
 ZEITRAEUME = (("10J", 10), ("5J", 5), ("3J", 3), ("1J", 1))
 # Hebel-/Short-/Daily-Produkte (auch vom Investment-Scanner genutzt: scanner._HEBEL)
-HEBEL = re.compile(r"(\b[2-9]x\b|\bx[2-9]\b|leverag|short|\bbear\b|\bbull\b|daily|ultra|hebel|inverse|"
+# "Short/Ultra Short Duration", "Short Term", "Short Maturity" = kurz laufende Anleihen, kein Short-Produkt
+HEBEL = re.compile(r"(\b[2-9]x\b|\bx[2-9]\b|leverag|"
+                   r"(?<!ultra )(?<!ultra-)short(?![\s-]*(?:duration|term|maturity|dated))|\bbear\b|"
+                   r"\bbull\b|daily|ultra(?![\s-]*short)|hebel|inverse|"
                    r"\b[2-9]\s?fach|\bfaktor\b)", re.I)
 
 # (Schluessel, Titel, Gewicht %, Grenze schlecht, Grenze gut)

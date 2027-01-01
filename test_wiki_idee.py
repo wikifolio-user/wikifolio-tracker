@@ -25,19 +25,42 @@ class Rangliste(unittest.TestCase):
         eintraege = [aktie(1, 80), aktie(2, 80), aktie(3, 80)]
         inv = {"T1": {"score": 90, "fv": 40.0}, "T2": {"score": 10, "fv": -20.0}}
         liste, aus = WI.aktien_rangliste(eintraege, inv)
-        self.assertEqual([w["id"] for w in liste], ["A1", "A3", "A2"])     # A3: nur Qualitaets-Score (80), Gewichte umverteilt
+        self.assertEqual([w["id"] for w in liste], ["A1", "A3", "A2"])     # A3: fehlende Bausteine = Median
         a1 = liste[0]
         self.assertAlmostEqual(a1["mix"], (40 * 80 + 30 * 90 + 20 * 100) / 90, places=1)   # ohne Q x Kurs
-        self.assertEqual(liste[1]["mix"], 80.0)                       # A3: nur Qualitaets-Score -> nicht gedeckelt
+        # A3 ohne Investoren-Daten: Median von 90/10 = 50 und fv-Rang 50 -> genau zwischen A1 und A2
+        self.assertAlmostEqual(liste[1]["mix"], (40 * 80 + 30 * 50 + 20 * 50) / 90, places=1)
+        self.assertEqual(liste[1]["ersatz"], {"investoren": 50.0, "unterbewertung": 50.0})
         self.assertEqual(aus, [])
 
     def test_kein_deckel_ohne_investoren(self):
         liste, _ = WI.aktien_rangliste([aktie(1, 99), aktie(2, 70)], {"T2": {"score": 60, "fv": 5.0}})
-        self.assertEqual((liste[0]["id"], liste[0]["mix"]), ("A1", 99.0))   # nicht mehr ~72 wie mit Neutralwert 50
+        # fehlende Investoren-Daten zaehlen mit dem Median (60) - Platz 1 bleibt, aber kein Vorteil durch fehlende Daten
+        self.assertEqual(liste[0]["id"], "A1")
+        self.assertAlmostEqual(liste[0]["mix"], (40 * 99 + 30 * 60 + 20 * 50) / 90, places=1)
         b = WI.begruendung(dict(liste[0], art="aktie"))
         text = " ".join(z for _, zs in b["abschnitte"] for z in zs)
-        self.assertIn("geht anteilig auf die übrigen", text)
-        self.assertIn("Qualitäts-Score: 99 × 100 %", text)
+        self.assertIn("zählt mit dem Median aller Aktien 60", text)
+        self.assertIn("Qualitäts-Score: 99 × 44 %", text)
+
+    def test_fehlende_daten_kein_vorteil(self):
+        """Audit F-02: ohne Investoren-Daten darf eine Aktie nicht vor einer gleich guten mit typischen Daten liegen."""
+        inv = {"T2": {"score": 50.0, "fv": 0.0}, "T3": {"score": 70.0, "fv": 20.0}, "T4": {"score": 30.0, "fv": -20.0}}
+        liste, _ = WI.aktien_rangliste([aktie(i, 80) for i in (1, 2, 3, 4)], inv)
+        mix = {w["id"]: w["mix"] for w in liste}
+        self.assertAlmostEqual(mix["A1"], mix["A2"], places=1)          # A2 = Median-Aktie
+
+    def test_veraltete_investoren_daten(self):
+        import datetime
+        inv = {"T1": {"score": 95.0, "fv": 50.0, "st": "2026-10-01"}, "T2": {"score": 40.0, "fv": 0.0, "st": "2026-12-20"}}
+        liste, _ = WI.aktien_rangliste([aktie(1, 80), aktie(2, 80)], inv, heute=datetime.date(2026, 12, 30))
+        a1 = next(w for w in liste if w["id"] == "A1")
+        self.assertIsNone(a1["teile"]["investoren"])                     # 90 Tage alt -> zaehlt als fehlend
+        liste, _ = WI.aktien_rangliste([aktie(1, 80), aktie(2, 80)], inv)
+        self.assertEqual(next(w for w in liste if w["id"] == "A1")["teile"]["investoren"], 95.0)
+        inv["T1"]["c"] = {"altman": [0, 0, 1]}                           # Warnsignal gilt auch bei alten Daten
+        _, aus = WI.aktien_rangliste([aktie(1, 80), aktie(2, 80)], inv, heute=datetime.date(2026, 12, 30))
+        self.assertEqual([x["name"] for x in aus], ["Aktie 001"])
 
     def test_warnsignale_ausgeschlossen(self):
         eintraege = [aktie(1, 90), aktie(2, 90), aktie(3, 90), aktie(4, 90)]
@@ -104,6 +127,89 @@ class Auswahl(unittest.TestCase):
                                              for w in rangliste(5)]
         ziel = WI.auswahl(teuer, 3, 3, (), 10, budget=1400.0)
         self.assertTrue(all(w["kurs"] <= 1400 for w in ziel))
+
+
+class AuditKorrekturen(unittest.TestCase):
+    """Befunde aus dem Audit vom 01.01.2027 (F-01, F-03, F-04, F-05, F-08, F-12)."""
+
+    def start(self):
+        a, e = rangliste(60, gruppen=60), rangliste(25, "etf", gruppen=25, kurs=100.0)
+        for w in a + e:
+            w["isin"] = f"IS{w['id']}"
+        d, _ = WI.umschichten({}, a, e, {}, "2026-11-03")
+        return WI.ausfuehren({}, d, {}), a, e
+
+    def test_split_verdacht(self):
+        d, a, e = self.start()
+        i = next(iter(d["positionen"]))
+        k = d["positionen"][i]["kurs"]
+        self.assertEqual(WI.split_verdacht(d, {i: k * 0.9}), [])
+        v = WI.split_verdacht(d, {i: k / 4})
+        self.assertEqual((v[0]["id"], v[0]["faktor"]), (i, 4.0))
+        self.assertEqual(WI.split_verdacht(d, {i: k * 10})[0]["richtung"], "anstieg")
+
+    def test_einstand_bleibt(self):
+        d, a, e = self.start()
+        i = "A1"
+        e0 = d["positionen"][i]["kurs"]
+        preise = {j: p["kurs"] * (1.3 if j == i else 1.0) for j, p in d["positionen"].items()}
+        n, auf = WI.umschichten(d, [dict(w) for w in a], [dict(w) for w in e], preise, "2026-12-01")
+        n = WI.ausfuehren(d, n, {})
+        self.assertAlmostEqual(n["positionen"][i]["kurs"], e0 * 1.3)      # Bewertung: aktueller Kurs
+        self.assertAlmostEqual(WI.einstand(n["positionen"][i]), e0)       # Einstand: unveraendert (nur Verkauf)
+        j = next(x["id"] for x in auf if x["aktion"] == "Kauf")            # Zukauf: gewichteter Durchschnitt
+        alt = d["positionen"][j]
+        p = n["positionen"][j]
+        self.assertGreater(p["stueck"], alt["stueck"])
+        self.assertAlmostEqual(WI.einstand(p), (alt["stueck"] * alt["kurs"] + (p["stueck"] - alt["stueck"])
+                                                * preise[j]) / p["stueck"], places=3)
+
+    def test_hand_position_ueber_isin(self):
+        d, a, e = self.start()
+        p = d["positionen"]["A1"]
+        zeilen = [{"id": i, "stueck": q["stueck"], "kurs": q["kurs"]} for i, q in d["positionen"].items() if i != "A1"]
+        zeilen.append({"id": None, "name": "Aktie 001", "isin": p["isin"], "art": "aktie", "stueck": p["stueck"],
+                       "kurs": p["kurs"]})
+        k, _ = WI.korrigieren(d, zeilen, d["kasse"], "2026-11-04")
+        self.assertIn(f"H:{p['isin']}", k["positionen"])
+        k2 = WI.ids_angleichen(k, a, e)
+        self.assertIn("A1", k2["positionen"])
+        _, auf = WI.umschichten(k2, [dict(w) for w in a], [dict(w) for w in e], {}, "2026-11-05")
+        self.assertFalse([x for x in auf if x.get("isin") == p["isin"] or x["id"] == "A1"])
+
+    def test_gruppe_ohne_angabe_begrenzt(self):
+        r = rangliste(30, "etf")
+        for w in r:
+            w["gruppe"] = "–"
+        ziel = WI.auswahl(r[:2] + [dict(w, gruppe=f"G{w['rang']}") for w in r[2:]], 20, 24, (), 2)
+        self.assertEqual(sum(1 for w in ziel if w["gruppe"] == "–"), 2)
+        ziel = WI.auswahl(r, 20, 24, (), 2)                          # nur "–": wird aufgefuellt, nicht leer
+        self.assertEqual(len(ziel), 20)
+        self.assertEqual(sum(1 for w in ziel if w["auswahl"] == "aufgefuellt"), 18)
+
+    def test_gehaltener_teurer_wert_bleibt(self):
+        r = rangliste(10)
+        r[0]["kurs"] = 2000.0
+        ziel = WI.auswahl(r, 5, 6, {r[0]["id"]}, 10, budget=1400.0)
+        self.assertIn(r[0]["id"], [w["id"] for w in ziel])
+        ziel = WI.auswahl(r, 5, 6, set(), 10, budget=1400.0)              # neu kaufen: weiter nur bis Budget
+        self.assertNotIn(r[0]["id"], [w["id"] for w in ziel])
+        r[0]["kurs"] = 3000.0
+        self.assertNotIn(r[0]["id"], [w["id"] for w in WI.auswahl(r, 5, 6, {r[0]["id"]}, 10, budget=1400.0)])
+
+    def test_live_kurs_plausibel(self):
+        ok, weg = WI.live_pruefen({"a": 101.0, "b": 10000.0, "c": 5.0}, {"a": 100.0, "b": 100.0})
+        self.assertEqual((ok, weg), ({"a": 101.0, "c": 5.0}, ["b"]))
+
+    def test_korrektur_kaufkurs_ist_einstand(self):
+        d, a, e = self.start()
+        zeilen = [{"id": i, "stueck": q["stueck"], "kurs": q["kurs"]} for i, q in d["positionen"].items()]
+        zeilen[0]["kurs"] = 12.34
+        k, aend = WI.korrigieren(d, zeilen, d["kasse"], "2026-11-04")
+        p = k["positionen"][zeilen[0]["id"]]
+        self.assertEqual(WI.einstand(p), 12.34)
+        self.assertEqual(p["kurs"], d["positionen"][zeilen[0]["id"]]["kurs"])     # Bewertung unveraendert
+        self.assertEqual(len(aend), 1)
 
 
 class Depot(unittest.TestCase):
