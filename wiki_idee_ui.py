@@ -12,6 +12,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import aktien_signal as AS
 import etf_merkmale as EM
 import formate as FMT
 import klassen_score as KS
@@ -26,6 +27,42 @@ SL_BEREICH = "ki_invest"
 PFAD_RANG = "state/wiki_idee/rangliste.json"
 TEIL_TITEL = {k: t for k, t, _ in WI.BAUSTEINE}
 VORSCHLAG = "_wiki_vorschlag"
+SIGNAL_HILFE = ("Chartbild wie in den 📶 Index-Signalen: EMA/SMA 50/100/200 + MACD, RSI, WaveTrend, Squeeze, DMI "
+                "auf Tag, Woche und Monat (−100 stark bärisch … +100 stark bullisch; T/W/M = Tag/Woche/Monat). "
+                "Nur Info – fließt NICHT in Kauf, Verkauf oder Rangfolge ein (Backtest mit 1.967 Aktien: keine "
+                "Vorhersagekraft).")
+
+
+@st.cache_data(ttl=3 * 3600, show_spinner=False)
+def _signal_cache(symbol, _stempel):
+    import requests
+    return AS.abrufen(symbol, requests.get)
+
+
+def signale(h, symbole):
+    """{symbol: Signal} fuer Aktien (parallel, 3 Std zwischengespeichert). Fehler -> "keine Daten"."""
+    symbole = sorted({s for s in symbole if s})
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    stempel = f"{jetzt.date()}-{jetzt.hour // 3}"
+    get = h.get("signal_get")
+
+    def eins(sym):
+        try:
+            return sym, (AS.abrufen(sym, get, jetzt) if get else _signal_cache(sym, stempel))
+        except Exception as ex:
+            return sym, AS.leer(type(ex).__name__)
+    if not symbole:
+        return {}
+    with ThreadPoolExecutor(8) as pool:
+        return dict(pool.map(eins, symbole))
+
+
+def _symbol(p):
+    """Yahoo-Kuerzel einer Aktie (Qualitaets-Score: id = Kuerzel)."""
+    if p.get("art") != "aktie":
+        return ""
+    return str(p.get("ticker") or "") or (str(p.get("id") or "") if not str(p.get("id") or "").startswith("H:")
+                                          else "")
 
 
 def _investor_namen():
@@ -111,7 +148,7 @@ def _wertchart(depot, wert_heute, heute):
     return UI.chart_stil(fig, flaeche="Depotwert")
 
 
-def _positionen_tabelle(pos, preise, gesamt):
+def _positionen_tabelle(pos, preise, gesamt, sig=None):
     zeilen = []
     for p in sorted(pos, key=lambda p: p["rang"]):
         heute = preise.get(p["id"]) or p["kurs"]
@@ -121,6 +158,10 @@ def _positionen_tabelle(pos, preise, gesamt):
         if p["art"] == "aktie":
             for k in ("score", "investoren", "unterbewertung", "qualitaet_kurs"):
                 z[TEIL_TITEL[k]] = (p.get("teile") or {}).get(k)
+            if sig is not None:
+                s_ = sig.get(_symbol(p))
+                z["Signal"] = (s_ or {}).get("punkte")
+                z["Chartbild"] = AS.chartbild(s_)
         kauf = WI.einstand(p)
         z.update({"Stück": p["stueck"], "Kurs Kauf €": kauf, "Kurs heute €": heute, "Wert €": wert,
                   "Anteil %": wert / gesamt * 100 if gesamt else None,
@@ -140,6 +181,8 @@ def _tabelle(df, key):
            "Wert €": st.column_config.NumberColumn(format="%.0f"),
            "Anteil %": st.column_config.NumberColumn(format="%.2f"),
            "seit Kauf %": st.column_config.NumberColumn(format="%+.1f"),
+           "Signal": st.column_config.NumberColumn("Signal", format="%+d", help=SIGNAL_HILFE),
+           "Chartbild": st.column_config.TextColumn("Chartbild", help=SIGNAL_HILFE),
            "Warum": st.column_config.TextColumn("Warum", width="large",
                                                 help="Kurzbegründung – ausführlich unter „🔍 Warum dieser Wert?“")}
     cfg.update({t: st.column_config.ProgressColumn(t, min_value=0, max_value=100, format="%.0f")
@@ -663,7 +706,13 @@ def _vorschlag_zeigen(h, v):
                 st.plotly_chart(_veraenderungschart(gefiltert), width="stretch", key="wiki_veraenderung",
                                 config={"displayModeBar": False})
             _auf_ab(gefiltert)
+        quelle = {**((v.get("alt") or {}).get("positionen") or {}), **(neu.get("positionen") or {})}
+        sym = {z["id"]: _symbol({**quelle.get(z["id"], {}), "id": z["id"], "art": z["art"]}) for z in zeilen}
+        sig_v = (signale(h, sym.values()) if st.session_state.get("wiki_signal", True) and any(sym.values())
+                 else {})
         df = pd.DataFrame([{"Aktion": z["aktion"], "Stück": z["stueck"], "Name": z["name"],
+                            "Signal": (sig_v.get(sym[z["id"]]) or {}).get("punkte"),
+                            "Chartbild": AS.chartbild(sig_v.get(sym[z["id"]])) if sym[z["id"]] else "",
                             "WKN/ISIN": z["wkn"] or z["isin"], "Art": "Aktie" if z["art"] == "aktie" else "ETF",
                             "Kurs jetzt €": z["kurs"], "Betrag €": z["betrag"], "Bestand vorher": z["vorher"],
                             "Bestand nachher": z["nachher"], "Stück ausgeführt": z["stueck"],
@@ -675,6 +724,8 @@ def _vorschlag_zeigen(h, v):
             disabled=[c for c in df.columns if c not in ("Stück ausgeführt", "Ausführungskurs €")],
             column_config={"Kurs jetzt €": st.column_config.NumberColumn(format="%.2f"),
                            "Betrag €": st.column_config.NumberColumn(format="%+.2f"),
+                           "Signal": st.column_config.NumberColumn("Signal", format="%+d", help=SIGNAL_HILFE),
+                           "Chartbild": st.column_config.TextColumn("Chartbild", help=SIGNAL_HILFE),
                            "Stück ausgeführt": st.column_config.NumberColumn(min_value=0, step=1, format="%d"),
                            "Ausführungskurs €": st.column_config.NumberColumn(min_value=0.0, step=0.01,
                                                                               format="%.2f")})
@@ -776,16 +827,22 @@ def seite(h):
 
     # 3 - Positionen
     schritte.titel(st, "wiki", 3)
+    sig = None
+    if a and st.toggle("📶 Signal-Spalte (Chartbild, nur Info)", value=True, key="wiki_signal",
+                       help=SIGNAL_HILFE):
+        with st.spinner("Hole Tageskurse für die Signal-Spalte …"):
+            sig = signale(h, [_symbol(p) for p in a])
     reiter = st.tabs([f"📈 Aktien ({len(a)})", f"🌍 ETFs ({len(e)})"])
     for tab, liste, titel, key in ((reiter[0], a, "Aktien", "a"), (reiter[1], e, "ETFs", "e")):
         with tab:
             if not liste:
                 st.info("Keine Positionen.")
                 continue
-            df = _positionen_tabelle(liste, preise, wert_heute)
+            df = _positionen_tabelle(liste, preise, wert_heute, sig if key == "a" else None)
             st.caption(f"{titel}: {FMT.eur(df['Wert €'].sum(), 0)} "
                        f"({FMT.pct(df['Wert €'].sum() / wert_heute * 100 if wert_heute else 0, 1)} des Depots) · "
-                       "Score 0–100 · Balken: Wert je Position, grün = seit Kauf im Plus")
+                       "Score 0–100 · Balken: Wert je Position, grün = seit Kauf im Plus"
+                       + (" · Signal/Chartbild: nur Info, ohne Einfluss auf Kauf/Verkauf" if key == "a" and sig else ""))
             _tabelle(df, f"wiki_tab_{key}")
             art = st.segmented_control("Darstellung", ["🎵 Charts", "🗺️ Kacheln", "📊 Balken"], default="🎵 Charts",
                                        key=f"wiki_pos_ansicht_{key}") or "🎵 Charts"
@@ -1009,5 +1066,10 @@ def _methodik():
             "(Teilausführung, anderer Kurs, Order nicht ausgeführt), trägst du vor dem Übernehmen die echten Stück "
             "und Kurse ein; später geht das jederzeit unter „Bestand an meine echte Umsetzung anpassen“ (auch Kasse, "
             "neue oder gelöschte Positionen). Rückgängig ist möglich.\n"
+            "- **Signal-Spalte (nur Info):** Chartbild je Aktie wie in den 📶 Index-Signalen (Linien EMA/SMA "
+            "50/100/200 und Indikatoren MACD, RSI, WaveTrend, Squeeze, DMI auf Tag, Woche, Monat; −100 … +100). Sie "
+            "fließt nicht in Kauf, Verkauf oder Rangfolge ein: Im Backtest 2002–2026 mit 1.967 Aktien aus den USA "
+            "und Europa sagte das Signal die Rendite des Folgemonats nicht voraus, und ein Signal-Anteil von "
+            "20–50 % an der Bewertung verschlechterte Rendite und Sharpe-Quote.\n"
             "- **Kein Trading-Roboter:** Es werden keine Orders ausgeführt. Grundlage sind vergangene Daten; keine "
             "Anlageberatung.")
