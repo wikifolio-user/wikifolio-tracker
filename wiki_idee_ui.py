@@ -121,9 +121,10 @@ def _positionen_tabelle(pos, preise, gesamt):
         if p["art"] == "aktie":
             for k in ("score", "investoren", "unterbewertung", "qualitaet_kurs"):
                 z[TEIL_TITEL[k]] = (p.get("teile") or {}).get(k)
-        z.update({"Stück": p["stueck"], "Kurs Kauf €": p["kurs"], "Kurs heute €": heute, "Wert €": wert,
+        kauf = WI.einstand(p)
+        z.update({"Stück": p["stueck"], "Kurs Kauf €": kauf, "Kurs heute €": heute, "Wert €": wert,
                   "Anteil %": wert / gesamt * 100 if gesamt else None,
-                  "seit Kauf %": (heute / p["kurs"] - 1) * 100 if p["kurs"] else None,
+                  "seit Kauf %": (heute / kauf - 1) * 100 if kauf else None,
                   "Warum": _warum_kurz(p) if p.get("detail") else "–"})
         zeilen.append(z)
     return pd.DataFrame(zeilen)
@@ -212,13 +213,16 @@ def liste_erstellen(h, depot):
     ids = KV.kennung_ids(lies("state/top50_ids.json", {}) or {}, lies("state/top50_wikifolios.json", {}) or {})
     aktien, nur_ls = WI.handelbar(WI.aktien_aus_qualitaet(alle, yahoo_isin, fx), ids)
     bewertet = [(e, {}) for e in aktien + WI.etfs_aus_katalog(katalog)]
-    rang_a, aus, rang_e = WI.ranglisten(bewertet, inv, KS.HEBEL, EM.merkmale, eur, KS.je_kennung(katalog, "etf"))
+    rang_a, aus, rang_e = WI.ranglisten(bewertet, inv, KS.HEBEL, EM.merkmale, eur, KS.je_kennung(katalog, "etf"),
+                                        heute=_jetzt().date())
     if len(rang_a) < WI.N_AKTIEN or len(rang_e) < WI.N_ETF:
         raise ValueError(f"Zu wenige bewertete Werte ({len(rang_a)} Aktien, {len(rang_e)} ETFs) – die Daten der "
                          "Agenten sind gerade unvollständig.")
     etappe2 = _etappe2_anreichern(rang_a, rang_e, inv,
                                   stand_q=max((str(x.get("stand") or "") for x in alle), default=""),
                                   stand_k=max((str(x.get("stand") or "") for x in katalog), default=""))
+    # gehaltene Werte ueber die ISIN den Ranglisten zuordnen (sonst Verkauf + Neukauf desselben Werts)
+    depot = WI.ids_angleichen({k: v for k, v in depot.items() if k != "vorher"}, rang_a, rang_e) if depot else {}
     jobs = []
     for w in WI.kurs_kandidaten(depot, rang_a, rang_e):
         iid = next((ids[k.upper()] for k in (w.get("wkn"), w.get("isin")) if k and k.upper() in ids), None)
@@ -234,12 +238,18 @@ def liste_erstellen(h, depot):
     with ThreadPoolExecutor(8) as pool:
         live = {i: k for i, k in pool.map(holen, jobs) if k}
     # ohne aktuellen Kurs: letzter Tagesschluss in EUR (statt des alten Kaufkurses)
+    tages = aktuelle_preise(depot, eur)
+    for w in rang_a + rang_e:
+        tages.setdefault(w["id"], w.get("kurs"))
+    live, verworfen = WI.live_pruefen(live, tages)
     preise = {**aktuelle_preise(depot, eur), **live}
+    splits = WI.split_verdacht(depot, preise)
     jetzt = _jetzt()
     neu, liste = WI.umschichten({k: v for k, v in depot.items() if k != "vorher"}, rang_a, rang_e, preise,
                                 jetzt.date().isoformat(), zeitpunkt=jetzt.strftime("%Y-%m-%dT%H:%M"))
     neu["ausgeschlossen"] = aus[:200]
     return {"zeit": jetzt.strftime("%d.%m.%Y, %H:%M Uhr"), "neu": neu, "liste": liste, "basis": WI.signatur(depot),
+            "splits": splits, "verworfen": verworfen,
             "alt": {k: x for k, x in depot.items() if k != "vorher"},
             "live": len(live), "kandidaten": len(jobs), "nur_ls": nur_ls, "aktien_basis": len(aktien),
             "etappe2": etappe2, "rang": {"stand": jetzt.date().isoformat(),
@@ -610,6 +620,18 @@ def _vorschlag_zeigen(h, v):
                f"Auswahl aus {FMT.zahl(v.get('aktien_basis') or 0, 0)} Aktien des Qualitäts-Scores "
                + ("mit ISIN, die bei Lang & Schwarz handelbar sind." if v.get("nur_ls") else
                   "mit ISIN (Handelbarkeit bei Lang & Schwarz bitte im wikifolio prüfen)."))
+    if v.get("verworfen"):
+        st.caption(f"{len(v['verworfen'])} Live-Kurs(e) wichen um mehr als 50 % vom letzten Tagesschluss ab und wurden "
+                   "verworfen – dort gilt der Tagesschluss.")
+    splits = v.get("splits") or []
+    if splits:
+        st.error("⚠️ **Möglicher Aktiensplit oder Kapitalmaßnahme** – die Stückzahl im Modelldepot stimmt dann nicht "
+                 "mehr, und die Liste schlägt falsche Käufe/Verkäufe vor:\n\n"
+                 + "\n".join(f"- **{_esc(x['name'])}**: gespeichert {FMT.eur(x['vorher'], 2)} → jetzt "
+                             f"{FMT.eur(x['jetzt'], 2)} (Faktor ≈ {x['faktor']:.2f})".replace(".", ",", 1)
+                             for x in splits)
+                 + "\n\nBitte die Stückzahl im wikifolio prüfen, unter „✏️ Bestand an meine echte Umsetzung anpassen“ "
+                 "korrigieren und die Liste neu erstellen.")
     _etappe2_zeigen(v.get("etappe2"))
     if not zeilen:
         st.success("Keine Anpassungen nötig – das Depot entspricht der aktuellen Rangliste.")
@@ -662,9 +684,10 @@ def _vorschlag_zeigen(h, v):
         st.download_button("⬇️ Liste als CSV", df.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
                            file_name=f"KI_Invest_System_liste_{neu['laeufe'][-1]['zeit'].replace(':', '')}.csv",
                            mime="text/csv", key="wiki_vorschlag_csv")
+    split_ok = not splits or st.checkbox("Geprüft: kein Split – die Kursbewegung ist echt", key="wiki_split_ok")
     b1, b2 = st.columns(2)
     if b1.button("✅ Als umgesetzt übernehmen", key="wiki_uebernehmen", type="primary", width="stretch",
-                 disabled=not h.get("schreiben_ok", True),
+                 disabled=not h.get("schreiben_ok", True) or not split_ok,
                  help="Setzt das Modelldepot auf diesen Stand – die nächste Liste rechnet davon aus."):
         konflikt = []
 
@@ -741,7 +764,13 @@ def seite(h):
     k4.metric("Letzte Umschichtung", _datum_de(depot.get("stand")), f"{len(laeufe)} Umschichtung" + ("en" if len(laeufe) != 1 else ""),
               delta_color="off")
     st.caption(f"Kurse „heute“: letzter Tagesschluss aus den Ranglisten-Daten ({len(preise)} von {len(pos)} Werten; "
-               "fehlende mit dem Kaufkurs). Modellrechnung – keine echten Trades, keine Anlageberatung.")
+               "fehlende mit dem zuletzt gespeicherten Kurs). Reine Kursentwicklung – Dividenden sind nicht enthalten "
+               "(Kasse bei Bedarf unter „Bestand anpassen“ auf den echten Kontostand setzen). Modellrechnung – keine "
+               "echten Trades, keine Anlageberatung.")
+    splits_heute = WI.split_verdacht(depot, preise)
+    if splits_heute:
+        st.warning("⚠️ Möglicher Aktiensplit bei " + ", ".join(x["name"] for x in splits_heute)
+                   + " – bitte Stückzahl im wikifolio prüfen und unten unter „Bestand anpassen“ korrigieren.")
     st.plotly_chart(_wertchart(depot, wert_heute, heute), width="stretch", key="wiki_chart",
                     config={"displayModeBar": False})
 
@@ -892,7 +921,7 @@ def _korrektur(h, depot, preise):
         pos = sorted(depot["positionen"].values(), key=lambda p: (p["art"], p.get("rang") or 999))
         df = pd.DataFrame([{"_id": p["id"], "Name": p["name"], "WKN/ISIN": p.get("wkn") or p.get("isin") or "",
                             "Art": "Aktie" if p["art"] == "aktie" else "ETF", "Stück": int(p["stueck"]),
-                            "Kaufkurs €": float(p["kurs"])} for p in pos])
+                            "Kaufkurs €": float(WI.einstand(p))} for p in pos])
         with st.form("wiki_korrektur_form", border=False):
             ed = st.data_editor(df, hide_index=True, width="stretch", num_rows="dynamic", key="wiki_korrektur_tab",
                                 column_order=["Name", "WKN/ISIN", "Art", "Stück", "Kaufkurs €"],
@@ -953,8 +982,9 @@ def _methodik():
             "Schwarz – dem Handelspartner von wikifolio – handelbar sind); *Investoren-Checks* = Urteil der Börsenlegenden (Buffett, Graham, Lynch, Greenblatt, "
             "Piotroski, Fisher …); *Unterbewertung* = Abstand fairer Wert zum Kurs; *Qualität × Kurs* = gute Firma, "
             "zuletzt schwacher Kurs. Fehlt ein Baustein (die Investoren-Checks laufen rollierend und decken noch "
-            "nicht alle Aktien ab), geht sein Gewicht anteilig auf die vorhandenen über – eine Aktie mit "
-            "Qualitäts-Score 99 wird dadurch nicht gedeckelt.\n"
+            "nicht alle Aktien ab) oder ist der Investoren-Check älter als "
+            f"{WI.MAX_ALTER_INVESTOREN} Tage, zählt er mit dem Median aller Aktien – fehlende Daten bringen so weder "
+            "Vor- noch Nachteil, eine Aktie mit Qualitäts-Score 99 wird nicht gedeckelt.\n"
             "- **Angezeigt** wird bei Aktien der Qualitäts-Score wie in „Ranglisten & Screener“ und der Gesamt-Score "
             "aus allen Bausteinen; die Rangfolge richtet sich nach dem Gesamt-Score. Jede Position nennt unter „🔍 Warum dieser Wert?“ Platz, Score-Aufschlüsselung, Qualitäts-Punkte, "
             "Börsenlegenden, fairen Wert und den Auswahlgrund (direkt, Puffer, nachgerückt).\n"
@@ -968,7 +998,12 @@ def _methodik():
             f"- **Nach Bedarf:** „Liste jetzt erstellen“ bewertet neu und holt aktuelle Kurse (ls-tc.de). Ein Wert "
             f"bleibt, solange er in den Top {WI.PUFFER_AKTIEN} (Aktien) bzw. Top {WI.PUFFER_ETF} (ETFs) steht – kein "
             "Tausch wegen kleiner Score-Schwankungen; freie Plätze bekommen die Besten. Alle Positionen werden "
-            "auf das Zielgewicht zurückgesetzt (im wikifolio ohne Kosten).\n"
+            "auf das Zielgewicht zurückgesetzt (im wikifolio ohne Ordergebühren; der Spread zwischen Geld- und "
+            "Briefkurs fällt trotzdem an). Ein gehaltener Wert bleibt auch, wenn sein Stückpreis bis zum doppelten "
+            "Budget je Position steigt.\n"
+            "- **Sicherungen:** Verdacht auf Aktiensplit (Kurs seit der letzten Liste unter 55 % bzw. über 180 %) sperrt "
+            "das Übernehmen, bis du es bestätigst; unplausible Live-Kurse (mehr als 50 % vom Tagesschluss entfernt) "
+            "werden verworfen; von Hand angelegte Positionen werden über die ISIN erkannt.\n"
             "- **Übernehmen:** Erst wenn du die Liste im wikifolio umgesetzt hast und „Als umgesetzt übernehmen“ "
             "klickst, ändert sich das Modelldepot – die nächste Liste rechnet davon aus. Weicht deine Umsetzung ab "
             "(Teilausführung, anderer Kurs, Order nicht ausgeführt), trägst du vor dem Übernehmen die echten Stück "

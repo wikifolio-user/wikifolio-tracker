@@ -11,7 +11,9 @@ Referenz neu schreiben (nur nach bewusster, dokumentierter Modellaenderung):
 import json
 import os
 import sys
+import datetime
 import unittest
+from unittest import mock
 
 import etf_merkmale as EM
 import investor_checks as I
@@ -187,6 +189,13 @@ def ergebnisse():
                   "scoring": scoring_faelle(), "wiki_idee": wiki_faelle()})
 
 
+class _Datum2026(datetime.date):
+    """date mit festem heute() (Erzeugungsjahr der Referenz)."""
+    @classmethod
+    def today(cls):
+        return datetime.date(2026, 12, 30)
+
+
 class KlassischesModellUnveraendert(unittest.TestCase):
     """Jeder Bereich einzeln, damit die Fehlermeldung zeigt, WO sich das klassische Modell veraendert hat."""
 
@@ -194,7 +203,11 @@ class KlassischesModellUnveraendert(unittest.TestCase):
     def setUpClass(cls):
         with open(REFERENZ, encoding="utf-8") as f:
             cls.ref = json.load(f)
-        cls.ist = ergebnisse()
+        # Dividenden- und Graham-Check zaehlen "volle Kalenderjahre bis zum Vorjahr" ab heute - die Referenz wurde
+        # 2026 erzeugt; ohne festes Datum schlaegt der Test ab jedem Jahreswechsel fehl.
+        with mock.patch("investor_checks.dividende.datetime.date", _Datum2026), \
+                mock.patch("investor_checks.graham.datetime.date", _Datum2026):
+            cls.ist = ergebnisse()
 
     def vergleiche(self, bereich):
         self.maxDiff = None
@@ -222,7 +235,9 @@ class KlassischesModellUnveraendert(unittest.TestCase):
 if __name__ == "__main__":
     if "--aktualisieren" in sys.argv:
         os.makedirs(os.path.dirname(REFERENZ), exist_ok=True)
-        daten = ergebnisse()                     # erst rechnen, dann schreiben (kein halber Stand bei Fehlern)
+        with mock.patch("investor_checks.dividende.datetime.date", _Datum2026), \
+                mock.patch("investor_checks.graham.datetime.date", _Datum2026):
+            daten = ergebnisse()                 # erst rechnen, dann schreiben (kein halber Stand bei Fehlern)
         with open(REFERENZ, "w", encoding="utf-8") as f:
             json.dump(daten, f, ensure_ascii=False, indent=1, sort_keys=True)
         print("Referenz geschrieben:", REFERENZ)

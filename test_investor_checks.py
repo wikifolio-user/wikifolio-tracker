@@ -124,7 +124,14 @@ class Graham(unittest.TestCase):
         self.assertEqual(graham.dividenden_jahre_ohne_luecke(f, datetime.date(2026, 3, 1)), (4, 7))
 
     def test_check_musterfirma(self):
-        r = graham.check(firma(), {})
+        from unittest import mock
+
+        class Datum(datetime.date):            # Dividenden der Musterfirma bis 2025 -> festes Datum 2026
+            @classmethod
+            def today(cls):
+                return datetime.date(2026, 6, 1)
+        with mock.patch("investor_checks.graham.datetime.date", Datum):
+            r = graham.check(firma(), {})
         st = {k["id"]: k["status"] for k in r["kriterien"]}
         self.assertEqual(st["groesse"], "fail")                 # 1 Mrd Umsatz < 2 Mrd
         self.assertEqual(st["current_ratio"], "pass")           # 600/250 = 2,4

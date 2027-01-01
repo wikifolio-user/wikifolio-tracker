@@ -1,8 +1,8 @@
 """Wiki-Idee: Modelldepot aus den besten 50 Aktien und 20 ETFs des Bewertungssystems - reine Rechenlogik.
 
 Ablauf (nach Bedarf: Knopf "Liste jetzt erstellen" in der Ansicht Wiki-Idee, wiki_idee_ui.py):
-  1. Rangliste der Aktien aus vier Bausteinen (fehlt ein Baustein, zaehlt er neutral mit 50 - fehlende Daten
-     werden nicht belohnt):
+  1. Rangliste der Aktien aus vier Bausteinen (fehlt ein Baustein, zaehlt er mit dem Median dieses Bausteins
+     ueber alle Kandidaten - fehlende Daten werden weder belohnt noch bestraft):
        40 %  Qualitaets-Score aus "Ranglisten & Screener" (Qualitaets-Agent: Wachstum, Rendite auf das
              Kapital, Margen, Bilanz, Bewertung - state/qualitaet/alle_N.json, Feld "gesamt")
        30 %  Investoren-Checks (Buffett, Graham, Lynch, Greenblatt, Piotroski ... - Legenden-Konsens 0-100)
@@ -15,7 +15,10 @@ Ablauf (nach Bedarf: Knopf "Liste jetzt erstellen" in der Ansicht Wiki-Idee, wik
   4. Zielportfolio mit Puffer: gehaltene Werte bleiben, solange sie in den Top PUFFER_* stehen - kein Tausch
      wegen kleiner Score-Schwankungen; frei werdende Plaetze bekommen die Besten.
   5. Gleichgewichtung: 70 % auf die Aktien, 30 % auf die ETFs, ganze Stueckzahlen, Restkasse wird verteilt.
-     Jede Liste setzt alle Positionen auf das Zielgewicht zurueck (im wikifolio ohne Kosten).
+     Jede Liste setzt alle Positionen auf das Zielgewicht zurueck (im wikifolio ohne Ordergebuehren; der Spread
+     zwischen Geld- und Briefkurs faellt trotzdem an).
+Sicherungen: Verdacht auf Aktiensplit (split_verdacht), Investoren-Daten aelter als MAX_ALTER_INVESTOREN Tage
+zaehlen als fehlend, gehaltene Werte werden ueber die ISIN den Ranglisten zugeordnet (ids_angleichen).
 Die Liste nennt Kaeufe und Verkaeufe zu den Kursen der Abfrage. Das Modelldepot uebernimmt sie erst, wenn der
 Nutzer sie als umgesetzt bestaetigt - es fuehrt keine echten Trades aus.
 """
@@ -27,12 +30,15 @@ ANTEIL_AKTIEN = 0.70
 N_AKTIEN, N_ETF = 50, 20
 PUFFER_AKTIEN, PUFFER_ETF = 60, 24
 MAX_JE_SEKTOR = 10
-MAX_JE_ETF_GRUPPE = 2
+MAX_JE_ETF_GRUPPE = 2              # gilt auch fuer Werte ohne erkannte Branche/Region ("–")
 MIN_ETF_JAHRE = 3.0
 UEBER_ZIEL = 0.10            # Restkasse: eine Position darf hoechstens 10 % ueber ihr Zielgewicht wachsen
 BAUSTEINE = (("score", "Qualitäts-Score", 40), ("investoren", "Investoren-Checks", 30),
              ("unterbewertung", "Unterbewertung", 20), ("qualitaet_kurs", "Qualität × Kurs", 10))
 NEUTRAL = 50.0
+MAX_ALTER_INVESTOREN = 21    # Tage - aeltere Investoren-Checks (Score, fairer Wert) zaehlen als fehlend
+HALTEN_BUDGET_FAKTOR = 2.0   # gehaltene Werte bleiben bis zum doppelten Budget je Position (1 Stueck)
+SPLIT_GRENZE = (0.55, 1.8)   # Kurs jetzt / gespeicherter Kurs ausserhalb -> Verdacht auf Split/Kapitalmassnahme
 
 
 def _zahl(x):
@@ -61,11 +67,34 @@ def eur_kurs(e, eur_kurse=None):
     return _zahl(e.get("kurs")) if str(e.get("waehrung") or "EUR").upper() == "EUR" else None
 
 
-def gewichtet(teile):
-    """Gesamt-Score: gewichteter Durchschnitt der VORHANDENEN Bausteine - fehlt einer (z. B. noch keine
-    Investoren-Checks), geht sein Gewicht anteilig auf die uebrigen ueber (kein Deckel durch Neutralwerte)."""
-    da = [(g, teile[k]) for k, _, g in BAUSTEINE if teile.get(k) is not None]
+def _median(werte):
+    w = sorted(v for v in werte if v is not None)
+    if not w:
+        return None
+    m = len(w) // 2
+    return w[m] if len(w) % 2 else (w[m - 1] + w[m]) / 2
+
+
+def gewichtet(teile, ersatz=None):
+    """Gesamt-Score: gewichteter Durchschnitt der Bausteine. Fehlt einer (z. B. noch kein Investoren-Check),
+    zaehlt er mit dem Ersatzwert (Median aller Kandidaten, siehe aktien_rangliste) - so hat eine Aktie ohne
+    Daten weder Vor- noch Nachteil gegenueber einer typischen Aktie mit Daten. Ohne Ersatzwert geht das Gewicht
+    anteilig auf die uebrigen Bausteine ueber."""
+    ersatz = ersatz or {}
+    da = []
+    for k, _, g in BAUSTEINE:
+        v = teile.get(k) if teile.get(k) is not None else ersatz.get(k)
+        if v is not None:
+            da.append((g, v))
     return sum(g * v for g, v in da) / sum(g for g, _ in da) if da else 0.0
+
+
+def _alter_tage(stand, heute):
+    try:
+        import datetime
+        return (heute - datetime.date.fromisoformat(str(stand)[:10])).days
+    except (TypeError, ValueError):
+        return None
 
 
 def warnsignal(inv):
@@ -86,10 +115,11 @@ def warnsignal(inv):
     return None
 
 
-def aktien_rangliste(eintraege, investoren=None, eur_kurse=None):
+def aktien_rangliste(eintraege, investoren=None, eur_kurse=None, heute=None):
     """eintraege: [(e, b)] mit e aus scoring.universum (art "aktie"; Qualitaets-Score in e["info"]["gesamt"]),
     b optional (scoring.bewerten, nur fuer das Fazit).
     investoren: {ticker: Kurzform aus state/investoren/ergebnis_NN.json}. eur_kurse: siehe eur_kurs.
+    heute: Datum fuer die Altersgrenze der Investoren-Checks (None = keine Altersgrenze).
     -> (liste absteigend nach "mix", ausgeschlossen: [{name, grund}])"""
     investoren = investoren or {}
     kand, aus = {}, []
@@ -102,23 +132,35 @@ def aktien_rangliste(eintraege, investoren=None, eur_kurse=None):
         if grund:
             aus.append({"name": e["name"], "grund": grund})
             continue
+        if heute is not None and inv.get("st"):
+            alter = _alter_tage(inv["st"], heute)
+            if alter is not None and alter > MAX_ALTER_INVESTOREN:
+                # veraltet: Score und fairer Wert zaehlen als fehlend (Warnsignale oben gelten trotzdem)
+                inv = dict(inv, score=None, fv=None, veraltet=alter)
         kand[e["id"]] = (e, b, inv)
     fv = _rang({i: _zahl(inv.get("fv")) for i, (_, _, inv) in kand.items() if _zahl(inv.get("fv")) is not None})
     qual = _rang({i: _zahl((e.get("info") or {}).get("gesamt")) for i, (e, _, _) in kand.items()
                   if _zahl((e.get("info") or {}).get("gesamt")) is not None})
     kurs6 = _rang({i: _zahl(e["k"].get("p6")) for i, (e, _, _) in kand.items() if _zahl(e["k"].get("p6")) is not None})
-    liste = []
+    alle_teile = {}
     for i, (e, b, inv) in kand.items():
         qk = None
         if i in qual and i in kurs6:
             qk = 0.5 * qual[i] + 0.5 * (100.0 - kurs6[i])          # gute Firma, schwacher Kurs
-        teile = {"score": _zahl(e["info"]["gesamt"]), "investoren": _zahl(inv.get("score")), "unterbewertung": fv.get(i),
-                 "qualitaet_kurs": qk}
-        mix = gewichtet(teile)
+        alle_teile[i] = {"score": _zahl(e["info"]["gesamt"]), "investoren": _zahl(inv.get("score")),
+                         "unterbewertung": fv.get(i), "qualitaet_kurs": qk}
+    # Ersatzwert fuer fehlende Bausteine: Median ueber alle Kandidaten mit Daten
+    ersatz = {k: _median([t[k] for t in alle_teile.values()]) for k, _, _ in BAUSTEINE}
+    liste = []
+    for i, (e, b, inv) in kand.items():
+        teile = alle_teile[i]
+        mix = gewichtet(teile, ersatz)
         liste.append({"id": i, "art": "aktie", "name": e["name"], "ticker": e.get("ticker") or "",
                       "wkn": e.get("wkn") or "", "isin": e.get("isin") or "", "gruppe": e.get("sektor") or "–",
                       "kurs": eur_kurs(e, eur_kurse), "mix": round(mix, 1),
                       "teile": {k: (None if v is None else round(v, 1)) for k, v in teile.items()},
+                      "ersatz": {k: round(ersatz[k], 1) for k, v in teile.items()
+                                 if v is None and ersatz.get(k) is not None},
                       "note": inv.get("note"), "kaufen": inv.get("kaufen"), "von": inv.get("inv"),
                       "fv": _zahl(inv.get("fv")), "fazit": (b or {}).get("fazit"),
                       "klasse": (e.get("info") or {}).get("klasse"),
@@ -182,9 +224,12 @@ def auswahl(rangliste, n, puffer, gehalten, max_je_gruppe, budget=None):
     je_gruppe, ziel = {}, []
 
     def passt(w):
-        if budget is not None and w["kurs"] > budget:
+        grenze = budget
+        if budget is not None and w["id"] in gehalten:
+            grenze = budget * HALTEN_BUDGET_FAKTOR          # Gewinner nicht nur wegen des Stueckpreises verkaufen
+        if grenze is not None and w["kurs"] > grenze:
             return False
-        return je_gruppe.get(w["gruppe"], 0) < max_je_gruppe or w["gruppe"] == "–"
+        return je_gruppe.get(w["gruppe"], 0) < max_je_gruppe   # auch "–" (ohne Branche/Region) ist begrenzt
 
     def nehmen(w, grund):
         w["auswahl"] = grund
@@ -228,7 +273,7 @@ def stueckzahlen(ziel_aktien, ziel_etf, kapital, anteil_aktien=ANTEIL_AKTIEN):
                             "ticker": w.get("ticker", ""), "gruppe": w["gruppe"], "rang": w["rang"], "mix": w["mix"],
                             "teile": w.get("teile") or {}, "stueck": int(je // w["kurs"]), "kurs": w["kurs"],
                             "ziel": je, "detail": w.get("detail") or {}, "auswahl": w.get("auswahl"),
-                            "von_gesamt": w.get("von_gesamt")}
+                            "von_gesamt": w.get("von_gesamt"), "ersatz": w.get("ersatz") or {}}
     kasse = kapital - sum(p["stueck"] * p["kurs"] for p in pos.values())
     while True:
         # aufstocken nur bis hoechstens 10 % ueber Ziel bzw. eine Aktie ueber Ziel (bei teuren Werten)
@@ -273,9 +318,11 @@ def auftraege(alt, neu):
     return aus
 
 
-def ranglisten(bewertet, investoren=None, hebel_muster=None, merkmale=None, eur_kurse=None, etf_score=None):
+def ranglisten(bewertet, investoren=None, hebel_muster=None, merkmale=None, eur_kurse=None, etf_score=None,
+               heute=None):
     """bewertet: [(e, scoring.bewerten(e, ver))] aller Aktien und ETFs. -> (aktien, ausgeschlossen, etfs)"""
-    rang_a, aus = aktien_rangliste([x for x in bewertet if x[0].get("art") == "aktie"], investoren, eur_kurse)
+    rang_a, aus = aktien_rangliste([x for x in bewertet if x[0].get("art") == "aktie"], investoren, eur_kurse,
+                                   heute)
     rang_e = etf_rangliste([x for x in bewertet if x[0].get("art") == "etf"], hebel_muster, merkmale, eur_kurse,
                            etf_score)
     return rang_a, aus, rang_e
@@ -358,6 +405,60 @@ def rueckgaengig(gespeichert):
     return gespeichert["vorher"] or {}
 
 
+def einstand(p):
+    """Durchschnittlicher Kaufkurs einer Position (aeltere Staende ohne Feld: gespeicherter Kurs)."""
+    return _zahl(p.get("einstand")) or _zahl(p.get("kurs")) or 0.0
+
+
+def split_verdacht(depot, preise, grenze=SPLIT_GRENZE):
+    """Positionen, deren Kurs sich seit dem gespeicherten Kurs so stark veraendert hat, dass ein Aktiensplit,
+    Reverse-Split oder eine andere Kapitalmassnahme wahrscheinlich ist. Dann stimmt die Stueckzahl im
+    Modelldepot nicht mehr und die Liste wuerde falsche Kaeufe/Verkaeufe vorschlagen.
+    -> [{id, name, vorher, jetzt, faktor}] (faktor ~ Split-Verhaeltnis, z. B. 4.0 bei 1:4)"""
+    aus = []
+    for i, p in ((depot or {}).get("positionen") or {}).items():
+        alt, neu = _zahl(p.get("kurs")), _zahl((preise or {}).get(i))
+        if not alt or not neu or alt <= 0:
+            continue
+        q = neu / alt
+        if q < grenze[0] or q > grenze[1]:
+            aus.append({"id": i, "name": p.get("name"), "vorher": alt, "jetzt": neu,
+                        "faktor": round(alt / neu, 2) if q < 1 else round(q, 2), "richtung": "fall" if q < 1 else "anstieg"})
+    return aus
+
+
+LIVE_ABWEICHUNG = 0.5   # Live-Kurs mehr als 50 % vom letzten Tagesschluss entfernt -> verworfen (Datenfehler)
+
+
+def live_pruefen(live, tages, grenze=LIVE_ABWEICHUNG):
+    """Live-Kurse gegen den letzten Tagesschluss pruefen: unplausible (z. B. Faktor 100 durch Pence/Cent oder
+    ein falsches Instrument) werden verworfen, es gilt dann der Tagesschluss. -> (gepruefte, [verworfene ids])"""
+    ok, weg = {}, []
+    for i, k in (live or {}).items():
+        t = (tages or {}).get(i)
+        if t and t > 0 and abs(k / t - 1) > grenze:
+            weg.append(i)
+        else:
+            ok[i] = k
+    return ok, weg
+
+
+def ids_angleichen(depot, rang_aktien, rang_etf):
+    """Gehaltene Positionen ueber die ISIN den IDs der Ranglisten zuordnen (von Hand angelegte Positionen
+    "H:<ISIN>" oder ein geaendertes Yahoo-Symbol) - sonst wuerde derselbe Wert verkauft und neu gekauft."""
+    je_isin = {}
+    for w in list(rang_aktien or []) + list(rang_etf or []):
+        if w.get("isin"):
+            je_isin.setdefault(str(w["isin"]).upper(), w["id"])
+    pos = {}
+    for i, p in ((depot or {}).get("positionen") or {}).items():
+        neu_id = je_isin.get(str(p.get("isin") or "").upper(), i)
+        if neu_id in pos:               # schon vorhanden: nicht zusammenlegen, alte ID behalten
+            neu_id = i
+        pos[neu_id] = dict(p, id=neu_id)
+    return dict(depot or {}, positionen=pos) if depot else depot
+
+
 def ausfuehren(alt, neu, ist):
     """Die Liste so uebernehmen, wie sie im wikifolio tatsaechlich umgesetzt wurde.
     alt: Depot, von dem die Liste berechnet wurde ({} beim Start); neu: Ergebnis von umschichten;
@@ -369,7 +470,7 @@ def ausfuehren(alt, neu, ist):
     pos = {}
     for i, p in alt_pos.items():                       # Ausgangsbestand mit aktuellem Kurs und neuem Rang
         basis = neu_pos.get(i) or p
-        pos[i] = dict(basis, stueck=p["stueck"], kurs=basis["kurs"])
+        pos[i] = dict(basis, stueck=p["stueck"], kurs=basis["kurs"], einstand=einstand(p))
     kasse = float(alt.get("kasse") or 0) if alt_pos else float(neu.get("startkapital") or STARTKAPITAL)
     lauf = dict((neu.get("laeufe") or [{}])[-1])
     ausgefuehrt = []
@@ -386,7 +487,9 @@ def ausfuehren(alt, neu, ist):
                 continue
         meta = neu_pos.get(a["id"]) or alt_pos.get(a["id"])
         p = pos.get(a["id"]) or dict(meta, stueck=0)
-        p = dict(p, stueck=p["stueck"] + vz * stueck, kurs=kurs if vz > 0 else p["kurs"])
+        e_alt = einstand(p) if p["stueck"] > 0 else kurs
+        e_neu = (p["stueck"] * e_alt + stueck * kurs) / (p["stueck"] + stueck) if vz > 0 else e_alt
+        p = dict(p, stueck=p["stueck"] + vz * stueck, kurs=kurs if vz > 0 else p["kurs"], einstand=round(e_neu, 4))
         kasse -= vz * stueck * kurs
         if p["stueck"] > 0:
             pos[a["id"]] = p
@@ -417,11 +520,13 @@ def korrigieren(depot, zeilen, kasse, datum, zeitpunkt=None):
         basis = alt.get(i) or {"id": i, "art": z.get("art") or "aktie", "name": str(z.get("name") or kennung),
                                 "wkn": str(z.get("wkn") or ""), "isin": str(z.get("isin") or ""), "ticker": "",
                                 "gruppe": "–", "rang": 999, "mix": None, "teile": {}}
-        p = dict(basis, stueck=stueck, kurs=kurs, wert=round(stueck * kurs, 2),
+        # eingegebener Kurs = Kaufkurs (Einstand); bewertet wird eine bestehende Position weiter zum letzten Kurs
+        bew = _zahl(basis.get("kurs")) if i in alt else kurs
+        p = dict(basis, stueck=stueck, kurs=bew or kurs, einstand=kurs, wert=round(stueck * (bew or kurs), 2),
                  name=str(z.get("name") or basis["name"]))
         pos[i] = p
         vorher = (alt.get(i) or {}).get("stueck", 0)
-        if vorher != stueck or abs(((alt.get(i) or {}).get("kurs") or 0) - kurs) > 1e-9:
+        if vorher != stueck or (i not in alt) or abs(einstand(alt[i]) - kurs) > 1e-9:
             aend.append({"aktion": "Korrektur", "id": i, "name": p["name"], "wkn": p["wkn"], "isin": p["isin"],
                          "art": p["art"], "stueck": stueck, "vorher": vorher, "nachher": stueck, "kurs": kurs})
     for i, p in alt.items():
@@ -618,10 +723,15 @@ def begruendung(p, investor_namen=None):
     if art == "aktie":
         teile = p.get("teile") or {}
         zeilen = []
-        summe_g = sum(g for k, _, g in BAUSTEINE if teile.get(k) is not None) or 1
+        summe_g = sum(g for k, _, g in BAUSTEINE if teile.get(k) is not None
+                      or (p.get("ersatz") or {}).get(k) is not None) or 1
         for k, t, g in BAUSTEINE:
             v = teile.get(k)
-            if v is None:
+            e_ = (p.get("ersatz") or {}).get(k)
+            if v is None and e_ is not None:
+                zeilen.append(f"{t}: keine Daten – zählt mit dem Median aller Aktien {e_:.0f} × {g / summe_g * 100:.0f} %"
+                              f" = {e_ * g / summe_g:.1f} Punkte")
+            elif v is None:
                 zeilen.append(f"{t}: keine Daten – Gewicht {g} % geht anteilig auf die übrigen Bausteine")
             else:
                 zeilen.append(f"{t}: {v:.0f} × {g / summe_g * 100:.0f} % = {v * g / summe_g:.1f} Punkte")
