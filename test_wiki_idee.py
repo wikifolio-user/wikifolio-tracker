@@ -152,7 +152,7 @@ class AuditKorrekturen(unittest.TestCase):
         d, a, e = self.start()
         i = "A1"
         e0 = d["positionen"][i]["kurs"]
-        preise = {j: p["kurs"] * (1.3 if j == i else 1.0) for j, p in d["positionen"].items()}
+        preise = {j: p["kurs"] * (1.3 if j == i else 0.7 if j == "A2" else 1.0) for j, p in d["positionen"].items()}
         n, auf = WI.umschichten(d, [dict(w) for w in a], [dict(w) for w in e], preise, "2026-12-01")
         n = WI.ausfuehren(d, n, {})
         self.assertAlmostEqual(n["positionen"][i]["kurs"], e0 * 1.3)      # Bewertung: aktueller Kurs
@@ -428,6 +428,72 @@ class Begruendung(unittest.TestCase):
         self.assertIn("+11,2 % p. a.", b["kurz"])
         self.assertIn("ETF-Score: hohe Analysepriorität", b["abschnitte"][2][1])
 
+
+
+class NichtHandelnZone(unittest.TestCase):
+    """Gehaltene Positionen nahe am Ziel werden nicht angepasst (keine Mini-Auftraege, kein Spread)."""
+
+    def start(self):
+        return AuditKorrekturen.start(self)
+
+    def umschichten(self, d, a, e, faktor):
+        preise = {j: p["kurs"] * faktor.get(j, 1.0) for j, p in d["positionen"].items()}
+        return WI.umschichten(d, [dict(w) for w in a], [dict(w) for w in e], preise, "2026-12-01")
+
+    def test_kleine_abweichung_kein_auftrag(self):
+        d, a, e = self.start()
+        n, auf = self.umschichten(d, a, e, {"A1": 1.15, "A2": 0.88, "E1": 1.1})
+        self.assertEqual(auf, [])                                       # alles innerhalb +-20 %
+        self.assertEqual(n["positionen"]["A1"]["stueck"], d["positionen"]["A1"]["stueck"])
+        self.assertTrue(n["positionen"]["A1"]["ruhe"])
+
+    def test_grosse_abweichung_wird_angepasst(self):
+        d, a, e = self.start()
+        n, auf = self.umschichten(d, a, e, {"A1": 1.35, "A2": 0.7})
+        arten = {x["id"]: x["aktion"] for x in auf}
+        self.assertEqual(arten.get("A1"), "Verkauf")
+        self.assertEqual(arten.get("A2"), "Kauf")
+        self.assertFalse(n["positionen"]["A1"]["ruhe"])
+
+    def test_kasse_nie_negativ_und_nicht_zu_hoch(self):
+        d, a, e = self.start()
+        # alle Aktien +18 %: einzeln in der Zone, zusammen aber ein Ungleichgewicht Aktien/ETFs
+        n, _ = self.umschichten(d, a, e, {j: 1.18 for j in d["positionen"] if j.startswith("A")})
+        self.assertGreaterEqual(n["kasse"], 0)
+        self.assertLessEqual(n["kasse"], WI.KASSE_REST_MAX * n["wert"] + 1e-6)
+        n, _ = self.umschichten(d, a, e, {j: 0.83 for j in d["positionen"]})
+        self.assertGreaterEqual(n["kasse"], 0)
+        self.assertLessEqual(n["kasse"], WI.KASSE_REST_MAX * n["wert"] + 1e-6)
+
+    def test_neue_werte_werden_trotzdem_gekauft(self):
+        d, a, e = self.start()
+        # A1 faellt aus der Rangliste (z. B. Warnsignal): Verkauf; dafuer rueckt ein neuer Wert nach
+        a2 = [dict(w) for w in a if w["id"] != "A1"]
+        n, auf = self.umschichten(d, a2, e, {})
+        arten = {x["id"]: x["aktion"] for x in auf}
+        self.assertEqual(arten.get("A1"), "Raus")
+        self.assertIn("Neu", arten.values())
+        self.assertGreaterEqual(n["kasse"], 0)
+
+    def test_band_null_wie_bisher(self):
+        d, a, e = self.start()
+        preise = {j: p["kurs"] * (1.1 if j == "A1" else 1.0) for j, p in d["positionen"].items()}
+        aw = [dict(w) for w in a]
+        ew = [dict(w) for w in e]
+        alt = dict(d["positionen"])
+        for j, p in alt.items():
+            alt[j] = dict(p, kurs=preise[j])
+        for w in aw + ew:
+            w["kurs"] = preise.get(w["id"], w["kurs"])
+        kapital = WI.bewerten_depot(d, preise)
+        ziel_a = WI.auswahl(aw, WI.N_AKTIEN, WI.PUFFER_AKTIEN, set(alt), WI.MAX_JE_SEKTOR,
+                            budget=kapital * WI.ANTEIL_AKTIEN / WI.N_AKTIEN)
+        ziel_e = WI.auswahl(ew, WI.N_ETF, WI.PUFFER_ETF, set(alt), WI.MAX_JE_ETF_GRUPPE,
+                            budget=kapital * (1 - WI.ANTEIL_AKTIEN) / WI.N_ETF)
+        pos, kasse = WI.stueckzahlen(ziel_a, ziel_e, kapital)
+        vorher = {i: p["stueck"] for i, p in pos.items()}
+        self.assertEqual(WI.nicht_handeln(pos, alt, kapital, band=0), kasse)
+        self.assertEqual({i: p["stueck"] for i, p in pos.items()}, vorher)
 
 if __name__ == "__main__":
     unittest.main()

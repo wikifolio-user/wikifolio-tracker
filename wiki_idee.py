@@ -38,6 +38,8 @@ BAUSTEINE = (("score", "Qualitäts-Score", 40), ("investoren", "Investoren-Check
 NEUTRAL = 50.0
 MAX_ALTER_INVESTOREN = 21    # Tage - aeltere Investoren-Checks (Score, fairer Wert) zaehlen als fehlend
 HALTEN_BUDGET_FAKTOR = 2.0   # gehaltene Werte bleiben bis zum doppelten Budget je Position (1 Stueck)
+NICHT_HANDELN = 0.20        # gehaltene Position nur anpassen, wenn ihr Wert mehr als 20 % vom Zielwert abweicht
+KASSE_REST_MAX = 0.01       # bleibt dadurch mehr als 1 % des Depots als Kasse liegen, wird doch angepasst
 SPLIT_GRENZE = (0.55, 1.8)   # Kurs jetzt / gespeicherter Kurs ausserhalb -> Verdacht auf Split/Kapitalmassnahme
 
 
@@ -291,6 +293,48 @@ def stueckzahlen(ziel_aktien, ziel_etf, kapital, anteil_aktien=ANTEIL_AKTIEN):
     return pos, round(kapital - sum(p["stueck"] * p["kurs"] for p in pos.values()), 2)
 
 
+def nicht_handeln(pos, alt, kapital, band=NICHT_HANDELN, kasse_max=KASSE_REST_MAX):
+    """Nicht-handeln-Zone: Eine gehaltene Position, deren aktueller Wert (alte Stueckzahl x Kurs) hoechstens
+    `band` vom neuen Zielwert abweicht, behaelt ihre Stueckzahl - kein Mini-Auftrag, kein Spread.
+    Reicht die Kasse dann nicht (negativ), werden die am staerksten uebergewichteten behaltenen Positionen doch
+    auf ihr Ziel gesetzt; liegt mehr als kasse_max x Depotwert brach, die am staerksten untergewichteten.
+    Aendert pos (Stueck, Wert, "ruhe") und gibt die Kasse zurueck."""
+    if band <= 0:
+        return round(kapital - sum(p["stueck"] * p["kurs"] for p in pos.values()), 2)
+    geplant = {i: p["stueck"] for i, p in pos.items()}
+    ruhe = []
+    for i, p in pos.items():
+        vorher = int((alt.get(i) or {}).get("stueck") or 0)
+        if vorher <= 0 or vorher == p["stueck"] or not p.get("ziel"):
+            continue
+        if abs(vorher * p["kurs"] / p["ziel"] - 1) <= band:
+            p["stueck"] = vorher
+            ruhe.append(i)
+
+    def kasse():
+        return kapital - sum(p["stueck"] * p["kurs"] for p in pos.values())
+
+    def abweichung(i):
+        return pos[i]["stueck"] * pos[i]["kurs"] / pos[i]["ziel"] - 1
+    # zu wenig Kasse: die am staerksten uebergewichteten wieder auf das Ziel
+    for i in sorted(ruhe, key=abweichung, reverse=True):
+        if kasse() >= -1e-9:
+            break
+        pos[i]["stueck"] = geplant[i]
+        ruhe.remove(i)
+    # zu viel Kasse: die am staerksten untergewichteten wieder auf das Ziel
+    for i in sorted(ruhe, key=abweichung):
+        if kasse() <= kasse_max * kapital:
+            break
+        if geplant[i] > pos[i]["stueck"]:
+            pos[i]["stueck"] = geplant[i]
+            ruhe.remove(i)
+    for i, p in pos.items():
+        p["wert"] = round(p["stueck"] * p["kurs"], 2)
+        p["ruhe"] = i in ruhe
+    return round(kasse(), 2)
+
+
 def bewerten_depot(depot, preise):
     """Aktueller Wert der Positionen (preise: {id: kurs}; fehlt ein Kurs, gilt der letzte bekannte)."""
     wert = float(depot.get("kasse") or 0)
@@ -354,6 +398,8 @@ def umschichten(depot, rang_aktien, rang_etf, preise, datum, startkapital=STARTK
     ziel_e = auswahl(rang_etf, N_ETF, PUFFER_ETF, gehalten, MAX_JE_ETF_GRUPPE,
                      budget=kapital * (1 - ANTEIL_AKTIEN) / N_ETF)
     pos, kasse = stueckzahlen(ziel_a, ziel_e, kapital)
+    if alt:
+        kasse = nicht_handeln(pos, alt, kapital)
     liste = auftraege(alt, pos)
     historie = list(depot.get("historie") or [])
     if not historie or historie[-1][0] != datum:
