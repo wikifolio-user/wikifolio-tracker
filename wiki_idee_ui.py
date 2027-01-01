@@ -21,6 +21,7 @@ import schritte
 import speicherleiste as SL
 import ui_stil as UI
 import wiki_idee as WI
+import wiki_vergleich as WV
 
 PFAD_DEPOT = "state/wiki_idee/depot.json"
 SL_BEREICH = "ki_invest"
@@ -127,7 +128,25 @@ def aktuelle_preise(depot, kurse):
     return aus
 
 
-def _wertchart(depot, wert_heute, heute):
+@st.cache_data(ttl=3 * 3600, show_spinner=False)
+def _vergleich_cache(symbol, start_iso, _stempel):
+    import requests
+    return WV.abrufen(symbol, datetime.date.fromisoformat(start_iso), requests.get)
+
+
+def vergleich_laden(h, symbol, start):
+    """Vergleichskurse ab dem Start (3 Std zwischengespeichert). -> (kurse, fehler)"""
+    get = h.get("vergleich_get")
+    try:
+        if get:
+            return WV.abrufen(symbol, start, get)
+        jetzt = datetime.datetime.now(datetime.timezone.utc)
+        return _vergleich_cache(symbol, start.isoformat(), f"{jetzt.date()}-{jetzt.hour // 3}")
+    except Exception as ex:                      # nie die Seite abbrechen
+        return [], type(ex).__name__
+
+
+def _wertchart(depot, wert_heute, heute, vergleich=None, vergleich_name=""):
     punkte = [(datetime.datetime.combine(_datum(d), datetime.time(18)), w) for d, w in depot.get("historie") or []
               if _datum(d)]
     if wert_heute is not None:
@@ -137,13 +156,19 @@ def _wertchart(depot, wert_heute, heute):
     start = float(depot.get("startkapital") or WI.STARTKAPITAL)
     fig = go.Figure()
     fig.add_hline(y=start, line=dict(color="rgba(148,163,184,.6)", dash="dot", width=1))
+    if vergleich:
+        fig.add_trace(go.Scatter(x=[datetime.datetime.combine(d, datetime.time(18)) for d, _ in vergleich],
+                                 y=[w for _, w in vergleich], mode="lines", name=vergleich_name,
+                                 line=dict(color="rgba(148,163,184,.9)", dash="dash", width=1.6),
+                                 hovertemplate="%{x|%d.%m.%Y}<br>%{y:,.0f} €<extra>Vergleich</extra>"))
     fig.add_trace(go.Scatter(x=[d for d, _ in punkte], y=[w for _, w in punkte], mode="lines+markers",
-                             name="Depotwert", hovertemplate="%{x|%d.%m.%Y}<br>%{y:,.0f} €<extra></extra>"))
+                             name="Modelldepot", hovertemplate="%{x|%d.%m.%Y}<br>%{y:,.0f} €<extra></extra>"))
     x_achse = dict(type="date", tickformat="%d.%m.%y")
     if punkte and (punkte[-1][0] - punkte[0][0]).days < 7:          # kurzer Verlauf: eine Woche zeigen
         mitte = punkte[0][0]
         x_achse["range"] = [mitte - datetime.timedelta(days=1), mitte + datetime.timedelta(days=7)]
-    fig.update_layout(height=340, margin=dict(l=10, r=10, t=10, b=10), showlegend=False, xaxis=x_achse,
+    fig.update_layout(height=340, margin=dict(l=10, r=10, t=10, b=10), showlegend=bool(vergleich), xaxis=x_achse,
+                      legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0),
                       yaxis=dict(ticksuffix=" €", tickformat=",.0f"))
     return UI.chart_stil(fig, flaeche="Depotwert")
 
@@ -822,8 +847,37 @@ def seite(h):
     if splits_heute:
         st.warning("⚠️ Möglicher Aktiensplit bei " + ", ".join(x["name"] for x in splits_heute)
                    + " – bitte Stückzahl im wikifolio prüfen und unten unter „Bestand anpassen“ korrigieren.")
-    st.plotly_chart(_wertchart(depot, wert_heute, heute), width="stretch", key="wiki_chart",
-                    config={"displayModeBar": False})
+    wahl = st.selectbox("Vergleich mit", list(WV.VERGLEICHE), format_func=lambda k: WV.VERGLEICHE[k][0],
+                        key="wiki_vergleich", index=list(WV.VERGLEICHE).index(WV.STANDARD),
+                        help="Vergleichswert ab dem Start des Modelldepots, auf das Startkapital umgerechnet.")
+    linie, kz = None, None
+    start_tag = _datum(depot.get("start"))
+    if start_tag:
+        kurse, fehler = vergleich_laden(h, wahl, start_tag)
+        linie = WV.skalieren(kurse, start_tag, start) if kurse else None
+        if linie:
+            kz = WV.kennzahlen(WV.depot_punkte(depot, wert_heute, heute), linie, start)
+        else:
+            st.caption(f"Vergleichskurse nicht verfügbar ({fehler or 'kein Kurs bis zum Starttag'}).")
+    if kz:
+        name, mit_div = WV.VERGLEICHE[wahl]
+        v1, v2, v3 = st.columns(3)
+        v1.metric("Modelldepot seit Start", FMT.pct(kz["depot_pct"], 1, vz=True),
+                  f"größter Rückgang {FMT.pct(kz['depot_dd'], 1)}", delta_color="off")
+        v2.metric("Vergleich seit Start", FMT.pct(kz["vergleich_pct"], 1, vz=True),
+                  f"größter Rückgang {FMT.pct(kz['vergleich_dd'], 1)}", delta_color="off")
+        vp = kz["vorsprung_pp"]
+        v3.metric("Vorsprung", FMT.zahl(vp, 1, vz=True) + " Pp",
+                  "✅ besser als der Vergleich" if vp > 0.05 else
+                  ("🔻 schlechter als der Vergleich" if vp < -0.05 else "gleichauf"), delta_color="off",
+                  help="Prozentpunkte: Entwicklung des Modelldepots minus Entwicklung des Vergleichs seit Start")
+        st.caption(f"Vergleich: {name}, Tagesschluss in € bis {_datum_de(kz['vergleich_bis'].isoformat())}. "
+                   + ("Enthält Dividenden – das Modelldepot nicht, der Vergleich ist dadurch etwas im Vorteil. "
+                      if mit_div else "Ohne Dividenden, wie das Modelldepot – fair vergleichbar. ")
+                   + "Größter Rückgang des Modelldepots nur aus den gespeicherten Ständen (Umschichtungen, "
+                   "Korrekturen, heute) – Tiefs dazwischen sind nicht erfasst; beim Vergleich täglich.")
+    st.plotly_chart(_wertchart(depot, wert_heute, heute, linie, WV.VERGLEICHE[wahl][0]), width="stretch",
+                    key="wiki_chart", config={"displayModeBar": False})
 
     # 3 - Positionen
     schritte.titel(st, "wiki", 3)
@@ -1066,6 +1120,10 @@ def _methodik():
             "(Teilausführung, anderer Kurs, Order nicht ausgeführt), trägst du vor dem Übernehmen die echten Stück "
             "und Kurse ein; später geht das jederzeit unter „Bestand an meine echte Umsetzung anpassen“ (auch Kasse, "
             "neue oder gelöschte Positionen). Rückgängig ist möglich.\n"
+            "- **Vergleich:** Im Überblick läuft ein Vergleichswert ab dem Start mit, auf das Startkapital "
+            "umgerechnet (Standard: ausschüttender Welt-ETF ohne Dividenden, wie das Modelldepot; wählbar auch MSCI "
+            "World, S&P 500 in € und DAX, diese mit Dividenden). Dazu Entwicklung seit Start, Vorsprung in "
+            "Prozentpunkten und größter Rückgang.\n"
             "- **Signal-Spalte (nur Info):** Chartbild je Aktie wie in den 📶 Index-Signalen (Linien EMA/SMA "
             "50/100/200 und Indikatoren MACD, RSI, WaveTrend, Squeeze, DMI auf Tag, Woche, Monat; −100 … +100). Sie "
             "fließt nicht in Kauf, Verkauf oder Rangfolge ein: Im Backtest 2002–2026 mit 1.967 Aktien aus den USA "
