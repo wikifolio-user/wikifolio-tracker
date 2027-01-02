@@ -522,6 +522,5 @@ class NichtHandelnZone(unittest.TestCase):
         self.assertEqual(WI.nicht_handeln(pos, alt, kapital, band=0), kasse)
         self.assertEqual({i: p["stueck"] for i, p in pos.items()}, vorher)
 
-
 if __name__ == "__main__":
     unittest.main()
