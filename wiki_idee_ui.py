@@ -344,14 +344,6 @@ def liste_erstellen(h, depot):
                                                                    "aktien": rang_a[:100], "etf": rang_e[:40]}}
 
 
-def _split_zeile(x):
-    if x.get("quelle") == "yahoo":
-        return (f"- **{_esc(x['name'])}**: Yahoo meldet einen Split {x['verhaeltnis']} am {_datum_de(x['tag'])} – im "
-                f"Modelldepot {x['stueck']} Stück, nach dem Split vermutlich **{x['stueck_neu']} Stück**")
-    return (f"- **{_esc(x['name'])}**: gespeichert {FMT.eur(x['vorher'], 2)} → jetzt "
-            f"{FMT.eur(x['jetzt'], 2)} (Faktor ≈ {x['faktor']:.2f})".replace(".", ",", 1))
-
-
 AKTION_FARBE = {"Neu": "#22C55E", "Kauf": "#86EFAC", "Verkauf": "#FCA5A5", "Raus": "#EF4444"}
 
 
@@ -698,6 +690,14 @@ def _auf_ab(zeilen, n=10):
     with c2:
         karte("⬇️ Absteiger: raus & reduziert",
               sorted([z for z in zeilen if z["betrag"] < 0], key=lambda z: z["betrag"]), False)
+
+
+def _split_zeile(x):
+    if x.get("quelle") == "yahoo":
+        return (f"- **{_esc(x['name'])}**: Yahoo meldet einen Split {x['verhaeltnis']} am {_datum_de(x['tag'])} – im "
+                f"Modelldepot {x['stueck']} Stück, nach dem Split vermutlich **{x['stueck_neu']} Stück**")
+    return (f"- **{_esc(x['name'])}**: gespeichert {FMT.eur(x['vorher'], 2)} → jetzt "
+            f"{FMT.eur(x['jetzt'], 2)} (Faktor ≈ {x['faktor']:.2f})".replace(".", ",", 1))
 
 
 def _vorschlag_zeigen(h, v):
