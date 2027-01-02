@@ -21,6 +21,7 @@ import schritte
 import speicherleiste as SL
 import ui_stil as UI
 import wiki_idee as WI
+import wiki_splits as WS
 import wiki_vergleich as WV
 
 PFAD_DEPOT = "state/wiki_idee/depot.json"
@@ -262,6 +263,25 @@ def _jetzt():
     return datetime.datetime.now(BERLIN) if BERLIN else datetime.datetime.now()
 
 
+def splits_laden(h, depot):
+    """Splits seit dem letzten gespeicherten Stand je gehaltener Aktie von Yahoo. -> {id: [(tag, faktor)]}"""
+    von = WS.seit(depot)
+    bis = _jetzt().date()
+    jobs = [(i, _symbol(p)) for i, p in ((depot or {}).get("positionen") or {}).items() if _symbol(p)]
+    if not von or von >= bis or not jobs:
+        return {}
+    get = h.get("split_get")
+    if get is None:
+        import requests
+        get = requests.get
+    try:
+        with ThreadPoolExecutor(8) as pool:
+            ergebnis = list(pool.map(lambda j: (j[0], WS.abrufen(j[1], von, bis, get)), jobs))
+    except Exception:                                  # nie die Liste abbrechen - die Kursgrenze bleibt
+        return {}
+    return {i: s for i, s in ergebnis if s}
+
+
 def liste_erstellen(h, depot):
     """Bewertung aller Werte + aktuelle Kurse + Umschichtung (ohne Speichern). -> Vorschlag (dict)"""
     # Werte direkt aus "Ranglisten & Screener": Aktien = Rangliste Qualitaets-Score, ETFs = ETF-Score
@@ -311,7 +331,7 @@ def liste_erstellen(h, depot):
         tages.setdefault(w["id"], w.get("kurs"))
     live, verworfen = WI.live_pruefen(live, tages)
     preise = {**aktuelle_preise(depot, eur), **live}
-    splits = WI.split_verdacht(depot, preise)
+    splits = WS.zusammenfuehren(WI.split_verdacht(depot, preise), WS.meldungen(depot, splits_laden(h, depot)))
     jetzt = _jetzt()
     neu, liste = WI.umschichten({k: v for k, v in depot.items() if k != "vorher"}, rang_a, rang_e, preise,
                                 jetzt.date().isoformat(), zeitpunkt=jetzt.strftime("%Y-%m-%dT%H:%M"))
@@ -672,6 +692,14 @@ def _auf_ab(zeilen, n=10):
               sorted([z for z in zeilen if z["betrag"] < 0], key=lambda z: z["betrag"]), False)
 
 
+def _split_zeile(x):
+    if x.get("quelle") == "yahoo":
+        return (f"- **{_esc(x['name'])}**: Yahoo meldet einen Split {x['verhaeltnis']} am {_datum_de(x['tag'])} – im "
+                f"Modelldepot {x['stueck']} Stück, nach dem Split vermutlich **{x['stueck_neu']} Stück**")
+    return (f"- **{_esc(x['name'])}**: gespeichert {FMT.eur(x['vorher'], 2)} → jetzt "
+            f"{FMT.eur(x['jetzt'], 2)} (Faktor ≈ {x['faktor']:.2f})".replace(".", ",", 1))
+
+
 def _vorschlag_zeigen(h, v):
     zeilen, summe = WI.betraege(v["liste"])
     neu = v["neu"]
@@ -700,9 +728,7 @@ def _vorschlag_zeigen(h, v):
     if splits:
         st.error("⚠️ **Möglicher Aktiensplit oder Kapitalmaßnahme** – die Stückzahl im Modelldepot stimmt dann nicht "
                  "mehr, und die Liste schlägt falsche Käufe/Verkäufe vor:\n\n"
-                 + "\n".join(f"- **{_esc(x['name'])}**: gespeichert {FMT.eur(x['vorher'], 2)} → jetzt "
-                             f"{FMT.eur(x['jetzt'], 2)} (Faktor ≈ {x['faktor']:.2f})".replace(".", ",", 1)
-                             for x in splits)
+                 + "\n".join(_split_zeile(x) for x in splits)
                  + "\n\nBitte die Stückzahl im wikifolio prüfen, unter „✏️ Bestand an meine echte Umsetzung anpassen“ "
                  "korrigieren und die Liste neu erstellen.")
     _etappe2_zeigen(v.get("etappe2"))
@@ -1120,7 +1146,7 @@ def _methodik():
             f"Bliebe dadurch zu wenig oder mehr als {WI.KASSE_REST_MAX * 100:.0f} % Kasse, werden die am stärksten "
             "abweichenden Positionen doch angepasst. Ein gehaltener Wert bleibt auch, wenn sein Stückpreis bis zum doppelten "
             "Budget je Position steigt.\n"
-            "- **Sicherungen:** Verdacht auf Aktiensplit (Kurs seit der letzten Liste unter 55 % bzw. über 180 %) sperrt "
+            "- **Sicherungen:** Aktiensplits (von Yahoo gemeldet oder Kurs seit der letzten Liste unter 55 %/über 180 %) sperren "
             "das Übernehmen, bis du es bestätigst; unplausible Live-Kurse (mehr als 50 % vom Tagesschluss entfernt) "
             "werden verworfen; von Hand angelegte Positionen werden über die ISIN erkannt.\n"
             "- **Übernehmen:** Erst wenn du die Liste im wikifolio umgesetzt hast und „Als umgesetzt übernehmen“ "
