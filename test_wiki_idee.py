@@ -137,7 +137,7 @@ class AuditKorrekturen(unittest.TestCase):
         for w in a + e:
             w["isin"] = f"IS{w['id']}"
         d, _ = WI.umschichten({}, a, e, {}, "2026-11-03")
-        return WI.ausfuehren({}, d, {}), a, e
+        return WI.ausfuehren({}, d, {}, kosten=0), a, e       # ohne Spread-Pauschale: exakte Sollwerte
 
     def test_split_verdacht(self):
         d, a, e = self.start()
@@ -154,7 +154,7 @@ class AuditKorrekturen(unittest.TestCase):
         e0 = d["positionen"][i]["kurs"]
         preise = {j: p["kurs"] * (1.3 if j == i else 0.7 if j == "A2" else 1.0) for j, p in d["positionen"].items()}
         n, auf = WI.umschichten(d, [dict(w) for w in a], [dict(w) for w in e], preise, "2026-12-01")
-        n = WI.ausfuehren(d, n, {})
+        n = WI.ausfuehren(d, n, {}, kosten=0)
         self.assertAlmostEqual(n["positionen"][i]["kurs"], e0 * 1.3)      # Bewertung: aktueller Kurs
         self.assertAlmostEqual(WI.einstand(n["positionen"][i]), e0)       # Einstand: unveraendert (nur Verkauf)
         j = next(x["id"] for x in auf if x["aktion"] == "Kauf")            # Zukauf: gewichteter Durchschnitt
@@ -293,7 +293,7 @@ class EchteUmsetzung(unittest.TestCase):
         a, e = rangliste(60, gruppen=60), rangliste(25, "etf", gruppen=25, kurs=100.0)
         neu, liste = WI.umschichten({}, a, e, {}, "2026-11-03")
         ist = {"A1": {"stueck": 0}, "A2": {"stueck": 20, "kurs": 51.0}}          # A1 nicht gekauft, A2 weniger
-        d = WI.ausfuehren({}, neu, ist)
+        d = WI.ausfuehren({}, neu, ist, kosten=0)                      # Summenprobe ohne Spread-Pauschale
         self.assertNotIn("A1", d["positionen"])
         self.assertEqual((d["positionen"]["A2"]["stueck"], d["positionen"]["A2"]["kurs"]), (20, 51.0))
         investiert = sum(p["stueck"] * p["kurs"] for p in d["positionen"].values())
@@ -494,6 +494,33 @@ class NichtHandelnZone(unittest.TestCase):
         vorher = {i: p["stueck"] for i, p in pos.items()}
         self.assertEqual(WI.nicht_handeln(pos, alt, kapital, band=0), kasse)
         self.assertEqual({i: p["stueck"] for i, p in pos.items()}, vorher)
+
+
+class SpreadPauschale(unittest.TestCase):
+    def lauf(self, auftraege):
+        return {"startkapital": 100000.0, "positionen": {}, "laeufe": [{"auftraege": auftraege}]}
+
+    def test_ohne_ist_kurs_wird_spread_gerechnet(self):
+        a = {"aktion": "Neu", "id": "Y", "name": "Y", "art": "aktie", "wkn": "", "isin": "", "stueck": 10,
+             "kurs": 100.0}
+        neu = dict(self.lauf([a]), positionen={"Y": dict(a, gruppe="–", rang=1, mix=1)})
+        for ist in ({}, {"Y": {"stueck": 10, "kurs": 100.0}}):            # fehlt oder = Kurs der Liste
+            n = WI.ausfuehren({}, neu, ist)
+            self.assertAlmostEqual(n["kasse"], 100000 - 10 * 100 * (1 + WI.KOSTEN_JE_SEITE))
+            self.assertAlmostEqual(WI.einstand(n["positionen"]["Y"]), 100 * (1 + WI.KOSTEN_JE_SEITE))
+            self.assertEqual(n["laeufe"][-1]["auftraege"][0]["spread_geschaetzt"], WI.KOSTEN_JE_SEITE)
+            self.assertAlmostEqual(n["wert"], 100000 - 10 * 100 * WI.KOSTEN_JE_SEITE)   # Kosten sofort im Wert
+        n = WI.ausfuehren({}, neu, {"Y": {"stueck": 10, "kurs": 100.5}})       # echter Kurs: genau der
+        self.assertAlmostEqual(n["kasse"], 100000 - 1005.0)
+        self.assertNotIn("spread_geschaetzt", n["laeufe"][-1]["auftraege"][0])
+
+    def test_verkauf_billiger(self):
+        alt = {"kasse": 0.0, "positionen": {"Y": {"id": "Y", "art": "aktie", "name": "Y", "stueck": 10,
+                                                   "kurs": 100.0, "einstand": 90.0}}}
+        a = {"aktion": "Raus", "id": "Y", "name": "Y", "art": "aktie", "stueck": 10, "kurs": 100.0}
+        n = WI.ausfuehren(alt, {"positionen": {}, "laeufe": [{"auftraege": [a]}]}, {})
+        self.assertAlmostEqual(n["kasse"], 1000 * (1 - WI.KOSTEN_JE_SEITE))
+        self.assertEqual(n["positionen"], {})
 
 if __name__ == "__main__":
     unittest.main()

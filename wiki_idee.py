@@ -40,6 +40,7 @@ MAX_ALTER_INVESTOREN = 21    # Tage - aeltere Investoren-Checks (Score, fairer W
 HALTEN_BUDGET_FAKTOR = 2.0   # gehaltene Werte bleiben bis zum doppelten Budget je Position (1 Stueck)
 NICHT_HANDELN = 0.20        # gehaltene Position nur anpassen, wenn ihr Wert mehr als 20 % vom Zielwert abweicht
 KASSE_REST_MAX = 0.01       # bleibt dadurch mehr als 1 % des Depots als Kasse liegen, wird doch angepasst
+KOSTEN_JE_SEITE = 0.001     # Spread-Pauschale je Auftrag (halber Geld-Brief-Abstand), wenn kein echter Kurs eingetragen ist
 SPLIT_GRENZE = (0.55, 1.8)   # Kurs jetzt / gespeicherter Kurs ausserhalb -> Verdacht auf Split/Kapitalmassnahme
 
 
@@ -293,13 +294,15 @@ def stueckzahlen(ziel_aktien, ziel_etf, kapital, anteil_aktien=ANTEIL_AKTIEN):
     return pos, round(kapital - sum(p["stueck"] * p["kurs"] for p in pos.values()), 2)
 
 
-def nicht_handeln(pos, alt, kapital, band=NICHT_HANDELN, kasse_max=KASSE_REST_MAX):
+def nicht_handeln(pos, alt, kapital, band=NICHT_HANDELN, kasse_max=KASSE_REST_MAX, kosten=0.0):
     """Nicht-handeln-Zone: Eine gehaltene Position, deren aktueller Wert (alte Stueckzahl x Kurs) hoechstens
     `band` vom neuen Zielwert abweicht, behaelt ihre Stueckzahl - kein Mini-Auftrag, kein Spread.
     Reicht die Kasse dann nicht (negativ), werden die am staerksten uebergewichteten behaltenen Positionen doch
     auf ihr Ziel gesetzt; liegt mehr als kasse_max x Depotwert brach, die am staerksten untergewichteten.
-    Aendert pos (Stueck, Wert, "ruhe") und gibt die Kasse zurueck."""
-    if band <= 0:
+    kosten: geschaetzter Spread je Auftrag (Anteil) - die Kasse muss ihn nach der Umsetzung noch decken.
+    Aendert pos (Stueck, Wert, "ruhe") und gibt die Kasse zurueck (vor Kosten)."""
+    alt = alt or {}
+    if band <= 0 or not alt:
         return round(kapital - sum(p["stueck"] * p["kurs"] for p in pos.values()), 2)
     geplant = {i: p["stueck"] for i, p in pos.items()}
     ruhe = []
@@ -312,7 +315,10 @@ def nicht_handeln(pos, alt, kapital, band=NICHT_HANDELN, kasse_max=KASSE_REST_MA
             ruhe.append(i)
 
     def kasse():
-        return kapital - sum(p["stueck"] * p["kurs"] for p in pos.values())
+        """Kasse nach der Umsetzung, abzueglich des geschaetzten Spreads aller Auftraege"""
+        umsatz = sum(abs(p["stueck"] - int((alt.get(i) or {}).get("stueck") or 0)) * p["kurs"] for i, p in pos.items())
+        umsatz += sum(int(a.get("stueck") or 0) * (a.get("kurs") or 0) for i, a in alt.items() if i not in pos)
+        return kapital - sum(p["stueck"] * p["kurs"] for p in pos.values()) - kosten * umsatz
 
     def abweichung(i):
         return pos[i]["stueck"] * pos[i]["kurs"] / pos[i]["ziel"] - 1
@@ -332,7 +338,7 @@ def nicht_handeln(pos, alt, kapital, band=NICHT_HANDELN, kasse_max=KASSE_REST_MA
     for i, p in pos.items():
         p["wert"] = round(p["stueck"] * p["kurs"], 2)
         p["ruhe"] = i in ruhe
-    return round(kasse(), 2)
+    return round(kapital - sum(p["stueck"] * p["kurs"] for p in pos.values()), 2)
 
 
 def bewerten_depot(depot, preise):
@@ -397,9 +403,10 @@ def umschichten(depot, rang_aktien, rang_etf, preise, datum, startkapital=STARTK
                      budget=kapital * ANTEIL_AKTIEN / N_AKTIEN)
     ziel_e = auswahl(rang_etf, N_ETF, PUFFER_ETF, gehalten, MAX_JE_ETF_GRUPPE,
                      budget=kapital * (1 - ANTEIL_AKTIEN) / N_ETF)
-    pos, kasse = stueckzahlen(ziel_a, ziel_e, kapital)
-    if alt:
-        kasse = nicht_handeln(pos, alt, kapital)
+    # Reserve fuer den Spread (hoechstens Verkauf + Kauf des ganzen Depots), damit die Kasse nach der Umsetzung
+    # nicht negativ wird; nicht_handeln gibt ungenutzte Reserve wieder frei bzw. prueft die Kasse nach Kosten
+    pos, _ = stueckzahlen(ziel_a, ziel_e, kapital * (1 - 2 * KOSTEN_JE_SEITE))
+    kasse = nicht_handeln(pos, alt, kapital, kosten=KOSTEN_JE_SEITE)
     liste = auftraege(alt, pos)
     historie = list(depot.get("historie") or [])
     if not historie or historie[-1][0] != datum:
@@ -505,11 +512,13 @@ def ids_angleichen(depot, rang_aktien, rang_etf):
     return dict(depot or {}, positionen=pos) if depot else depot
 
 
-def ausfuehren(alt, neu, ist):
+def ausfuehren(alt, neu, ist, kosten=KOSTEN_JE_SEITE):
     """Die Liste so uebernehmen, wie sie im wikifolio tatsaechlich umgesetzt wurde.
     alt: Depot, von dem die Liste berechnet wurde ({} beim Start); neu: Ergebnis von umschichten;
     ist: {id: {"stueck": ausgefuehrte Stueck (0 = nicht ausgefuehrt), "kurs": Ausfuehrungskurs}} - fehlt ein
     Auftrag, gilt er wie geplant. Kasse = alte Kasse (beim Start das Startkapital) + Verkaeufe - Kaeufe.
+    Ohne echten Ausfuehrungskurs (fehlt oder = Kurs der Liste) wird der Spread geschaetzt: Kauf zum Kurs x
+    (1 + kosten), Verkauf zum Kurs x (1 - kosten) - sonst waere das Modelldepot systematisch zu gut.
     -> Depot wie neu, aber mit den tatsaechlichen Stueckzahlen, Kursen und der Kasse."""
     alt_pos = (alt or {}).get("positionen") or {}
     neu_pos = neu.get("positionen") or {}
@@ -523,10 +532,12 @@ def ausfuehren(alt, neu, ist):
     for a in lauf.get("auftraege") or []:
         x = ist.get(a["id"]) or {}
         stueck = max(int(x.get("stueck", a["stueck"]) or 0), 0)
-        kurs = _zahl(x.get("kurs")) or a["kurs"]
         if stueck <= 0:
             continue
         vz = 1 if a["aktion"] in ("Neu", "Kauf") else -1
+        kurs_ist = _zahl(x.get("kurs"))
+        geschaetzt = not kurs_ist or abs(kurs_ist - a["kurs"]) < 1e-9
+        kurs = a["kurs"] * (1 + vz * kosten) if geschaetzt else kurs_ist
         if vz < 0:
             stueck = min(stueck, (pos.get(a["id"]) or {}).get("stueck", 0))   # nie mehr verkaufen als da ist
             if not stueck:
@@ -535,14 +546,17 @@ def ausfuehren(alt, neu, ist):
         p = pos.get(a["id"]) or dict(meta, stueck=0)
         e_alt = einstand(p) if p["stueck"] > 0 else kurs
         e_neu = (p["stueck"] * e_alt + stueck * kurs) / (p["stueck"] + stueck) if vz > 0 else e_alt
-        p = dict(p, stueck=p["stueck"] + vz * stueck, kurs=kurs if vz > 0 else p["kurs"], einstand=round(e_neu, 4))
+        # Bewertung: echter Ausfuehrungskurs bzw. bei geschaetztem Spread der Marktkurs (Kosten stecken im Einstand)
+        bewertung = (a["kurs"] if geschaetzt else kurs) if vz > 0 else p["kurs"]
+        p = dict(p, stueck=p["stueck"] + vz * stueck, kurs=bewertung, einstand=round(e_neu, 4))
         kasse -= vz * stueck * kurs
         if p["stueck"] > 0:
             pos[a["id"]] = p
         else:
             pos.pop(a["id"], None)
         ausgefuehrt.append(dict(a, stueck=stueck, kurs=round(kurs, 4), nachher=p["stueck"],
-                                geplant=a["stueck"], kurs_geplant=a["kurs"]))
+                                geplant=a["stueck"], kurs_geplant=a["kurs"],
+                                **({"spread_geschaetzt": kosten} if geschaetzt and kosten else {})))
     for p in pos.values():
         p["wert"] = round(p["stueck"] * p["kurs"], 2)
     wert = round(sum(p["wert"] for p in pos.values()) + kasse, 2)

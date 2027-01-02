@@ -324,6 +324,10 @@ def liste_erstellen(h, depot):
                                                                    "aktien": rang_a[:100], "etf": rang_e[:40]}}
 
 
+def _kosten_txt():
+    return f"{WI.KOSTEN_JE_SEITE * 100:.1f} %".replace(".", ",")
+
+
 AKTION_FARBE = {"Neu": "#22C55E", "Kauf": "#86EFAC", "Verkauf": "#FCA5A5", "Raus": "#EF4444"}
 
 
@@ -748,7 +752,9 @@ def _vorschlag_zeigen(h, v):
                             "Bestand nachher": z["nachher"], "Stück ausgeführt": z["stueck"],
                             "Ausführungskurs €": z["kurs"]} for z in zeilen], index=[z["id"] for z in zeilen])
         st.markdown("**Deine tatsächliche Umsetzung im wikifolio** – weicht etwas ab, hier die echten Werte "
-                    "eintragen (Stück **0** = nicht ausgeführt). Übernommen wird genau das.")
+                    "eintragen (Stück **0** = nicht ausgeführt). Übernommen wird genau das. Bleibt der "
+                    f"Ausführungskurs unverändert, rechnet das Modelldepot pauschal {_kosten_txt()} Spread je "
+                    "Auftrag ein (Kauf etwas teurer, Verkauf etwas billiger).")
         ist_df = st.data_editor(
             df, hide_index=True, width="stretch", key=f"wiki_ist_{v['zeit']}", height=min(38 + 35 * len(df), 560),
             disabled=[c for c in df.columns if c not in ("Stück ausgeführt", "Ausführungskurs €")],
@@ -1116,7 +1122,8 @@ def _methodik():
             "Tausch wegen kleiner Score-Schwankungen; freie Plätze bekommen die Besten. "
             f"**Nicht-handeln-Zone:** Eine gehaltene Position wird nur dann auf ihr Zielgewicht gebracht, wenn ihr "
             f"Wert mehr als {WI.NICHT_HANDELN * 100:.0f} % davon abweicht – das erspart Mini-Aufträge, denn im wikifolio "
-            "fallen zwar keine Ordergebühren an, der Spread zwischen Geld- und Briefkurs aber bei jedem Auftrag. "
+            "fallen zwar keine Ordergebühren an, der Spread zwischen Geld- und Briefkurs aber bei jedem Auftrag "
+            f"(ohne eingetragenen Ausführungskurs rechnet das Modelldepot pauschal {_kosten_txt()} je Auftrag ein). "
             f"Bliebe dadurch zu wenig oder mehr als {WI.KASSE_REST_MAX * 100:.0f} % Kasse, werden die am stärksten "
             "abweichenden Positionen doch angepasst. Ein gehaltener Wert bleibt auch, wenn sein Stückpreis bis zum doppelten "
             "Budget je Position steigt.\n"
