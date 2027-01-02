@@ -109,7 +109,7 @@ def dividenden(symbol, von, bis, get):
     """Dividenden mit Ex-Tag von < ex <= bis. -> ([(ex, betrag je Aktie)], waehrung, fehler)"""
     daten, fehler = _get_json(get, f"/v8/finance/chart/{symbol}",
                               {"interval": "1d", "period1": _zeit(von, -3), "period2": _zeit(bis, 2),
-                               "events": "div"})
+                               "events": "div,splits"})
     if daten is None:
         return [], None, fehler
     try:
@@ -118,14 +118,23 @@ def dividenden(symbol, von, bis, get):
         return [], None, "keine Daten"
     meta = r.get("meta") or {}
     tz = datetime.timezone(datetime.timedelta(seconds=int(meta.get("gmtoffset") or 0)))
+    ereignisse = r.get("events") or {}
+    splits = []
+    for s in (ereignisse.get("splits") or {}).values():
+        z, n, t = _zahl(s.get("numerator")), _zahl(s.get("denominator")), s.get("date")
+        if z and n and z > 0 and n > 0 and t is not None:
+            splits.append((datetime.datetime.fromtimestamp(int(t), tz).date(), z / n))
     aus = []
-    for e in ((r.get("events") or {}).get("dividends") or {}).values():
+    for e in (ereignisse.get("dividends") or {}).values():
         betrag, t = _zahl(e.get("amount")), e.get("date")
         if not betrag or betrag <= 0 or t is None:
             continue
         ex = datetime.datetime.fromtimestamp(int(t), tz).date()
         if von < ex <= bis:
-            aus.append((ex, betrag))
+            # Yahoo rechnet aeltere Dividenden auf spaetere Splits um (NVIDIA 03/2024: 0,004 statt 0,04 $);
+            # die Stueckzahl im Modelldepot am Ex-Tag ist die vor dem Split -> Betrag zurueckrechnen
+            faktor = math.prod(f for d, f in splits if d > ex)
+            aus.append((ex, betrag * faktor))
     return sorted(aus), meta.get("currency"), None
 
 
@@ -236,7 +245,18 @@ def pruefen(depot, heute, get, abzug_pct=0, parallel=8):
                            "betrag": round(brutto * (1 - abzug_pct / 100), 2)})
     zeilen.sort(key=lambda z: (z["ex"], str(z["name"]).lower()))
     fehlend.sort(key=lambda z: str(z["name"]).lower())
-    return {"von": von, "bis": bis, "zeilen": zeilen, "fehlend": fehlend}
+    return {"von": von, "bis": bis, "zeilen": zeilen, "fehlend": fehlend, "luecke": verlauf_luecke(depot, von)}
+
+
+def verlauf_luecke(depot, von):
+    """Erstes gespeichertes Umschichtungsdatum, wenn aeltere Laeufe schon abgeschnitten sind (es bleiben nur
+    die letzten 30) und der Pruefzeitraum davor beginnt - Werte, die davor verkauft wurden, fehlen dann."""
+    laeufe = depot.get("laeufe") or []
+    erster = _datum(laeufe[0].get("datum")) if laeufe else None
+    start = _datum(depot.get("start"))
+    if len(laeufe) >= 30 and erster and erster > von and (start is None or erster > start):
+        return erster
+    return None
 
 
 def buchen(gespeichert, ergebnis, zeilen, basis_signatur, signatur, zeitpunkt):

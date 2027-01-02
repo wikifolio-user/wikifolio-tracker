@@ -68,9 +68,9 @@ class Vergleich(unittest.TestCase):
         self.assertEqual(WV.abrufen("X", D(2026, 12, 1), kaputt), ([], "TimeoutError"))
         self.assertEqual(WV.abrufen("X", D(2026, 12, 1), lambda *a, **kw: _R({}, 404))[1], "HTTP 404")
 
-    def test_standard_ohne_dividenden(self):
+    def test_standard_mit_dividenden(self):
         self.assertIn(WV.STANDARD, WV.VERGLEICHE)
-        self.assertFalse(WV.VERGLEICHE[WV.STANDARD][1])
+        self.assertTrue(WV.VERGLEICHE[WV.STANDARD][1])      # das Modelldepot bucht Dividenden
 
 
 if __name__ == "__main__":

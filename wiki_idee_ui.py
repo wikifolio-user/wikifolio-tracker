@@ -878,8 +878,9 @@ def seite(h):
                   ("🔻 schlechter als der Vergleich" if vp < -0.05 else "gleichauf"), delta_color="off",
                   help="Prozentpunkte: Entwicklung des Modelldepots minus Entwicklung des Vergleichs seit Start")
         st.caption(f"Vergleich: {name}, Tagesschluss in € bis {_datum_de(kz['vergleich_bis'].isoformat())}. "
-                   + ("Enthält Dividenden – das Modelldepot nicht, der Vergleich ist dadurch etwas im Vorteil. "
-                      if mit_div else "Ohne Dividenden, wie das Modelldepot – fair vergleichbar. ")
+                   + ("Beide mit Dividenden (beim Modelldepot die gebuchten) – fair vergleichbar. "
+                      if mit_div else "Der Vergleich enthält keine Dividenden, das Modelldepot die gebuchten – "
+                      "das Depot ist dadurch im Vorteil. ")
                    + "Größter Rückgang des Modelldepots nur aus den gespeicherten Ständen (Umschichtungen, "
                    "Korrekturen, heute) – Tiefs dazwischen sind nicht erfasst; beim Vergleich täglich.")
     st.plotly_chart(_wertchart(depot, wert_heute, heute, linie, WV.VERGLEICHE[wahl][0]), width="stretch",
@@ -1038,6 +1039,10 @@ def _dividenden(h, depot):
         if not d:
             return
         erg = d["erg"]
+        if erg.get("luecke"):
+            st.warning(f"Der Verlauf vor dem {erg['luecke']:%d.%m.%Y} ist nicht mehr gespeichert (es bleiben die letzten "
+                       "30 Umschichtungen). Dividenden von Werten, die davor verkauft wurden, fehlen – bei Bedarf von "
+                       "Hand ergänzen.")
         if d["abzug"] != abzug:                          # Abzug geaendert: Betraege neu rechnen, ohne neu zu laden
             for z in erg["zeilen"]:
                 z["abzug_pct"], z["betrag"] = abzug, round(z["brutto"] * (1 - abzug / 100), 2)
@@ -1223,8 +1228,8 @@ def _methodik():
             "und Kurse ein; später geht das jederzeit unter „Bestand an meine echte Umsetzung anpassen“ (auch Kasse, "
             "neue oder gelöschte Positionen). Rückgängig ist möglich.\n"
             "- **Vergleich:** Im Überblick läuft ein Vergleichswert ab dem Start mit, auf das Startkapital "
-            "umgerechnet (Standard: ausschüttender Welt-ETF ohne Dividenden, wie das Modelldepot; wählbar auch MSCI "
-            "World, S&P 500 in € und DAX, diese mit Dividenden). Dazu Entwicklung seit Start, Vorsprung in "
+            "umgerechnet (Standard: MSCI World thesaurierend, mit Dividenden – wie das Modelldepot mit den gebuchten "
+            "Dividenden; wählbar auch S&P 500 in €, DAX und ein ausschüttender Welt-ETF, dieser ohne Dividenden). Dazu Entwicklung seit Start, Vorsprung in "
             "Prozentpunkten und größter Rückgang.\n"
             "- **Dividenden:** Unter „💶 Dividenden“ prüft die App alle Dividenden seit der letzten Buchung "
             "(Ex-Tag, Stückzahl am Vortag aus den gespeicherten Umschichtungen, Betrag von Yahoo, Devisenkurs am "

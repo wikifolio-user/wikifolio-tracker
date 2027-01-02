@@ -18,7 +18,7 @@ VERGLEICHE = {
     "SXR8.DE": ("S&P 500 in € (thesaurierend)", True),
     "^GDAXI": ("DAX (Performance-Index)", True),
 }
-STANDARD = "VWRL.AS"
+STANDARD = "EUNL.DE"            # mit Dividenden, wie das Modelldepot (gebuchte Dividenden)
 
 
 def _datum(text):

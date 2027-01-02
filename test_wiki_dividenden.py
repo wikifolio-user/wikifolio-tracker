@@ -113,6 +113,30 @@ class Pruefen(unittest.TestCase):
         self.assertEqual(gruende["E1"], "nicht gefunden")
 
 
+class Luecke(unittest.TestCase):
+    def test_gekuerzter_verlauf_meldet_luecke(self):
+        d = depot()
+        self.assertIsNone(WD.verlauf_luecke(d, D(2026, 2, 28)))                     # 2 Laeufe, nichts gekuerzt
+        d["laeufe"] = [{"datum": f"2026-{m:02d}-{t:02d}", "auftraege": []} for m in range(4, 9) for t in (1, 5, 9, 13, 17, 21)]
+        self.assertEqual(WD.verlauf_luecke(d, D(2026, 2, 28)), D(2026, 4, 1))
+        self.assertIsNone(WD.verlauf_luecke(d, D(2026, 5, 1)))                      # Zeitraum beginnt danach
+
+
+class Splits(unittest.TestCase):
+    def test_dividende_vor_split_zurueckgerechnet(self):
+        ex, split = D(2026, 3, 5), D(2026, 6, 10)
+
+        def get(url, params=None, headers=None, timeout=None):
+            self.assertIn("splits", params["events"])
+            return _R({"chart": {"result": [{"meta": {"currency": "USD", "gmtoffset": 0}, "events": {
+                "dividends": {"1": {"amount": 0.004, "date": _ts(ex)}, "2": {"amount": 0.01, "date": _ts(D(2026, 9, 1))}},
+                "splits": {"3": {"numerator": 10, "denominator": 1, "date": _ts(split)}}}}]}})
+        liste, w, f = WD.dividenden("NVDA", D(2026, 1, 1), D(2026, 12, 30), get)
+        self.assertEqual(f, None)
+        self.assertAlmostEqual(liste[0][1], 0.04)            # vor dem Split: echter Betrag je alter Aktie
+        self.assertAlmostEqual(liste[1][1], 0.01)            # nach dem Split: unveraendert
+
+
 class Buchen(unittest.TestCase):
     def test_buchen_und_doppelt_verhindern(self):
         d = depot()
