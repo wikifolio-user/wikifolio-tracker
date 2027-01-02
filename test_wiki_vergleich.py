@@ -73,5 +73,27 @@ class Vergleich(unittest.TestCase):
         self.assertFalse(WV.VERGLEICHE[WV.STANDARD][1])
 
 
+
+class Kapitalfluesse(unittest.TestCase):
+    def test_einzahlung_ist_keine_rendite(self):
+        punkte = [(D(2026, 1, 1), 100000.0), (D(2026, 2, 1), 105000.0), (D(2026, 3, 1), 115500.0)]
+        fl = [{"datum": "2026-02-10", "betrag": 10000.0, "vor": 105000.0}]
+        b = WV.bereinigt(punkte, fl, 100000.0)
+        self.assertAlmostEqual(b[1][1], 105000.0)
+        self.assertAlmostEqual(b[2][1], 100000.0 * 1.05 * 115500 / 115000)    # nur die Kursentwicklung
+        self.assertEqual(WV.bereinigt(punkte, [], 100000.0), punkte)
+
+    def test_fluss_heute_zaehlt_vor_dem_letzten_punkt(self):
+        punkte = [(D(2026, 1, 1), 100000.0), (D(2026, 3, 1), 110000.0)]
+        b = WV.bereinigt(punkte, [{"datum": "2026-03-01", "betrag": 10000.0, "vor": 100000.0}], 100000.0)
+        self.assertAlmostEqual(b[-1][1], 100000.0)
+
+    def test_vergleich_mit_fluessen(self):
+        linie = [(D(2026, 1, 1), 100000.0), (D(2026, 2, 1), 110000.0), (D(2026, 3, 1), 121000.0)]
+        m = WV.mit_fluessen(linie, [{"datum": "2026-02-01", "betrag": 11000.0, "vor": 1.0}])
+        self.assertAlmostEqual(m[1][1], 121000.0)
+        self.assertAlmostEqual(m[2][1], 121000.0 + 11000.0 * 1.1)
+        self.assertEqual(WV.mit_fluessen(linie, None), linie)
+
 if __name__ == "__main__":
     unittest.main()

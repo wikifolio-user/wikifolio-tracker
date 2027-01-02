@@ -551,10 +551,14 @@ def ausfuehren(alt, neu, ist):
                 laeufe=list(neu.get("laeufe") or [])[:-1] + [lauf])
 
 
-def korrigieren(depot, zeilen, kasse, datum, zeitpunkt=None):
+def korrigieren(depot, zeilen, kasse, datum, zeitpunkt=None, preise=None):
     """Bestand von Hand an die echte Umsetzung anpassen. zeilen: [{id (None = neu), name, wkn, isin, art, stueck,
     kurs}] - Positionen, die fehlen, werden entfernt; Stueck 0 entfernt ebenfalls. -> neues Depot (mit einem
-    Protokolleintrag "Korrektur")"""
+    Protokolleintrag "Korrektur")
+    Aendert die Korrektur den Depotwert (Kasse, Stueck, neue/geloeschte Positionen), ist das keine Rendite, sondern
+    ein Kapitalfluss (Ein-/Auszahlung, Angleichen an das echte Depot): er wird in "fluesse" vermerkt
+    ({datum, zeit, betrag, vor} - bewertet mit preise, sonst den gespeicherten Kursen) und aus der Entwicklung
+    seit Start herausgerechnet (wiki_vergleich.bereinigt)."""
     alt = depot.get("positionen") or {}
     pos, aend = {}, []
     for z in zeilen:
@@ -587,8 +591,14 @@ def korrigieren(depot, zeilen, kasse, datum, zeitpunkt=None):
     wert = round(sum(p["wert"] for p in pos.values()) + kasse, 2)
     laeufe = (list(depot.get("laeufe") or []) + [{"datum": datum, "zeit": zeitpunkt or datum, "wert": wert,
                                                    "auftraege": aend, "korrektur": True}])[-30:]
-    return dict({k: v for k, v in depot.items() if k != "vorher"}, positionen=pos, kasse=kasse, wert=wert,
-                stand=datum, laeufe=laeufe), aend
+    neu = dict({k: v for k, v in depot.items() if k != "vorher"}, positionen=pos, kasse=kasse, wert=wert,
+               stand=datum, laeufe=laeufe)
+    vor = bewerten_depot(depot, preise or {})
+    betrag = round(bewerten_depot(neu, preise or {}) - vor, 2)
+    if aend and abs(betrag) >= 0.01:
+        neu["fluesse"] = list(depot.get("fluesse") or []) + [{"datum": datum, "zeit": zeitpunkt or datum,
+                                                              "betrag": betrag, "vor": vor}]
+    return neu, aend
 
 
 # ---------------------------------------------------------------------------
