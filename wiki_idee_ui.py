@@ -836,9 +836,15 @@ def seite(h):
     schritte.titel(st, "wiki", 2)
     k1, k2 = st.columns(2)
     k3, k4 = st.columns(2)
-    k1.metric("Depotwert heute", FMT.eur(wert_heute, 0), FMT.eur(wert_heute - start, 0, vz=True) + " seit Start")
-    k2.metric("Entwicklung seit Start", FMT.pct((wert_heute / start - 1) * 100, 1, vz=True),
-              f"Start {_datum_de(depot.get('start'))}", delta_color="off")
+    fluesse = depot.get("fluesse") or []
+    summe_fluesse = sum(float(f.get("betrag") or 0) for f in fluesse)
+    punkte = WV.bereinigt(WV.depot_punkte(depot, wert_heute, heute), fluesse, start)
+    k1.metric("Depotwert heute", FMT.eur(wert_heute, 0), FMT.eur(wert_heute - start - summe_fluesse, 0, vz=True)
+              + " seit Start" + (" (ohne Ein-/Auszahlungen)" if fluesse else ""))
+    k2.metric("Entwicklung seit Start", FMT.pct((punkte[-1][1] / start - 1) * 100, 1, vz=True),
+              f"Start {_datum_de(depot.get('start'))}", delta_color="off",
+              help="Zeitgewichtet: Korrekturen, die den Depotwert ändern (Kasse, Stück, Positionen), zählen als "
+                   "Ein- bzw. Auszahlung und nicht als Gewinn oder Verlust." if fluesse else None)
     k3.metric("Positionen", f"{len(a)} Aktien · {len(e)} ETFs", f"Kasse {FMT.eur(depot.get('kasse') or 0, 0)}",
               delta_color="off")
     laeufe = depot.get("laeufe") or []
@@ -861,7 +867,8 @@ def seite(h):
         kurse, fehler = vergleich_laden(h, wahl, start_tag)
         linie = WV.skalieren(kurse, start_tag, start) if kurse else None
         if linie:
-            kz = WV.kennzahlen(WV.depot_punkte(depot, wert_heute, heute), linie, start)
+            kz = WV.kennzahlen(punkte, linie, start)
+            linie = WV.mit_fluessen(linie, fluesse)          # Chart: Vergleich mit denselben Ein-/Auszahlungen
         else:
             st.caption(f"Vergleichskurse nicht verfügbar ({fehler or 'kein Kurs bis zum Starttag'}).")
     if kz:
@@ -1064,7 +1071,7 @@ def _korrektur(h, depot, preise):
                                "kurs": None if pd.isna(r.get("Kaufkurs €")) else r.get("Kaufkurs €")})
             jetzt = _jetzt()
             neu, aend = WI.korrigieren(depot, zeilen, kasse, jetzt.date().isoformat(),
-                                       jetzt.strftime("%Y-%m-%dT%H:%M"))
+                                       jetzt.strftime("%Y-%m-%dT%H:%M"), preise)
             if not aend:
                 st.info("Keine Änderungen.")
                 return
@@ -1123,6 +1130,9 @@ def _methodik():
             "- **Sicherungen:** Verdacht auf Aktiensplit (Kurs seit der letzten Liste unter 55 % bzw. über 180 %) sperrt "
             "das Übernehmen, bis du es bestätigst; unplausible Live-Kurse (mehr als 50 % vom Tagesschluss entfernt) "
             "werden verworfen; von Hand angelegte Positionen werden über die ISIN erkannt.\n"
+            "- **Ein- und Auszahlungen:** Ändert eine Korrektur den Depotwert (Kasse, Stück, neue oder gelöschte "
+            "Positionen), zählt das als Kapitalfluss und nicht als Gewinn oder Verlust. Die Entwicklung seit Start "
+            "und der Vorsprung sind zeitgewichtet; die Vergleichslinie im Chart bekommt dieselben Ein-/Auszahlungen.\n"
             "- **Übernehmen:** Erst wenn du die Liste im wikifolio umgesetzt hast und „Als umgesetzt übernehmen“ "
             "klickst, ändert sich das Modelldepot – die nächste Liste rechnet davon aus. Weicht deine Umsetzung ab "
             "(Teilausführung, anderer Kurs, Order nicht ausgeführt), trägst du vor dem Übernehmen die echten Stück "

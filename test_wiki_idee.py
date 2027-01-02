@@ -495,5 +495,19 @@ class NichtHandelnZone(unittest.TestCase):
         self.assertEqual(WI.nicht_handeln(pos, alt, kapital, band=0), kasse)
         self.assertEqual({i: p["stueck"] for i, p in pos.items()}, vorher)
 
+
+class KorrekturAlsKapitalfluss(unittest.TestCase):
+    def test_kasse_und_neue_position_werden_fluss(self):
+        d = {"start": "2026-01-01", "kasse": 1000.0, "wert": 3000.0, "laeufe": [],
+             "positionen": {"A": {"id": "A", "art": "aktie", "name": "A", "wkn": "", "isin": "", "stueck": 20,
+                                  "kurs": 100.0}}}
+        zeilen = [{"id": "A", "stueck": 20, "kurs": 100.0},
+                  {"id": None, "name": "B", "wkn": "B12345", "art": "aktie", "stueck": 10, "kurs": 50.0}]
+        neu, aend = WI.korrigieren(d, zeilen, 1500.0, "2026-02-01", preise={"A": 110.0})
+        self.assertEqual(neu["fluesse"], [{"datum": "2026-02-01", "zeit": "2026-02-01", "betrag": 1000.0,
+                                           "vor": 3200.0}])                # +500 Kasse, +10 x 50 neue Position
+        nur_einstand, _ = WI.korrigieren(d, [{"id": "A", "stueck": 20, "kurs": 90.0}], 1000.0, "2026-02-01")
+        self.assertNotIn("fluesse", nur_einstand)                            # Kaufkurs aendert den Wert nicht
+
 if __name__ == "__main__":
     unittest.main()

@@ -79,6 +79,56 @@ def skalieren(kurse, start, startwert):
     return aus
 
 
+def _fluesse(fluesse):
+    aus = []
+    for f in fluesse or []:
+        d = _datum((f or {}).get("datum"))
+        try:
+            betrag, vor = float(f["betrag"]), float(f["vor"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if d and math.isfinite(betrag) and math.isfinite(vor):
+            aus.append((d, betrag, vor))
+    return sorted(aus, key=lambda x: x[0])
+
+
+def bereinigt(punkte, fluesse, startwert):
+    """Wertreihe ohne Kapitalfluesse (zeitgewichtet): [(datum, wert)] -> [(datum, wert wie ohne Ein-/Auszahlungen)].
+    Jeder Fluss teilt die Reihe: Rendite bis dahin = vor / Basis, danach zaehlt die neue Basis vor + betrag.
+    Fluesse wirken nach den gespeicherten Staenden desselben Tags, aber vor dem letzten Punkt (heute)."""
+    fl = _fluesse(fluesse)
+    if not fl or not punkte:
+        return list(punkte)
+    faktor, basis, k, aus = 1.0, float(startwert), 0, []
+    for n, (d, w) in enumerate(punkte):
+        letzter = n == len(punkte) - 1
+        while k < len(fl) and (fl[k][0] < d or (letzter and fl[k][0] <= d)):
+            _, betrag, vor = fl[k]
+            if basis > 0 and vor > 0:
+                faktor *= vor / basis
+            basis = vor + betrag
+            k += 1
+        aus.append((d, startwert * faktor * w / basis if basis > 0 else w))
+    return aus
+
+
+def mit_fluessen(linie, fluesse):
+    """Vergleichslinie mit denselben Ein-/Auszahlungen wie das Modelldepot (zum Kurs des Vergleichs am Flusstag
+    gekauft bzw. verkauft) - fuer den Chart neben dem echten Depotwert."""
+    fl = _fluesse(fluesse)
+    if not fl or not linie:
+        return linie
+    aus = []
+    anteile = []                                      # (betrag, wert der linie am flusstag)
+    k = 0
+    for d, w in linie:
+        while k < len(fl) and fl[k][0] <= d:
+            anteile.append((fl[k][1], w))
+            k += 1
+        aus.append((d, w + sum(b * w / w0 for b, w0 in anteile if w0 > 0)))
+    return aus
+
+
 def max_rueckgang(werte):
     """Groesster Rueckgang vom Hoch in % (negativ oder 0) einer Wertreihe."""
     hoch, tief = None, 0.0
