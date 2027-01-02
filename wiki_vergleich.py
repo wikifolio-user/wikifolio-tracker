@@ -1,9 +1,9 @@
 """KI_Invest_System - Vergleichslinie (ohne Streamlit): ein Vergleichswert ab dem Start des Modelldepots,
 auf das Startkapital skaliert, plus Kennzahlen (Entwicklung seit Start, Vorsprung, groesster Rueckgang).
 
-Kurse: Yahoo-Tagesschluss in Euro. Standard ist ein AUSSCHUETTENDER Welt-ETF (Schlusskurs ohne
-Dividenden) - so ist er fair mit dem Modelldepot vergleichbar, das Dividenden ebenfalls nicht enthaelt.
-Die thesaurierenden ETFs und der DAX (Performance-Index) enthalten Dividenden und sind damit im Vorteil.
+Kurse: Yahoo-Tagesschluss in Euro. Standard ist der thesaurierende MSCI World (mit Dividenden) - fair, weil das
+Modelldepot Dividenden in die Kasse bucht (wiki_dividenden). Der ausschuettende Welt-ETF (Schlusskurs ohne
+Dividenden) ist dagegen im Nachteil.
 """
 import datetime
 import math
@@ -18,7 +18,7 @@ VERGLEICHE = {
     "SXR8.DE": ("S&P 500 in € (thesaurierend)", True),
     "^GDAXI": ("DAX (Performance-Index)", True),
 }
-STANDARD = "VWRL.AS"
+STANDARD = "EUNL.DE"            # mit Dividenden, wie das Modelldepot (gebuchte Dividenden)
 
 
 def _datum(text):

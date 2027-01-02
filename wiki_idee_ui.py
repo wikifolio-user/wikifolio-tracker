@@ -20,6 +20,7 @@ import kurs_vorrat as KV
 import schritte
 import speicherleiste as SL
 import ui_stil as UI
+import wiki_dividenden as WD
 import wiki_idee as WI
 import wiki_vergleich as WV
 
@@ -845,8 +846,8 @@ def seite(h):
     k4.metric("Letzte Umschichtung", _datum_de(depot.get("stand")), f"{len(laeufe)} Umschichtung" + ("en" if len(laeufe) != 1 else ""),
               delta_color="off")
     st.caption(f"Kurse „heute“: letzter Tagesschluss aus den Ranglisten-Daten ({len(preise)} von {len(pos)} Werten; "
-               "fehlende mit dem zuletzt gespeicherten Kurs). Reine Kursentwicklung – Dividenden sind nicht enthalten "
-               "(Kasse bei Bedarf unter „Bestand anpassen“ auf den echten Kontostand setzen). Modellrechnung – keine "
+               "fehlende mit dem zuletzt gespeicherten Kurs). Dividenden zählen, sobald sie unter „💶 Dividenden“ "
+               "in die Kasse gebucht sind. Modellrechnung – keine "
                "echten Trades, keine Anlageberatung.")
     splits_heute = WI.split_verdacht(depot, preise)
     if splits_heute:
@@ -877,12 +878,14 @@ def seite(h):
                   ("🔻 schlechter als der Vergleich" if vp < -0.05 else "gleichauf"), delta_color="off",
                   help="Prozentpunkte: Entwicklung des Modelldepots minus Entwicklung des Vergleichs seit Start")
         st.caption(f"Vergleich: {name}, Tagesschluss in € bis {_datum_de(kz['vergleich_bis'].isoformat())}. "
-                   + ("Enthält Dividenden – das Modelldepot nicht, der Vergleich ist dadurch etwas im Vorteil. "
-                      if mit_div else "Ohne Dividenden, wie das Modelldepot – fair vergleichbar. ")
+                   + ("Beide mit Dividenden (beim Modelldepot die gebuchten) – fair vergleichbar. "
+                      if mit_div else "Der Vergleich enthält keine Dividenden, das Modelldepot die gebuchten – "
+                      "das Depot ist dadurch im Vorteil. ")
                    + "Größter Rückgang des Modelldepots nur aus den gespeicherten Ständen (Umschichtungen, "
                    "Korrekturen, heute) – Tiefs dazwischen sind nicht erfasst; beim Vergleich täglich.")
     st.plotly_chart(_wertchart(depot, wert_heute, heute, linie, WV.VERGLEICHE[wahl][0]), width="stretch",
                     key="wiki_chart", config={"displayModeBar": False})
+    _dividenden(h, depot)
 
     # 3 - Positionen
     schritte.titel(st, "wiki", 3)
@@ -1000,6 +1003,102 @@ WARUM_CSS = """<style>
 .wk-chip { display:inline-block; padding:2px 9px; margin:2px 4px 2px 0; border-radius:999px; font-size:.8rem; }
 .wk-plus { background:rgba(34,197,94,.18); color:#86EFAC; } .wk-minus { background:rgba(239,68,68,.16); color:#FCA5A5; }
 </style>"""
+
+
+DIV_STATE = "_wiki_div"
+
+
+def _dividenden(h, depot):
+    """Dividenden seit der letzten Buchung pruefen und auf Klick in die Kasse buchen."""
+    heute = _jetzt().date()
+    von, bis = WD.zeitraum(depot, heute)
+    bisher = WD.summe_gebucht(depot)
+    titel = "💶 Dividenden" + (f" – bisher {FMT.eur(bisher, 2)} gebucht" if bisher else "")
+    with st.expander(titel, expanded=bool(st.session_state.get(DIV_STATE))):
+        if bis <= von:
+            st.caption(f"Alles gebucht bis {von:%d.%m.%Y}. Neue Dividenden ab morgen prüfbar.")
+            return
+        st.caption(f"Ex-Tage vom {von + datetime.timedelta(days=1):%d.%m.%Y} bis {bis:%d.%m.%Y}. Gezählt wird die "
+                   "Stückzahl am Vortag des Ex-Tags (aus den gespeicherten Umschichtungen); Betrag je Aktie von Yahoo, "
+                   "mit dem Devisenkurs am Ex-Tag in Euro. Gebucht wird erst auf Klick.")
+        abzuege = list(WD.ABZUEGE)
+        alt = int(depot.get("dividenden_abzug") or 0)
+        abzug = st.selectbox("Abzug (z. B. Quellensteuer)", abzuege, format_func=lambda x: f"{x} %",
+                             index=abzuege.index(alt) if alt in abzuege else 0, key="wiki_div_abzug",
+                             help="Kommt die Dividende im wikifolio gekürzt an (ausländische Quellensteuer), hier "
+                                  "den Abzug wählen. 0 % = voller Betrag (brutto).")
+        if st.button("🔎 Dividenden prüfen", key="wiki_div_pruefen", width="stretch"):
+            get = h.get("dividenden_get")
+            if get is None:
+                import requests
+                get = requests.get
+            with st.spinner("Hole Dividenden und Devisenkurse …"):
+                st.session_state[DIV_STATE] = {"erg": WD.pruefen(depot, heute, get, abzug),
+                                               "basis": WI.signatur(depot), "abzug": abzug}
+        d = st.session_state.get(DIV_STATE)
+        if not d:
+            return
+        erg = d["erg"]
+        if erg.get("luecke"):
+            st.warning(f"Der Verlauf vor dem {erg['luecke']:%d.%m.%Y} ist nicht mehr gespeichert (es bleiben die letzten "
+                       "30 Umschichtungen). Dividenden von Werten, die davor verkauft wurden, fehlen – bei Bedarf von "
+                       "Hand ergänzen.")
+        if d["abzug"] != abzug:                          # Abzug geaendert: Betraege neu rechnen, ohne neu zu laden
+            for z in erg["zeilen"]:
+                z["abzug_pct"], z["betrag"] = abzug, round(z["brutto"] * (1 - abzug / 100), 2)
+            d["abzug"] = abzug
+        zeilen = list(erg["zeilen"]) + [{"id": f["id"], "name": f["name"], "art": f["art"], "ex": None, "stueck": None,
+                                         "je": None, "waehrung": "", "brutto": None, "betrag": 0.0,
+                                         "hinweis": f["grund"]} for f in erg["fehlend"]]
+        if not zeilen:
+            st.info("Keine Dividenden im Zeitraum.")
+        else:
+            df = pd.DataFrame([{"Name": z["name"], "Art": "Aktie" if z["art"] == "aktie" else "ETF",
+                                "Ex-Tag": _datum_de(z["ex"]) if z.get("ex") else "–", "Stück": z["stueck"],
+                                "je Aktie": z["je"], "Währung": z["waehrung"], "Brutto €": z["brutto"],
+                                "Betrag €": z["betrag"], "Hinweis": z.get("hinweis") or ""} for z in zeilen])
+            st.caption("„Betrag €“ lässt sich ändern – z. B. auf den echten Betrag aus dem wikifolio. Bei Werten ohne "
+                       "Daten (Hinweis) kannst du eine Dividende von Hand eintragen; 0 = nichts buchen.")
+            ed = st.data_editor(df, hide_index=True, width="stretch", key=f"wiki_div_tab_{len(zeilen)}_{abzug}",
+                                disabled=[c for c in df.columns if c != "Betrag €"],
+                                height=min(38 + 35 * len(df), 420),
+                                column_config={"je Aktie": st.column_config.NumberColumn(format="%.4f"),
+                                               "Brutto €": st.column_config.NumberColumn(format="%.2f"),
+                                               "Betrag €": st.column_config.NumberColumn(min_value=0.0, step=0.01,
+                                                                                         format="%.2f")})
+            for z, b in zip(zeilen, ed["Betrag €"].tolist()):
+                z["betrag"] = float(b or 0)
+        summe = round(sum(float(z.get("betrag") or 0) for z in zeilen), 2)
+        text = (f"💶 {FMT.eur(summe, 2)} in die Kasse buchen" if summe > 0 else
+                "Zeitraum als geprüft markieren (nichts buchen)")
+        if st.button(text, key="wiki_div_buchen", type="primary", width="stretch",
+                     disabled=not h.get("schreiben_ok", True),
+                     help="Die Summe geht in die Kasse; die nächste Liste legt sie wieder an. Rückgängig möglich."):
+            konflikt = []
+            zeit = _jetzt().strftime("%Y-%m-%dT%H:%M")
+
+            def aendern(g):
+                neu = WD.buchen(g or {}, erg, zeilen, d["basis"], WI.signatur, zeit)
+                if neu is None:
+                    konflikt.append(True)
+                    return None
+                neu["dividenden_abzug"] = abzug
+                return neu
+            ok, _ = h["schreiben"](PFAD_DEPOT, aendern, {}, "wiki-idee: dividenden gebucht [skip ci]")
+            if konflikt:
+                st.error("Das Modelldepot wurde inzwischen geändert – bitte erneut prüfen.")
+                st.session_state.pop(DIV_STATE, None)
+            elif ok:
+                st.session_state.pop(DIV_STATE, None)
+                st.session_state["_wiki_meldung"] = (f"💶 {FMT.eur(summe, 2)} Dividenden in die Kasse gebucht."
+                                                     if summe > 0 else "Dividenden-Zeitraum als geprüft markiert.")
+                st.rerun()
+            else:
+                st.error("Speichern fehlgeschlagen – bitte erneut versuchen.")
+        verlauf = depot.get("dividenden") or []
+        if verlauf:
+            st.caption("Bisherige Buchungen: " + " · ".join(f"{_datum_de(b.get('zeit'))}: {FMT.eur(b.get('summe'), 2)}"
+                                                           for b in reversed(verlauf[-5:])))
 
 
 def _warum_karte(depot):
@@ -1129,9 +1228,13 @@ def _methodik():
             "und Kurse ein; später geht das jederzeit unter „Bestand an meine echte Umsetzung anpassen“ (auch Kasse, "
             "neue oder gelöschte Positionen). Rückgängig ist möglich.\n"
             "- **Vergleich:** Im Überblick läuft ein Vergleichswert ab dem Start mit, auf das Startkapital "
-            "umgerechnet (Standard: ausschüttender Welt-ETF ohne Dividenden, wie das Modelldepot; wählbar auch MSCI "
-            "World, S&P 500 in € und DAX, diese mit Dividenden). Dazu Entwicklung seit Start, Vorsprung in "
+            "umgerechnet (Standard: MSCI World thesaurierend, mit Dividenden – wie das Modelldepot mit den gebuchten "
+            "Dividenden; wählbar auch S&P 500 in €, DAX und ein ausschüttender Welt-ETF, dieser ohne Dividenden). Dazu Entwicklung seit Start, Vorsprung in "
             "Prozentpunkten und größter Rückgang.\n"
+            "- **Dividenden:** Unter „💶 Dividenden“ prüft die App alle Dividenden seit der letzten Buchung "
+            "(Ex-Tag, Stückzahl am Vortag aus den gespeicherten Umschichtungen, Betrag von Yahoo, Devisenkurs am "
+            "Ex-Tag; ETFs über die ISIN). Optional ein pauschaler Abzug (Quellensteuer). Beträge lassen sich vor dem "
+            "Buchen ändern; gebucht wird erst auf Klick in die Kasse, die nächste Liste legt sie wieder an.\n"
             "- **Signal-Spalte (nur Info):** Chartbild je Aktie wie in den 📶 Index-Signalen (Linien EMA/SMA "
             "50/100/200 und Indikatoren MACD, RSI, WaveTrend, Squeeze, DMI auf Tag, Woche, Monat; −100 … +100). Sie "
             "fließt nicht in Kauf, Verkauf oder Rangfolge ein: Im Backtest 2002–2026 mit 1.967 Aktien aus den USA "
