@@ -288,6 +288,33 @@ class Ablauf(unittest.TestCase):
         self.assertEqual(WI.rueckgaengig(neu)["stand"], "2026-11-03")
         self.assertIsNone(WI.rueckgaengig({"stand": "x"}))
 
+class SpreadPauschale(unittest.TestCase):
+    def lauf(self, auftraege):
+        return {"startkapital": 100000.0, "positionen": {}, "laeufe": [{"auftraege": auftraege}]}
+
+    def test_ohne_ist_kurs_wird_spread_gerechnet(self):
+        a = {"aktion": "Neu", "id": "Y", "name": "Y", "art": "aktie", "wkn": "", "isin": "", "stueck": 10,
+             "kurs": 100.0}
+        neu = dict(self.lauf([a]), positionen={"Y": dict(a, gruppe="–", rang=1, mix=1)})
+        for ist in ({}, {"Y": {"stueck": 10, "kurs": 100.0}}):            # fehlt oder = Kurs der Liste
+            n = WI.ausfuehren({}, neu, ist)
+            self.assertAlmostEqual(n["kasse"], 100000 - 10 * 100 * (1 + WI.KOSTEN_JE_SEITE))
+            self.assertAlmostEqual(WI.einstand(n["positionen"]["Y"]), 100 * (1 + WI.KOSTEN_JE_SEITE))
+            self.assertEqual(n["laeufe"][-1]["auftraege"][0]["spread_geschaetzt"], WI.KOSTEN_JE_SEITE)
+            self.assertAlmostEqual(n["wert"], 100000 - 10 * 100 * WI.KOSTEN_JE_SEITE)   # Kosten sofort im Wert
+        n = WI.ausfuehren({}, neu, {"Y": {"stueck": 10, "kurs": 100.5}})       # echter Kurs: genau der
+        self.assertAlmostEqual(n["kasse"], 100000 - 1005.0)
+        self.assertNotIn("spread_geschaetzt", n["laeufe"][-1]["auftraege"][0])
+
+    def test_verkauf_billiger(self):
+        alt = {"kasse": 0.0, "positionen": {"Y": {"id": "Y", "art": "aktie", "name": "Y", "stueck": 10,
+                                                   "kurs": 100.0, "einstand": 90.0}}}
+        a = {"aktion": "Raus", "id": "Y", "name": "Y", "art": "aktie", "stueck": 10, "kurs": 100.0}
+        n = WI.ausfuehren(alt, {"positionen": {}, "laeufe": [{"auftraege": [a]}]}, {})
+        self.assertAlmostEqual(n["kasse"], 1000 * (1 - WI.KOSTEN_JE_SEITE))
+        self.assertEqual(n["positionen"], {})
+
+
 class EchteUmsetzung(unittest.TestCase):
     def test_start_mit_abweichungen(self):
         a, e = rangliste(60, gruppen=60), rangliste(25, "etf", gruppen=25, kurs=100.0)
@@ -495,32 +522,6 @@ class NichtHandelnZone(unittest.TestCase):
         self.assertEqual(WI.nicht_handeln(pos, alt, kapital, band=0), kasse)
         self.assertEqual({i: p["stueck"] for i, p in pos.items()}, vorher)
 
-
-class SpreadPauschale(unittest.TestCase):
-    def lauf(self, auftraege):
-        return {"startkapital": 100000.0, "positionen": {}, "laeufe": [{"auftraege": auftraege}]}
-
-    def test_ohne_ist_kurs_wird_spread_gerechnet(self):
-        a = {"aktion": "Neu", "id": "Y", "name": "Y", "art": "aktie", "wkn": "", "isin": "", "stueck": 10,
-             "kurs": 100.0}
-        neu = dict(self.lauf([a]), positionen={"Y": dict(a, gruppe="–", rang=1, mix=1)})
-        for ist in ({}, {"Y": {"stueck": 10, "kurs": 100.0}}):            # fehlt oder = Kurs der Liste
-            n = WI.ausfuehren({}, neu, ist)
-            self.assertAlmostEqual(n["kasse"], 100000 - 10 * 100 * (1 + WI.KOSTEN_JE_SEITE))
-            self.assertAlmostEqual(WI.einstand(n["positionen"]["Y"]), 100 * (1 + WI.KOSTEN_JE_SEITE))
-            self.assertEqual(n["laeufe"][-1]["auftraege"][0]["spread_geschaetzt"], WI.KOSTEN_JE_SEITE)
-            self.assertAlmostEqual(n["wert"], 100000 - 10 * 100 * WI.KOSTEN_JE_SEITE)   # Kosten sofort im Wert
-        n = WI.ausfuehren({}, neu, {"Y": {"stueck": 10, "kurs": 100.5}})       # echter Kurs: genau der
-        self.assertAlmostEqual(n["kasse"], 100000 - 1005.0)
-        self.assertNotIn("spread_geschaetzt", n["laeufe"][-1]["auftraege"][0])
-
-    def test_verkauf_billiger(self):
-        alt = {"kasse": 0.0, "positionen": {"Y": {"id": "Y", "art": "aktie", "name": "Y", "stueck": 10,
-                                                   "kurs": 100.0, "einstand": 90.0}}}
-        a = {"aktion": "Raus", "id": "Y", "name": "Y", "art": "aktie", "stueck": 10, "kurs": 100.0}
-        n = WI.ausfuehren(alt, {"positionen": {}, "laeufe": [{"auftraege": [a]}]}, {})
-        self.assertAlmostEqual(n["kasse"], 1000 * (1 - WI.KOSTEN_JE_SEITE))
-        self.assertEqual(n["positionen"], {})
 
 if __name__ == "__main__":
     unittest.main()
